@@ -70,7 +70,7 @@ function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=
  ex(prog);}
 
 /* ======================= NODE LIBRARY ======================= */
-const CATS={ev:'Events & timing',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',comp:'Computer',chip:'Chips',misc:'Notes'};
+const CATS={ev:'Events & timing',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
 const D={};
 const S=(k,t,d,o)=>({k,t,d:d===undefined?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
 const norm=a=>(a||[]).map(x=>Array.isArray(x)?S(...x):x);
@@ -210,7 +210,7 @@ def('CMIX',{n:'Mix Colours',cat:'color',w:140,ins:[['a','color','#000000'],['b',
 def('CSPLIT',{n:'Split Colour',cat:'color',w:140,ins:[['color','color']],outs:[['r','num',undefined,{l:'Red'}],['g','num',undefined,{l:'Green'}],['b','num',undefined,{l:'Blue'}]],desc:'Reads red, green and blue from a colour.',val:{r:c=>hexRgb(c.get('color'))[0],g:c=>hexRgb(c.get('color'))[1],b:c=>hexRgb(c.get('color'))[2]}});
 
 // ---------- UI
-function sty(el,k,v){if(!el._s)el._s={};if(el._s[k]!==v){el._s[k]=v;el.style[k]=v;}}
+function sty(el,k,v){if(!el._s)el._s={};if(el._s[k]!==v){el._s[k]=v;if(k[0]==='-')el.style.setProperty(k,v);else el.style[k]=v;}}
 function place(c,el,P){sty(el,'display',c.get('visible')?'':'none');sty(el,'position',P.flow?'relative':'absolute');sty(el,'left',P.flow?'':c.get('x')+'px');sty(el,'top',P.flow?'':c.get('y')+'px');
  const w=c.get('w'),h=c.get('h');if(w!==undefined)sty(el,'width',w>0?w+'px':'');if(h!==undefined)sty(el,'height',h>0?h+'px':'');}
 const RT=id=>root&&root.R.get(id);
@@ -260,6 +260,143 @@ def('UICV',{n:'UI Pixel Canvas',cat:'ui',w:180,ins:[...UIC,...XY(10,10),['cols',
   upd:(c,e,P)=>{cvA(c);place(c,e,P);const s=c.get('scale');sty(e,'width',c.st.w*s+'px');sty(e,'height',c.st.h*s+'px');if(e.width!==c.st.w||e.height!==c.st.h){e.width=c.st.w;e.height=c.st.h;c.st.dirty=1;}
    const bg=c.get('bg');if(c.st.dirty||e._bg!==bg){c.st.dirty=0;e._bg=bg;const x=e.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,e.width,e.height);c.st.p.forEach((p,i)=>{if(p){x.fillStyle=p;x.fillRect(i%c.st.w,Math.floor(i/c.st.w),1,1);}});}}}});
 function cvA(c){const w=clamp(c.get('cols')|0,1,256),h=clamp(c.get('rows')|0,1,256);if(!c.st.p||c.st.w!==w||c.st.h!==h){c.st.p=new Array(w*h).fill(null);c.st.w=w;c.st.h=h;c.st.dirty=1;}}
+
+// ---------- DEVICES: interactive gadgets that live on the display and share one little environment
+const ENV={temp:20,ambient:20,light:0,wind:0,_h:0,_c:0,_l:0,_w:0};
+function envStep(dt){const s=dt/1000;ENV.light=ENV._l;ENV.wind=ENV._w;ENV.temp+=((ENV.ambient-ENV.temp)*0.04+ENV._h-ENV._c*Math.max(0,(ENV.temp-ENV.ambient+6)/12))*s;ENV.temp=clamp(ENV.temp,-40,400);ENV._h=ENV._c=ENV._l=ENV._w=0;}
+function envReset(){Object.assign(ENV,{temp:ENV.ambient,light:0,wind:0,_h:0,_c:0,_l:0,_w:0});}
+const DEVC=[...UIC];
+const dv=(id,o)=>{o.cat='dev';def(id,o);};
+const mkEl=(cls,html)=>{const e=document.createElement('div');e.className='dv '+cls;if(html)e.innerHTML=html;return e;};
+const txt=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t;};
+function dragVal(e,id,fn){e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();ev.stopPropagation();e.setPointerCapture?.(ev.pointerId);fn(r,ev,'down');
+ const mv=m=>{const rr=RT(id);if(rr)fn(rr,m,'move');},up=u=>{e.removeEventListener('pointermove',mv);e.removeEventListener('pointerup',up);e.removeEventListener('pointercancel',up);const rr=RT(id);if(rr)fn(rr,u,'up');};
+ e.addEventListener('pointermove',mv);e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);});}
+const NOTE_N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+dv('LAMP',{n:'Lamp',w:170,ins:[...DEVC,...XY(20,20),['on','bool',true,{h:'Lights the lamp.'}],['color','color','#ffd84a'],['brightness','num',1,{h:'0 to 1. Brighter lamps also light up Light Sensors.'}],['size','num',40],['shape','text','round',opt('round','square','bulb')],VIS],
+ outs:[['lit','bool']],desc:'A light that glows on the display. Every lamp adds to the room\'s light level, which Light Sensors can read.',
+ val:{lit:c=>!!c.get('on')&&c.get('brightness')>0},frame:c=>{if(c.get('on'))ENV._l+=clamp(c.get('brightness'),0,1);},
+ ui:{make:()=>mkEl('d-lamp','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),on=!!c.get('on'),b=clamp(c.get('brightness'),0,1),col=c.get('color'),sh=c.get('shape');
+  sty(e,'width',s+'px');sty(e,'height',(sh==='bulb'?s*1.3:s)+'px');e.dataset.shape=sh;const i=e.firstChild;
+  sty(i,'background',on&&b>0?`color-mix(in srgb,${col} ${Math.round(35+65*b)}%,#1a1f22)`:'#1d2428');sty(i,'boxShadow',on&&b>0?`0 0 ${Math.round(s*.25+s*.9*b)}px ${Math.round(s*.12*b)}px ${col}, inset 0 0 ${s/4}px #fff8`:'inset 0 0 6px #000');}}});
+
+dv('KNOB',{n:'Rotary Knob',w:180,ins:[...DEVC,...XY(20,20),['min','num',0],['max','num',100],['step','num',1],['size','num',70],['color','color','#ff9442'],['label','text','KNOB'],['set','trig'],['setTo','num',50,{l:'Set to'}],VIS],cfg:[['initial','num',50]],
+ outs:[['value','num'],['amount','num',undefined,{h:'Where the knob is, from 0 to 1.'}],['angle','num'],['changed','trig']],desc:'Drag it round (or scroll over it) to turn it. Value goes from Min to Max.',
+ init:c=>{c.st.v=c.n.p.initial??50;},on:{set:c=>{knobSet(c,c.get('setTo'));}},
+ val:{value:c=>c.st.v??0,amount:c=>knobT(c),angle:c=>-135+270*knobT(c)},
+ ui:{make:id=>{const e=mkEl('d-knob','<div class="kd"><b></b></div><span></span>');
+   dragVal(e,id,(r,ev,ph)=>{if(ph==='up')return;const k=e.firstChild.getBoundingClientRect(),cx=k.left+k.width/2,cy=k.top+k.height/2;let a=Math.atan2(ev.clientX-cx,cy-ev.clientY)*180/Math.PI;a=clamp(a,-135,135);
+    const mn=get(r,'min'),mx=get(r,'max');bump();knobSet(r.c,mn+(a+135)/270*(mx-mn));});
+   e.addEventListener('wheel',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();ev.stopPropagation();bump();const st=get(r,'step')||((get(r,'max')-get(r,'min'))/100);knobSet(r.c,(r.st.v??0)+(ev.deltaY<0?st:-st));},{passive:false});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),k=e.firstChild;sty(k,'width',s+'px');sty(k,'height',s+'px');sty(e,'--kc',c.get('color'));sty(k,'transform',`rotate(${-135+270*knobT(c)}deg)`);txt(e.lastChild,c.get('label')+' '+fmtN(c.st.v??0));}}});
+function knobT(c){const mn=c.get('min'),mx=c.get('max');return mx===mn?0:clamp(((c.st.v??0)-mn)/(mx-mn),0,1);}
+function knobSet(c,v){const mn=c.get('min'),mx=c.get('max'),st=c.get('step');v=clamp(v,Math.min(mn,mx),Math.max(mn,mx));if(st>0)v=Math.round((v-mn)/st)*st+mn;v=+v.toFixed(6);if(v!==c.st.v){c.st.v=v;c.fire('changed');}}
+
+dv('FAN',{n:'Fan',w:180,ins:[...DEVC,...XY(20,20),['power','bool',true],['speed','num',2,{l:'Speed (turns/s)'}],['reverse','bool',false],['size','num',90],['color','color','#43d9ea'],['blades','num',4],VIS],
+ outs:[['spinning','bool'],['rpm','num',undefined,{l:'RPM'}],['angle','num'],['turned','trig',undefined,{l:'Each turn',h:'Fires once per full rotation.'}]],
+ desc:'A fan that spins up and slows down smoothly. A running fan cools the room (see Thermometer) and makes wind.',
+ frame:(c,dt)=>{const tgt=c.get('power')?c.get('speed')*(c.get('reverse')?-1:1):0;c.st.s=(c.st.s||0)+(tgt-(c.st.s||0))*Math.min(1,dt/600);if(Math.abs(c.st.s)<.001&&!tgt)c.st.s=0;
+  const a=(c.st.a||0)+c.st.s*360*dt/1000;if(Math.floor(a/360)!==Math.floor((c.st.a||0)/360))c.fire('turned');c.st.a=a;ENV._c+=Math.abs(c.st.s)*0.5;ENV._w+=Math.abs(c.st.s);},
+ val:{spinning:c=>Math.abs(c.st.s||0)>.05,rpm:c=>Math.round((c.st.s||0)*60),angle:c=>(((c.st.a||0)%360)+360)%360},
+ ui:{make:()=>mkEl('d-fan','<div class="fb"></div><i></i>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),n=clamp(c.get('blades')|0,1,12),b=e.firstChild;sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--fc',c.get('color'));
+  if(b._n!==n){b._n=n;b.innerHTML=rg(n).map(i=>`<span style="transform:rotate(${i*360/n}deg)"></span>`).join('');}b.style.transform=`rotate(${(c.st.a||0)%360}deg)`;sty(b,'filter',Math.abs(c.st.s||0)>4?'blur(1.5px)':'');}}});
+
+dv('HEATER',{n:'Heater',w:170,ins:[...DEVC,...XY(20,20),['power','bool',false],['heat','num',3,{l:'Heat (°/s)'}],['w','num',90],VIS],outs:[['heating','bool']],
+ desc:'Warms the room while powered. Read the temperature with a Thermometer.',frame:c=>{if(c.get('power'))ENV._h+=Math.max(0,c.get('heat'));},val:{heating:c=>!!c.get('power')},
+ ui:{make:()=>mkEl('d-heat','<i></i><i></i><i></i><i></i><span>HEATER</span>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',c.get('w')+'px');e.classList.toggle('on',!!c.get('power'));}}});
+
+dv('THERMO',{n:'Thermometer',w:170,ins:[...DEVC,...XY(20,20),['min','num',0],['max','num',60],['ambient','num',20,{l:'Room temp',h:'The temperature the room drifts back to.'}],VIS],
+ outs:[['temp','num',undefined,{l:'Temperature'}],['hot','bool',undefined,{h:'On above the middle of the scale.'}]],desc:'Reads the room temperature. Heaters warm it, fans cool it, and it drifts back to Room temp.',
+ frame:c=>{ENV.ambient=c.get('ambient');},val:{temp:c=>Math.round(ENV.temp*10)/10,hot:c=>ENV.temp>(c.get('min')+c.get('max'))/2},
+ ui:{make:()=>mkEl('d-thermo','<div class="tt"><i></i></div><b></b><span></span>'),upd:(c,e,P)=>{place(c,e,P);const t=(ENV.temp-c.get('min'))/((c.get('max')-c.get('min'))||1);const i=e.firstChild.firstChild;
+  sty(i,'height',clamp(t,0,1)*100+'%');sty(i,'background',`hsl(${clamp(220-240*t,-20,220)} 90% 58%)`);txt(e.children[1],ENV.temp.toFixed(1)+'°');}}});
+
+dv('LIGHTS',{n:'Light Sensor',w:180,ins:[...DEVC,...XY(20,20),['threshold','num',0.5,{h:'Below this light level the sensor reports Dark.'}],VIS],outs:[['level','num',undefined,{h:'Total brightness of every lit Lamp.'}],['dark','bool'],['wentDark','trig',undefined,{l:'Went dark'}],['wentLight','trig',undefined,{l:'Went light'}]],
+ desc:'Measures how much light the Lamps on the display are giving off.',frame:c=>{const d=ENV.light<c.get('threshold');if(c.st.d!==undefined&&d!==c.st.d)c.fire(d?'wentDark':'wentLight');c.st.d=d;},
+ val:{level:c=>Math.round(ENV.light*100)/100,dark:c=>ENV.light<c.get('threshold')},
+ ui:{make:()=>mkEl('d-ls','<i></i><span></span>'),upd:(c,e,P)=>{place(c,e,P);const l=clamp(ENV.light/3,0,1);sty(e.firstChild,'background',`radial-gradient(circle,hsl(50 100% ${20+60*l}%) 0 35%,#0b0f11 37%)`);txt(e.lastChild,'LIGHT '+ENV.light.toFixed(2));}}});
+
+dv('GAUGE',{n:'Gauge',w:170,ins:[...DEVC,...XY(20,20),['value','num',0],['min','num',0],['max','num',100],['label','text','GAUGE'],['size','num',120],['color','color','#ff4d3f'],VIS],outs:[],desc:'An analog dial with a needle. The needle eases toward Value.',
+ frame:(c,dt)=>{const mn=c.get('min'),mx=c.get('max');const t=mx===mn?0:clamp((c.get('value')-mn)/(mx-mn),0,1);c.st.t=(c.st.t??t)+(t-(c.st.t??t))*Math.min(1,dt/180);},
+ ui:{make:()=>mkEl('d-gauge','<div class="gf"><i></i><b></b></div><span></span>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size');sty(e,'width',s+'px');sty(e.firstChild,'height',s/2+10+'px');sty(e,'--gc',c.get('color'));
+  e.firstChild.firstChild.style.transform=`rotate(${-90+180*(c.st.t||0)}deg)`;txt(e.lastChild,c.get('label')+' '+fmtN(c.get('value')));}}});
+
+const SEG={'0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg','A':'abcefg','B':'cdefg','C':'adef','D':'bcdeg','E':'adefg','F':'aefg','H':'bcefg','L':'def','O':'abcdef','P':'abefg','U':'bcdef','-':'g','_':'d',' ':''};
+dv('SEG7',{n:'7-Segment Display',w:190,ins:[...DEVC,...XY(20,20),['value','any',1234],['digits','num',4],['size','num',40,{l:'Digit height'}],['color','color','#ff4d3f'],['pad','bool',false,{l:'Leading zeros'}],VIS],outs:[],
+ desc:'Shows numbers (and a few letters: A–F, H, L, O, P, U, -) on glowing segments.',
+ ui:{make:()=>mkEl('d-seg'),upd:(c,e,P)=>{place(c,e,P);const n=clamp(c.get('digits')|0,1,16),h=c.get('size');let v=c.get('value');let t=typeof v==='number'?String(Math.round(v)):String(v).toUpperCase();
+  if(c.get('pad')&&/^-?\d+$/.test(t))t=t.padStart(n,'0');t=t.slice(-n).padStart(n,' ');sty(e,'--sc',c.get('color'));sty(e,'--sh',h+'px');
+  if(e._n!==n){e._n=n;e.innerHTML=rg(n).map(()=>`<div class="dg">${'abcdefg'.split('').map(s=>`<i class="s${s}"></i>`).join('')}</div>`).join('');}
+  if(e._t!==t){e._t=t;[...t].forEach((ch,i)=>{const on=SEG[ch]??'';[...e.children[i].children].forEach(s=>s.classList.toggle('on',on.includes(s.className[1])));});}}}});
+
+dv('LEVER',{n:'Lever',w:180,ins:[...DEVC,...XY(20,20),['label','text','POWER'],['color','color','#8fe35a'],['size','num',60],['set','trig'],['setTo','bool',true,{l:'Set to'}],VIS],cfg:[['initial','bool',false]],
+ outs:[['on','bool'],['off','bool'],['turnedOn','trig',undefined,{l:'Turned on'}],['turnedOff','trig',undefined,{l:'Turned off'}]],desc:'A chunky lever on the display. Click it to throw it.',
+ init:c=>{c.st.s=!!c.n.p.initial;},on:{set:c=>lvSet(c,!!c.get('setTo'))},val:{on:c=>!!c.st.s,off:c=>!c.st.s},
+ ui:{make:id=>{const e=mkEl('d-lever','<div class="lv"><i></i></div><span></span>');e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();bump();lvSet(r.c,!r.st.s);});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const s=c.get('size');sty(e,'--lc',c.get('color'));sty(e.firstChild,'width',s*.6+'px');sty(e.firstChild,'height',s+'px');e.classList.toggle('on',!!c.st.s);txt(e.lastChild,c.get('label'));}}});
+function lvSet(c,v){if(!!c.st.s===v)return;c.st.s=v;c.fire(v?'turnedOn':'turnedOff');}
+
+dv('ARCADE',{n:'Arcade Button',w:180,ins:[...DEVC,...XY(20,20),['label','text','GO'],['color','color','#ff4d3f'],['size','num',64],['light','bool',false,{l:'Light up',h:'Makes the button glow, for example to show it can be pressed.'}],VIS],
+ outs:[['pressed','trig'],['released','trig'],['held','bool'],['presses','num',undefined,{l:'Press count'}]],desc:'A big round button that sinks when you press it.',val:{held:c=>!!c.st.h,presses:c=>c.st.n|0},
+ ui:{make:id=>{const e=mkEl('d-arc','<b></b>');e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();e.setPointerCapture?.(ev.pointerId);r.st.h=1;r.st.n=(r.st.n|0)+1;bump();fire(r,'pressed');});
+   const up=()=>{const r=RT(id);if(!r||!r.st.h)return;r.st.h=0;bump();fire(r,'released');};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);return e;},
+  upd:(c,e,P)=>{place(c,e,P);const s=c.get('size');sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--ac',c.get('color'));e.classList.toggle('dn',!!c.st.h);e.classList.toggle('lit',!!c.get('light'));txt(e.firstChild,c.get('label'));}}});
+
+dv('KEYPAD',{n:'Keypad',w:190,ins:[...DEVC,...XY(20,20),['clear','trig'],['maxLen','num',8,{l:'Max length'}],['color','color','#d6e4e8'],['keySize','num',40,{l:'Key size'}],VIS],
+ outs:[['pressed','trig'],['key','text'],['digit','num'],['entry','text',undefined,{h:'Everything typed so far. * deletes one, # submits.'}],['entryNum','num',undefined,{l:'Entry as number'}],['submitted','trig']],
+ desc:'A 12-key keypad. Digits build up Entry; * deletes, # fires Submitted.',on:{clear:c=>{c.st.e='';}},
+ val:{key:c=>c.st.k||'',digit:c=>c.st.k&&/\d/.test(c.st.k)?+c.st.k:0,entry:c=>c.st.e||'',entryNum:c=>+(c.st.e||0)||0},
+ ui:{make:id=>{const e=mkEl('d-pad','123456789*0#'.split('').map(k=>`<button data-k="${k}">${k}</button>`).join(''));e.addEventListener('pointerdown',ev=>{const b=ev.target.closest('button'),r=RT(id);if(!b||!r||!W.run)return;ev.preventDefault();
+   const k=b.dataset.k;r.st.k=k;r.st.e=r.st.e||'';if(k==='*')r.st.e=r.st.e.slice(0,-1);else if(k!=='#'&&r.st.e.length<clamp(get(r,'maxLen')|0,1,64))r.st.e+=k;bump();fire(r,'pressed');if(k==='#')fire(r,'submitted');});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const s=c.get('keySize');sty(e,'--ks',s+'px');sty(e,'--kc',c.get('color'));}}});
+
+dv('PIANO',{n:'Piano Keys',w:190,ins:[...DEVC,...XY(20,20),['octave','num',4],['keys','num',13,{l:'White + black keys'}],['keyW','num',26,{l:'Key width'}],VIS],
+ outs:[['pressed','trig'],['released','trig'],['held','bool'],['freq','num',undefined,{l:'Pitch (Hz)'}],['note','text'],['index','num']],
+ desc:'A playable keyboard. Wire Pitch into a Beeper\'s pitch and Pressed into its Play to make music.',val:{held:c=>!!c.st.h,freq:c=>+(440*Math.pow(2,((c.get('octave')+1)*12+(c.st.i|0)-69)/12)).toFixed(2),note:c=>NOTE_N[(c.st.i|0)%12]+((c.get('octave')|0)+Math.floor((c.st.i|0)/12)),index:c=>c.st.i|0},
+ ui:{make:id=>{const e=mkEl('d-piano');e.addEventListener('pointerdown',ev=>{const b=ev.target.closest('[data-i]'),r=RT(id);if(!b||!r||!W.run)return;ev.preventDefault();e.setPointerCapture?.(ev.pointerId);r.st.i=+b.dataset.i;r.st.h=1;b.classList.add('dn');bump();fire(r,'pressed');});
+   const up=()=>{const r=RT(id);e.querySelectorAll('.dn').forEach(x=>x.classList.remove('dn'));if(!r||!r.st.h)return;r.st.h=0;bump();fire(r,'released');};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);return e;},
+  upd:(c,e,P)=>{place(c,e,P);const n=clamp(c.get('keys')|0,1,49),w=c.get('keyW');sty(e,'--pw',w+'px');if(e._n!==n){e._n=n;let wi=0,h='';for(let i=0;i<n;i++){const blk=[1,3,6,8,10].includes(i%12);if(blk)h+=`<b data-i="${i}" style="left:calc(${wi} * var(--pw) - var(--pw) * .32)"></b>`;else{h+=`<i data-i="${i}" style="left:calc(${wi} * var(--pw))"></i>`;wi++;}}e.innerHTML=h;e._wi=wi;}sty(e,'width',`calc(${e._wi} * var(--pw))`);}}});
+
+dv('DOOR',{n:'Sliding Door',w:180,ins:[...DEVC,...XY(20,20),['open','bool',false],['speed','num',1,{l:'Speed (per s)',h:'How much of the way it moves each second. 1 = one second to open.'}],['w','num',140],['h','num',90],['color','color','#ff9442'],['direction','text','left',opt('left','right','up','down')],VIS],
+ outs:[['position','num',undefined,{h:'0 closed, 1 fully open.'}],['moving','bool'],['opened','trig'],['closed','trig']],desc:'A door (or piston) that slides open and shut. Wire Open to a lever, button or sensor.',
+ frame:(c,dt)=>{const tgt=c.get('open')?1:0,p=c.st.p||0;if(p===tgt){c.st.m=0;return;}const step=Math.max(0,c.get('speed'))*dt/1000;let np=p<tgt?Math.min(tgt,p+step):Math.max(tgt,p-step);c.st.p=np;c.st.m=1;if(np===1)c.fire('opened');if(np===0)c.fire('closed');},
+ val:{position:c=>Math.round((c.st.p||0)*1000)/1000,moving:c=>!!c.st.m},
+ ui:{make:()=>mkEl('d-door','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const d=c.get('direction'),p=c.st.p||0;sty(e,'--dc',c.get('color'));const off=(d==='left'||d==='up'?-1:1)*p*100;e.firstChild.style.transform=d==='left'||d==='right'?`translateX(${off}%)`:`translateY(${off}%)`;}}});
+
+dv('SCOPE',{n:'Oscilloscope',w:180,ins:[...DEVC,...XY(20,20),['value','num',0],['value2','num',0,{l:'Value 2'}],['min','num',0],['max','num',100],['w','num',220],['h','num',100],['color','color','#8fe35a'],['color2','color','#ff6fb5',{l:'Colour 2'}],['rate','num',30,{l:'Samples/s'}],['trace2','bool',false,{l:'Show value 2'}],VIS],outs:[],
+ desc:'Draws one or two values over time, like a heart monitor for your machine.',
+ frame:(c,dt)=>{c.st.acc=(c.st.acc||0)+dt;const per=1000/clamp(c.get('rate'),1,120);if(!c.st.a){c.st.a=[];c.st.b=[];}while(c.st.acc>=per){c.st.acc-=per;c.st.a.push(c.get('value'));c.st.b.push(c.get('value2'));if(c.st.a.length>400){c.st.a.shift();c.st.b.shift();}c.st.dirty=1;}},
+ ui:{make:()=>{const e=document.createElement('canvas');e.className='dv d-scope';return e;},upd:(c,e,P)=>{place(c,e,P);const w=Math.max(40,c.get('w')|0),h=Math.max(30,c.get('h')|0);if(e.width!==w||e.height!==h){e.width=w;e.height=h;c.st.dirty=1;}if(!c.st.dirty)return;c.st.dirty=0;
+  const x=e.getContext('2d');x.fillStyle='#050809';x.fillRect(0,0,w,h);x.strokeStyle='#1a2a24';x.lineWidth=1;for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,h*i/4);x.lineTo(w,h*i/4);x.stroke();}
+  const mn=c.get('min'),mx=c.get('max'),Y=v=>h-2-(clamp((v-mn)/((mx-mn)||1),0,1))*(h-4);
+  const tr=(arr,col)=>{if(!arr||arr.length<2)return;const n=Math.min(arr.length,w/2|0),st=arr.length-n;x.strokeStyle=col;x.lineWidth=2;x.shadowColor=col;x.shadowBlur=6;x.beginPath();for(let i=0;i<n;i++){const px=i*(w/(n-1||1)),py=Y(arr[st+i]);i?x.lineTo(px,py):x.moveTo(px,py);}x.stroke();x.shadowBlur=0;};
+  tr(c.st.a,c.get('color'));if(c.get('trace2'))tr(c.st.b,c.get('color2'));}}});
+
+dv('DICE',{n:'Dice',w:170,ins:[...DEVC,...XY(20,20),['roll','trig'],['sides','num',6],['size','num',56],['color','color','#f2f7f8'],VIS],outs:[['value','num'],['rolled','trig'],['rolling','bool']],
+ desc:'Roll it with a trigger, or click it on the display. It tumbles for a moment, then lands.',
+ init:c=>{c.st.v=1;},on:{roll:c=>{c.st.r=600;}},val:{value:c=>c.st.v|0,rolling:c=>c.st.r>0},
+ frame:(c,dt)=>{if(c.st.r>0){c.st.r-=dt;c.st.v=1+Math.floor(Math.random()*Math.max(2,c.get('sides')|0));if(c.st.r<=0){c.st.r=0;c.fire('rolled');}}},
+ ui:{make:id=>{const e=mkEl('d-dice','<b></b>');e.addEventListener('click',()=>{const r=RT(id);if(r&&W.run)r.st.r=600;});return e;},upd:(c,e,P)=>{place(c,e,P);const s=c.get('size');sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--dc',c.get('color'));e.classList.toggle('roll',c.st.r>0);txt(e.firstChild,c.st.v|0);}}});
+
+dv('TRAFFIC',{n:'Traffic Light',w:170,ins:[...DEVC,...XY(20,20),['state','num',0,{h:'0 red, 1 red+amber, 2 green, 3 amber. Anything else turns it off.'}],['size','num',30],VIS],outs:[],desc:'A three-lamp signal. Drive State with a Sequencer or Counter.',
+ ui:{make:()=>mkEl('d-traffic','<i class="r"></i><i class="a"></i><i class="g"></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--tz',c.get('size')+'px');const s=c.get('state')|0;const[r,a,g]=e.children;r.classList.toggle('on',s===0||s===1);a.classList.toggle('on',s===1||s===3);g.classList.toggle('on',s===2);}}});
+
+dv('JOY',{n:'Joystick',w:170,ins:[...DEVC,...XY(20,20),['size','num',100],['color','color','#a46bff'],VIS],outs:[['x','num',undefined,{l:'X (−1 to 1)'}],['y','num',undefined,{l:'Y (−1 to 1)'}],['active','bool'],['angle','num'],['force','num']],
+ desc:'Drag the stick. It springs back to the middle when you let go.',val:{x:c=>+(c.st.x||0).toFixed(3),y:c=>+(c.st.y||0).toFixed(3),active:c=>!!c.st.h,angle:c=>Math.round((Math.atan2(-(c.st.y||0),c.st.x||0)*180/Math.PI+360)%360),force:c=>+Math.min(1,Math.hypot(c.st.x||0,c.st.y||0)).toFixed(3)},
+ frame:(c,dt)=>{if(!c.st.h){c.st.x=(c.st.x||0)*Math.max(0,1-dt/80);c.st.y=(c.st.y||0)*Math.max(0,1-dt/80);if(Math.hypot(c.st.x,c.st.y)<.01)c.st.x=c.st.y=0;}},
+ ui:{make:id=>{const e=mkEl('d-joy','<i></i>');dragVal(e,id,(r,ev,ph)=>{if(ph==='up'){r.st.h=0;return;}r.st.h=1;const b=e.getBoundingClientRect(),R=b.width/2;let x=(ev.clientX-b.left-R)/(R*.7),y=(ev.clientY-b.top-R)/(R*.7);const m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}r.st.x=x;r.st.y=y;});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const s=c.get('size');sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--jc',c.get('color'));e.firstChild.style.transform=`translate(${(c.st.x||0)*s*.35}px,${(c.st.y||0)*s*.35}px)`;}}});
+
+dv('CONFETTI',{n:'Confetti Cannon',w:180,ins:[...DEVC,...XY(120,120),['fire','trig'],['amount','num',40],['color','color','#ffd84a'],['rainbow','bool',true],['spread','num',120,{h:'How wide the burst is, in degrees.'}],VIS],outs:[['fired','trig']],
+ desc:'Fire it to throw a burst of confetti across the display. Purely for celebrating.',on:{fire:c=>{c.st.go=(c.st.go|0)+1;c.fire('fired');}},
+ ui:{make:id=>{const e=mkEl('d-conf','<i></i>');e.addEventListener('click',()=>{const r=RT(id);if(r&&W.run){bump();r.d.on.fire(r.c);}});return e;},upd:(c,e,P)=>{place(c,e,P);if((c.st.go|0)!==(e._go|0)){e._go=c.st.go|0;const n=clamp(c.get('amount')|0,1,300),sp=c.get('spread'),rb=c.get('rainbow'),col=c.get('color');
+  for(let i=0;i<n;i++){const p=document.createElement('b');const a=(-90+(Math.random()-.5)*sp)*Math.PI/180,v=120+Math.random()*220;p.style.background=rb?`hsl(${Math.random()*360} 90% 60%)`:col;
+   p.style.setProperty('--tx',Math.cos(a)*v+'px');p.style.setProperty('--ty',Math.sin(a)*v+'px');p.style.setProperty('--rt',(Math.random()*720-360)+'deg');p.style.animationDuration=(900+Math.random()*700)+'ms';e.appendChild(p);setTimeout(()=>p.remove(),1700);}}}}});
+
+dv('ENVSET',{n:'Room Controls',w:180,ins:[['ambient','num',20,{l:'Room temp'}],['setTemp','trig',undefined,{l:'Set temp now'}],['temp','num',20,{l:'Temp to set'}]],outs:[['temp','num',undefined,{l:'Temperature'}],['light','num'],['wind','num']],
+ desc:'Reads and nudges the shared room that Lamps, Fans, Heaters and sensors live in.',frame:c=>{ENV.ambient=c.get('ambient');},on:{setTemp:c=>{ENV.temp=c.get('temp');}},
+ val:{temp:()=>Math.round(ENV.temp*10)/10,light:()=>Math.round(ENV.light*100)/100,wind:()=>Math.round(ENV.wind*100)/100}});
 def('UIBAR',{n:'UI Progress Bar',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['h','num',14],['value','num',0.5,{h:'0 is empty, 1 is full.'}],['color','color','#8fe35a'],VIS],outs:[],desc:'A bar that fills from 0 to 1.',
  ui:{make:()=>{const e=document.createElement('div');e.className='u-bar';e.innerHTML='<i></i>';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e.firstChild,'width',clamp(c.get('value'),0,1)*100+'%');sty(e.firstChild,'background',c.get('color'));}}});
 def('UICON',{n:'UI Console',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',300],['h','num',150],['text','text','',{h:'The line to add when Log fires.'}],['log','trig'],['clear','trig'],['color','color','#8fe35a'],['maxLines','num',100,{l:'Max lines'}],VIS],outs:[['lines','num'],['all','text',undefined,{l:'All text'}]],
@@ -318,7 +455,7 @@ function varInit(nm){let v=0;root&&root.each(r=>{if(r.d.id==='VAR'&&get(r,'name'
 function setVar(nm,v){W.vars[nm]=v;bump();root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)fire(r,'changed');});}
 let root=null;
 function rebuild(){const old=root;root=new Inst(P.g,null,old&&old.R);if(old&&W.q.length){const m=new Map();root.each(r=>m.set(r.n.id,r));W.q=W.q.map(q=>({...q,r:m.get(q.r.n.id)})).filter(q=>q.r);}}
-function resetMachine(){W.vars={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
+function resetMachine(){envReset();W.vars={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
 
 /* ======================= DISPLAY ======================= */
 const dscr=$('#dscr'),UIE=new Map();
@@ -372,6 +509,19 @@ const EX={
   const cl=N('UIBTN',-20,640,{text:'Clear',x:280,y:226,w:80,h:28,color:'#3a4950',textColor:'#d6e4e8'});L(cl,'pressed',cv,'clear');
   N('NOTE',-280,0,{text:'Click the canvas to paint. The button row picks a hue: Index × 60 goes into an HSV Colour.\nThe canvas feeds its own click position back into Pixel X and Y.'});
   return{v:2,name:'Paint pad',g,chips:{},disp:{bg:'#050809'}};}},
+ devices:{name:'Devices lab',make(){const{g,N,L}=mk();
+  N('NOTE',-300,0,{text:'Devices lab. Everything here shares one room.\nThrow POWER to light the lamp (the light sensor notices). Throw HEAT to warm the room: when it passes 28° the fan kicks in by itself, and the knob sets its speed. Past 35° you get confetti.\nPlay the piano keys too.'});
+  const lv=N('LEVER',0,0,{x:12,y:12,label:'POWER',color:'#ffd84a',size:56},'Power lever');const lp=N('LAMP',240,0,{x:96,y:24,size:34});L(lv,'on',lp,'on');
+  N('LIGHTS',240,200,{x:12,y:96});
+  const kb=N('KNOB',0,320,{x:160,y:10,min:0,max:8,step:0.5,initial:3,size:54,label:'FAN'});const fan=N('FAN',480,320,{x:250,y:10,size:80});L(kb,'value',fan,'speed');
+  const lh=N('LEVER',0,560,{x:362,y:12,label:'HEAT',color:'#ff6a2a',size:56},'Heat lever');const ht=N('HEATER',240,560,{x:12,y:150,w:90,heat:4});L(lh,'on',ht,'power');
+  const th=N('THERMO',0,780,{x:118,y:136,min:10,max:50});
+  const cmp=N('COMPARE',240,780,{op:'>',b:28});L(th,'temp',cmp,'a');L(cmp,'out',fan,'power');
+  const sg=N('SEG7',480,780,{x:166,y:168,digits:3,size:34,color:'#ff9442'});L(th,'temp',sg,'value');
+  const sc=N('SCOPE',480,1000,{x:296,y:128,w:180,h:90,min:10,max:50,color:'#ff9442'});L(th,'temp',sc,'value');
+  const hot=N('COMPARE',240,1000,{op:'>',b:35});L(th,'temp',hot,'a');const ch=N('CHANGE',240,1160);L(hot,'out',ch,'value');const cf=N('CONFETTI',480,1240,{x:330,y:250});L(ch,'rose',cf,'fire');
+  const pn=N('PIANO',0,1240,{x:12,y:262,keys:13,keyW:22});const bp=N('BEEP',240,1300,{ms:220,wave:'triangle',volume:0.15});L(pn,'freq',bp,'freq');L(pn,'pressed',bp,'play');
+  return{v:2,name:'Devices lab',g,chips:{},disp:{bg:'#050809'}};}},
  blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
 function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#050809'};for(const k in chipCache)delete chipCache[k];editing=null;G=P.g;undoS=[];redoS=[];sel.clear();selW=null;
  resetMachine();renderAll();requestAnimationFrame(fit);save();}
@@ -713,7 +863,7 @@ $('#bInsp').onclick=()=>{$('#lib').classList.remove('open');$('#insp').classList
 /* ======================= LOOP & BOOT ======================= */
 let lastT=performance.now(),lastLive=0;
 function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
- if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}
+ if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}envStep(dt);
   if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}
  try{renderUI();}catch(e){}
  if(t-lastLive>90){lastLive=t;try{live();}catch(e){}}
