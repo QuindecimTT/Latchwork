@@ -130,12 +130,15 @@ def('TIMER',{n:'Stopwatch',cat:'ev',ins:[['start','trig'],['stop','trig'],['rese
 
 // ---------- logic
 const BUSM=['any on','all on','sum','max','min','latest'];
-def('BUS',{n:'Bus',cat:'logic',w:160,cfg:[['inputs','num',4,{h:'Number of inputs, 2 to 16.'}]],io:n=>({ins:norm([...rg(clamp((n.p.inputs??4)|0,2,16)).map(i=>['in'+(i+1),'any',0,{l:'In '+(i+1)}]),['mode','text','any on',opt(...BUSM)]])}),
- outs:[['out','any',undefined,{h:'The combined value.'}],['which','num',undefined,{l:'Last changed',h:'Which input changed most recently (1, 2, 3…).'}],['changed','trig']],
- desc:'Merges many wires into one. Modes: any on (like OR), all on (like AND), sum, max, min, or latest (whichever input changed last wins).',
- val:{out:c=>busOut(c),which:c=>c.st.w|0},
- frame:c=>{const n=clamp((c.n.p.inputs??4)|0,2,16);c.st.p=c.st.p||[];for(let i=0;i<n;i++){const v=c.get('in'+(i+1));if(c.st.i&&v!==c.st.p[i]){c.st.w=i+1;c.st.lv=v;}c.st.p[i]=v;}c.st.i=1;const o=busOut(c);if(c.st.o!==undefined&&o!==c.st.o)c.fire('changed');c.st.o=o;}});
-function busOut(c){const n=clamp((c.n.p.inputs??4)|0,2,16),v=rg(n).map(i=>c.get('in'+(i+1))),m=c.get('mode');
+const busN=n=>clamp(((n.p&&n.p.inputs)??4)|0,2,16),busTrig=n=>(n.p&&n.p.kind)==='triggers';
+const busOn={};for(let i=1;i<=16;i++)busOn['in'+i]=c=>{if(!busTrig(c.n))return;c.st.w=i;c.fire('out'+i);c.fire('any');};
+def('BUS',{n:'Bus',cat:'logic',w:170,cfg:[['inputs','num',4,{h:'Number of lanes, 2 to 16.'}],['kind','text','values',opt('values','triggers'),{h:'Values carries on/off, numbers, text and colours. Triggers carries trigger pulses.'}]],
+ io:n=>{const N=busN(n),T=busTrig(n);return T?{ins:norm(rg(N).map(i=>['in'+(i+1),'trig',undefined,{l:'In '+(i+1)}])),outs:norm([...rg(N).map(i=>['out'+(i+1),'trig',undefined,{l:'Out '+(i+1)}]),['any','trig',undefined,{l:'Any fired',h:'Fires whenever any input fires.'}],['which','num',undefined,{l:'Last fired',h:'Which lane fired most recently (1, 2, 3…).'}]])}
+  :{ins:norm([...rg(N).map(i=>['in'+(i+1),'any',0,{l:'In '+(i+1)}]),['mode','text','any on',opt(...BUSM),{h:'How Combined merges the lanes.'}]]),outs:norm([...rg(N).map(i=>['out'+(i+1),'any',undefined,{l:'Out '+(i+1)}]),['anyOn','bool',undefined,{l:'Any on',h:'On while any input is on.'}],['changed','trig',undefined,{l:'Any changed',h:'Fires whenever any input changes.'}],['which','num',undefined,{l:'Last changed',h:'Which lane changed most recently (1, 2, 3…).'}],['out','any',undefined,{l:'Combined',h:'All lanes merged using Mode.'}]])};},
+ desc:'A wire nexus. Each lane passes its input straight to the matching output, and extra outputs tell you if any lane is on, changed or fired. Set Kind to triggers to route trigger pulses instead.',
+ on:busOn,val:{out:c=>busOut(c),which:c=>c.st.w|0,anyOn:c=>rg(busN(c.n)).some(i=>co(c.get('in'+(i+1)),'bool')),...Object.fromEntries(rg(16).map(i=>['out'+(i+1),c=>c.get('in'+(i+1))]))},
+ frame:c=>{if(busTrig(c.n))return;const n=busN(c.n);c.st.p=c.st.p||[];let ch=false;for(let i=0;i<n;i++){const v=c.get('in'+(i+1));if(c.st.i&&v!==c.st.p[i]){c.st.w=i+1;c.st.lv=v;ch=true;}c.st.p[i]=v;}c.st.i=1;if(ch)c.fire('changed');}});
+function busOut(c){const n=busN(c.n),v=rg(n).map(i=>c.get('in'+(i+1))),m=c.get('mode');
  if(m==='all on')return v.every(x=>co(x,'bool'));if(m==='sum')return v.reduce((a,x)=>a+co(x,'num'),0);if(m==='max')return Math.max(...v.map(x=>co(x,'num')));if(m==='min')return Math.min(...v.map(x=>co(x,'num')));
  if(m==='latest')return c.st.w?c.st.lv:v[0];return v.some(x=>co(x,'bool'));}
 const gateIO=n=>({ins:norm(rg(clamp((n.p.inputs??2)|0,2,8)).map(i=>[String.fromCharCode(97+i),'bool']))});
@@ -556,7 +559,7 @@ const HH=24,PAD=5,RH=20;
 const snap=()=>JSON.stringify(P);
 function pushUndo(s){undoS.push(s||snap());if(undoS.length>80)undoS.shift();redoS=[];}
 function changed(struct=true){if(struct){for(const k in chipCache)delete chipCache[k];}rebuild();save();updStat();}
-const isCl=(n,io)=>n.cl===undefined||n.cl===null?io.ins.length>5:!!n.cl;
+const isCl=(n,io)=>n.cl===undefined||n.cl===null?io.ins.length>5&&!(getDef(n)||{}).io:!!n.cl;
 const byId=id=>G.nodes.find(n=>n.id===id);
 const curDef=n=>getDef(n);
 function nodeLayout(n){const d=getDef(n);if(!d)return{ins:[],outs:[],w:160,h:40,d:null,io:{ins:[],outs:[],im:{},om:{}}};const io=ioOf(n,d);const wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));
