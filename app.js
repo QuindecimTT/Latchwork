@@ -622,7 +622,7 @@ window.addEventListener('keydown',e=>{const inField=e.target.closest&&e.target.c
  else if(m&&k==='c'){copySel();}else if(m&&k==='v'){e.preventDefault();paste(toWorld(mouse.x,mouse.y));}else if(m&&k==='d'){e.preventDefault();copySel();paste();}
  else if(m&&k==='g'){e.preventDefault();makeChip();}else if(m&&k==='a'){e.preventDefault();G.nodes.forEach(n=>sel.add(n.id));selectOnly(null,true);}
  else if(k==='f'&&!m)fit();else if(e.key===' '&&!m){const r=stage.getBoundingClientRect();if(mouse.x>r.left&&mouse.x<r.right&&mouse.y>r.top&&mouse.y<r.bottom){e.preventDefault();openQA(mouse.x,mouse.y);}}
- else if(e.key==='Escape'){closeQA();closeModal();}});
+ else if(e.key==='Escape'){if(!$('#modal').hidden)closeModal();else if(qa)closeQA();else pauseMenu();}});
 window.addEventListener('keyup',e=>{if(keysOn)keyEv(e,false);});
 
 /* ======================= TOOLTIPS ======================= */
@@ -651,20 +651,48 @@ $('#dh').addEventListener('pointerdown',e=>{if(e.target.closest('button')||disp.
 $('#drs').addEventListener('pointerdown',e=>{dd={k:'r',sx:e.clientX,sy:e.clientY,w:disp.offsetWidth,h:disp.offsetHeight};e.preventDefault();e.stopPropagation();});
 window.addEventListener('pointermove',e=>{if(!dd)return;const m=$('#mid').getBoundingClientRect();if(dd.k==='m'){PR.disp.x=clamp(dd.x+e.clientX-dd.sx,-disp.offsetWidth+80,m.width-80);PR.disp.y=clamp(dd.y+e.clientY-dd.sy,0,m.height-30);}else{PR.disp.w=Math.max(200,dd.w+e.clientX-dd.sx);PR.disp.h=Math.max(140,dd.h+e.clientY-dd.sy);}placeDisp();});
 window.addEventListener('pointerup',()=>{if(dd){dd=null;save();}});
+const DESK=window.sfDesktop||null;let pm=null;
+function pauseMenu(msg){if(!pm){pm={wasRun:W.run};setRun(false);}
+ modal(`<h2>Paused</h2><p class="pmv" id="pmVer">${DESK?'Signal Foundry desktop':'Signal Foundry · web version'}</p>${msg?`<p class="pmm">${esc(msg)}</p>`:''}
+<div class="pmb"><button class="hb on" data-pm="resume">Resume</button>
+<div class="row"><label>Project name</label><div style="display:flex;gap:6px"><input class="f" id="pmName" value="${esc(P.name||'My machine')}" spellcheck="false"><button class="hb on" data-pm="save">Save</button></div></div>
+<button class="hb" data-pm="folder">Open save location</button>
+<button class="hb" data-pm="update">Check for updates</button><div id="pmUpd"></div>
+${DESK?'<button class="hb red" data-pm="quit">Quit game</button>':''}</div>`);
+ if(DESK)DESK.version().then(v=>{const e=$('#pmVer');if(e)e.textContent='Signal Foundry v'+v;}).catch(()=>{});}
+async function pmAct(a){const k=a.dataset.pm,u=()=>$('#pmUpd');
+ if(k==='resume'){closeModal();return;}
+ if(k==='save'){const nm=($('#pmName').value||'').trim()||'My machine';P.name=nm;const s=slots();s[nm]=clone(P);setSlots(s);save();renderCrumb();renderInsp();
+  if(DESK){try{const f=await DESK.saveProject(nm,JSON.stringify(P));pauseMenu('Saved "'+nm+'" to '+f);}catch(e){pauseMenu('Saved "'+nm+'" in the game, but the file could not be written.');}}
+  else pauseMenu('Saved "'+nm+'". Find it under Projects.');return;}
+ if(k==='folder'){if(DESK){const r=await DESK.openFolder();if(r&&r.error)pauseMenu('Could not open the folder. Your saves are in '+r.path);else pauseMenu('Opened '+(r?r.path:'the save folder')+'.');}
+  else pauseMenu('The web version keeps saves inside the browser, so there is no folder to open. Use Projects → Export to copy a project out.');return;}
+ if(k==='update'){if(!DESK){u().innerHTML='<p class="pmm">The web version always runs the newest build.</p>';return;}u().innerHTML='<p class="pmm">Checking…</p>';
+  const r=await DESK.checkUpdates();
+  if(r.error)u().innerHTML=`<p class="pmm">${esc(r.error)}</p>`;
+  else if(r.none)u().innerHTML=`<p class="pmm">No releases have been published yet. You have v${esc(r.current)}.</p>`;
+  else if(r.newer)u().innerHTML=`<p class="pmm">Version ${esc(r.latest)} is out (you have ${esc(r.current)}).</p><div class="rw">${r.exe?`<button class="hb on" data-pm="link" data-url="${esc(r.exe)}">Download v${esc(r.latest)}</button>`:''}<button class="hb" data-pm="link" data-url="${esc(r.page)}">See what's new</button></div><p class="pmm" style="font-size:12px">Close the game, then run the new .exe. Your saved projects carry over.</p>`;
+  else u().innerHTML=`<p class="pmm">You're up to date (v${esc(r.current)}).</p>`;return;}
+ if(k==='link'&&DESK){DESK.openLink(a.dataset.url);return;}
+ if(k==='quit'&&DESK){save();DESK.quit();}}
 function modal(h){$('#mc').innerHTML=h;$('#modal').hidden=false;}
-function closeModal(){$('#modal').hidden=true;}
+function closeModal(){$('#modal').hidden=true;if(pm){const w=pm.wasRun;pm=null;setRun(w);}}
 let toastT=0;function toast(t){const w=$('#warn');w.textContent=t;w.classList.add('on');w.style.background='#1f292e';w.style.boxShadow='0 0 0 1px var(--cy)';clearTimeout(toastT);toastT=setTimeout(()=>{w.classList.remove('on');w.style.background='';w.style.boxShadow='';},3200);}
 function projModal(msg){const s=slots();modal(`<h2>Projects</h2><p>${msg?esc(msg):'Your board saves automatically in this browser. Keep named copies here, start from an example, or move a project between computers with Export and Import.'}</p>
 <div class="row"><label>Save as</label><div style="display:flex;gap:6px"><input class="f" id="pnm" value="${esc(P.name||'My machine')}"><button class="hb on" data-pa="save">Save</button></div></div>
 <div class="plist">${Object.keys(s).map(k=>`<div><span>${esc(k)}</span><button data-pa="load" data-k="${esc(k)}">Load</button><button data-pa="delslot" data-k="${esc(k)}">Delete</button></div>`).join('')||'<div><span style="color:var(--dim)">No saved projects yet</span></div>'}</div>
-<p style="margin-bottom:4px">Examples</p><div class="plist">${Object.entries(EX).map(([k,x])=>`<div><span>${esc(x.name)}</span><button data-pa="ex" data-k="${k}">Open</button></div>`).join('')}</div>
+${DESK?'<p style="margin-bottom:4px">Saved files</p><div class="plist" id="pfiles"><div><span style="color:var(--dim)">Loading…</span></div></div>':''}<p style="margin-bottom:4px">Examples</p><div class="plist">${Object.entries(EX).map(([k,x])=>`<div><span>${esc(x.name)}</span><button data-pa="ex" data-k="${k}">Open</button></div>`).join('')}</div>
 <div class="rw"><button class="hb" data-pa="export">Export</button><button class="hb" data-pa="import">Import</button><button class="hb" data-close>Close</button></div>`);}
 $('#bProj').onclick=()=>projModal();
-$('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
+const _pm0=projModal;projModal=function(msg){_pm0(msg);if(DESK)DESK.listProjects().then(l=>{const e=$('#pfiles');if(e)e.innerHTML=l.map(f=>`<div><span>${esc(f.name)}</span><button data-pa="file" data-k="${esc(f.file)}">Load</button></div>`).join('')||'<div><span style="color:var(--dim)">No files yet. Save from the pause menu (Esc).</span></div>';}).catch(()=>{});};
+$('#bMenu').onclick=()=>pauseMenu();
+$('#mc').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pmName'){e.preventDefault();pmAct($('[data-pm="save"]'));}if(e.key==='Escape'){e.stopPropagation();closeModal();}});
+$('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const pa=t.closest('[data-pm]');if(pa){pmAct(pa);return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
  switch(a.dataset.pa){case'save':{const nm=$('#pnm').value.trim()||'My machine';P.name=nm;s[nm]=clone(P);setSlots(s);save();renderCrumb();projModal('Saved "'+nm+'".');break;}
   case'load':if(s[k]){pushUndo();loadProject(clone(s[k]));closeModal();}break;
   case'delslot':delete s[k];setSlots(s);projModal('Deleted "'+k+'".');break;
   case'ex':pushUndo();loadProject(EX[k].make());closeModal();break;
+  case'file':if(DESK)DESK.readProject(k).then(t=>{const p=JSON.parse(t);if(!p||!p.g)throw 0;pushUndo();loadProject(p);closeModal();}).catch(()=>projModal('That file could not be loaded.'));break;
   case'export':modal(`<h2>Export</h2><p>Copy this text and keep it, or paste it into Import on another computer.</p><textarea id="exT" readonly>${esc(JSON.stringify(P))}</textarea><div class="rw"><button class="hb on" data-pa="copy">Copy</button><button class="hb" data-close>Close</button></div>`);break;
   case'copy':{const tx=$('#exT');tx.select();navigator.clipboard?.writeText(tx.value).then(()=>{a.textContent='Copied';},()=>{a.textContent='Press Ctrl+C';});break;}
   case'import':modal(`<h2>Import</h2><p>Paste exported project text below. It replaces the current board (Undo brings it back).</p><textarea id="imT" spellcheck="false"></textarea><div class="rw"><button class="hb on" data-pa="doimp">Load it</button><button class="hb" data-close>Cancel</button></div>`);break;

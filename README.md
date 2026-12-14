@@ -8,7 +8,7 @@ A sandbox node editor with a sci-fi look. Wire logic gates, clocks, sequencers, 
 2. Download `SignalFoundry.exe` from the newest release.
 3. Run it. It is a portable app, so nothing gets installed. Windows SmartScreen may warn because the file is not code-signed: choose **More info → Run anyway**.
 
-Your boards save automatically on that computer. Use **Projects → Export / Import** to share a machine with a friend.
+Your board saves automatically. Press **Esc** (or **☰ Menu**) for the pause menu: save the project under a name, open the save folder (`Documents\Signal Foundry`), check for updates, or quit. Saved `.sfproj` files can be sent to a friend, who drops them in the same folder and loads them from **Projects**.
 
 ## Play in a browser
 
