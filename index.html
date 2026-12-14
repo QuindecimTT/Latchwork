@@ -270,6 +270,15 @@ body.stopped #dstop{display:flex}
 #sbanner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;display:none;align-items:center;gap:12px;background:#2a1d05f0;border:1px solid #ffb02e;padding:6px 8px 6px 14px;box-shadow:0 0 20px #ff8a0044}
 #sbanner b{color:#ffb02e;font:700 15px Rajdhani,sans-serif;letter-spacing:.1em}
 body.stopped #sbanner{display:flex}body.stopped .devhost{opacity:.55;filter:saturate(.5)}
+
+#ctx{position:absolute;z-index:35;min-width:200px;background:var(--p1);box-shadow:0 0 0 1px var(--ln2),0 14px 30px #000b;display:none;padding:4px 0}
+#ctx.on{display:block}#ctx b{display:block;padding:5px 12px 4px;font-size:12px;color:var(--dim);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ctx button{display:flex;width:100%;border:0;background:none;text-align:left;padding:7px 12px;font-size:13px;gap:10px;align-items:center}
+#ctx button:hover{background:var(--p3)}#ctx button small{margin-left:auto;color:var(--dim);font-size:11px}#ctx button.dz{color:var(--rd)}
+.node.off{opacity:.42;filter:grayscale(.85)}.node.off .nh{background-image:repeating-linear-gradient(135deg,#0000 0 8px,#ffffff10 8px 16px)}
+.offtag{font-style:normal;font-size:10px;letter-spacing:.1em;padding:0 5px;background:var(--rd);color:#fff;flex:none}
+.w.off{opacity:.25}.w.off .fl{display:none}
+.node.min .nh{cursor:move}
 /* ===== THEMES (html[data-theme]) ===== */
 /* Playground: bright, chunky, rounded, made for younger players */
 html[data-theme=play]{color-scheme:light;--bg:#eaf6ff;--p1:#ffffff;--p2:#ffffff;--p3:#e3f0ff;--ln:#cfe3f5;--ln2:#a9c9e8;--ink:#1f2a44;--dim:#5b6b8c;--cy:#00a8ff;--tl:#00c9a7;--rd:#ff4757;--or:#ff8c1a;--gn:#2ecc40;--yl:#ffc61a;--vi:#8f5bff;--pk:#ff3ea5;--wh:#2b3550;
@@ -378,7 +387,7 @@ html[data-theme=term] #app::after{content:'';position:fixed;inset:0;pointer-even
  <div id="warn"></div>
  <div id="stat"></div>
  <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="dstop"><b>■ MACHINE STOPPED</b><span>Buttons and gadgets won't respond until it runs.</span><button class="hb on" data-run>▶ Run</button></div><div id="drs"></div></div>
- <div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
+ <div id="ctx"></div><div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
 </div>
 <aside id="insp"></aside>
 </div>
