@@ -839,9 +839,12 @@ async function pmAct(a){const k=a.dataset.pm,u=()=>$('#pmUpd');
   const r=await DESK.checkUpdates();
   if(r.error)u().innerHTML=`<p class="pmm">${esc(r.error)}</p>`;
   else if(r.none)u().innerHTML=`<p class="pmm">No releases have been published yet. You have v${esc(r.current)}.</p>`;
-  else if(r.newer)u().innerHTML=`<p class="pmm">Version ${esc(r.latest)} is out (you have ${esc(r.current)}).</p><div class="rw">${r.exe?`<button class="hb on" data-pm="link" data-url="${esc(r.exe)}">Download v${esc(r.latest)}</button>`:''}<button class="hb" data-pm="link" data-url="${esc(r.page)}">See what's new</button></div><p class="pmm" style="font-size:12px">Close the game, then run the new .exe. Your saved projects carry over.</p>`;
+  else if(r.newer&&r.inApp&&DESK.applyUpdate)u().innerHTML=`<p class="pmm">Version ${esc(r.latest)} is out (you have ${esc(r.current)}).</p><div class="rw"><button class="hb on" data-pm="apply">Update now</button><button class="hb" data-pm="link" data-url="${esc(r.page)}">See what's new</button></div><p class="pmm" style="font-size:12px">Downloads the new game files and reloads. No new .exe needed, and your projects stay.</p>`;
+  else if(r.newer)u().innerHTML=`<p class="pmm">Version ${esc(r.latest)} is out (you have ${esc(r.current)}).${r.needExe?' This one changes the app itself, so it needs the new .exe.':''}</p><div class="rw">${r.exe?`<button class="hb on" data-pm="link" data-url="${esc(r.exe)}">Download v${esc(r.latest)}</button>`:''}<button class="hb" data-pm="link" data-url="${esc(r.page)}">See what's new</button></div><p class="pmm" style="font-size:12px">Close the game, then run the new .exe. Your saved projects carry over.</p>`;
   else u().innerHTML=`<p class="pmm">You're up to date (v${esc(r.current)}).</p>`;return;}
  if(k==='link'&&DESK){DESK.openLink(a.dataset.url);return;}
+ if(k==='apply'&&DESK){save();const s0=slots();s0['Before update ('+new Date().toLocaleDateString()+')']=clone(P);setSlots(s0);u().innerHTML='<p class="pmm">Downloading the update…</p>';const r=await DESK.applyUpdate();
+  u().innerHTML=r&&r.ok?`<p class="pmm">Updated to v${esc(r.version)}. Reloading…</p>`:`<p class="pmm">${esc(r&&r.error||'Update failed.')}</p>`;return;}
  if(k==='quit'&&DESK){save();DESK.quit();}}
 function modal(h){$('#mc').innerHTML=h;$('#modal').hidden=false;}
 function closeModal(){$('#modal').hidden=true;if(pm){const w=pm.wasRun;pm=null;setRun(w);}}
@@ -889,6 +892,7 @@ function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 placeDisp();setTT();
 loadProject(init&&init.g?init:EX.starter.make());
+if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
 window.__sf={get drag(){return drag},D,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G}};

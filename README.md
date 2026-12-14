@@ -10,6 +10,10 @@ A sandbox node editor with a sci-fi look. Wire logic gates, clocks, sequencers, 
 
 Your board saves automatically. Press **Esc** (or **☰ Menu**) for the pause menu: save the project under a name, open the save folder (`Documents\Signal Foundry`), check for updates, or quit. Saved `.sfproj` files can be sent to a friend, who drops them in the same folder and loads them from **Projects**.
 
+## Updates
+
+The game checks this repository for a newer release when it starts. Most updates install inside the game: **Esc → Check for updates → Update now** downloads the new game files, checks them, and reloads, so nobody needs a new .exe. Only releases that change the desktop app itself ask for a new .exe.
+
 ## Play in a browser
 
 Open `index.html` in any modern browser. It needs `app.js` next to it.

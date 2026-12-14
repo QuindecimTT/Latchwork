@@ -1,7 +1,7 @@
 {
   "name": "signal-foundry",
   "productName": "Signal Foundry",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "A sandbox node editor: wire logic gates, clocks, variables and UI into working machines.",
   "main": "main.js",
   "author": "QuindecimTT",
@@ -38,5 +38,6 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable --publish never"
-  }
+  },
+  "sfShell": "2.4.0"
 }

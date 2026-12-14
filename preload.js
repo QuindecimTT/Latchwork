@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('sfDesktop',{
  readProject:file=>call('sf:read',file),
  openFolder:()=>call('sf:folder'),
  checkUpdates:()=>call('sf:update'),
+ applyUpdate:()=>call('sf:apply'),
  openLink:url=>call('sf:open',url),
  quit:()=>call('sf:quit')});
