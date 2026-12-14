@@ -477,6 +477,14 @@ function keyEv(e,down){const k=keyName(e);let hit=false;root.each(r=>{if(r.d.id!
 const KEY='signal-foundry-sandbox-v2',SLOTS='signal-foundry-slots-v2',PREF='signal-foundry-prefs-v2';
 let P=null,PR={tt:1,disp:{x:null,y:null,w:500,h:360,hidden:false}};
 try{const x=JSON.parse(localStorage.getItem(PREF));if(x)PR=Object.assign(PR,x);}catch(e){}
+const THEMES=[
+ {id:'scifi',n:'Sci-Fi',d:'The original: a starship machine shop with glowing cables.',pv:['#0d1214','#182024','#43d9ea','#ff9442','#8fe35a']},
+ {id:'play',n:'Playground',d:'Bright, bubbly and chunky. Big rounded buttons and candy colours.',pv:['#8fd3ff','#ffffff','#ff3ea5','#ffc61a','#00a8ff']},
+ {id:'synth',n:'Synthwave',d:'Neon pink and cyan over a sunset grid.',pv:['#140726','#2a1450','#ff4fd8','#00f0ff','#ffe74c']},
+ {id:'blue',n:'Blueprint',d:'White ink on an engineer\'s drafting sheet.',pv:['#0b3d91','#0f4fae','#ffffff','#ffd180','#ccff90']},
+ {id:'term',n:'Terminal',d:'Green phosphor on black, with scanlines.',pv:['#000000','#041206','#39ff6a','#ffb000','#1a6b28']}];
+function applyTheme(){const t=THEMES.some(x=>x.id===PR.theme)?PR.theme:'scifi';if(t==='scifi')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;}
+applyTheme();
 let svT=0;const save=()=>{clearTimeout(svT);svT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(P));localStorage.setItem(PREF,JSON.stringify(PR));}catch(e){}},300);};
 const slots=()=>{try{return JSON.parse(localStorage.getItem(SLOTS))||{};}catch(e){return{};}};
 const setSlots=s=>{try{localStorage.setItem(SLOTS,JSON.stringify(s));}catch(e){}};
@@ -589,7 +597,7 @@ function live(){if(editing||!root)return;const now=performance.now();bump();
   if(s.t==='trig')fi=now-(w._t||0)<160;else{const v=pull(a,w.f[1]);on=s.t==='ui'?true:s.t==='text'?v!==''&&v!=null:s.t==='color'?true:!!co(v,'bool');}
   if(e._on!==on){e._on=on;e.classList.toggle('on',on);}if(e._fi!==fi){e._fi=fi;e.classList.toggle('fire',fi);}}
  for(const b of nodesEl.querySelectorAll('[data-live]')){const r=root.R.get(b.closest('.node').dataset.id);if(!r)continue;const v=!!pull(r,b.dataset.live);if(b._v!==v){b._v=v;b.classList.toggle('on',v);if(b.dataset.tog!==undefined)b.lastChild.textContent=v?'ON':'OFF';}}
- const wn=$('#warn');const lp=now-W.loop<1500;wn.textContent=lp?'Trigger loop stopped: a trigger fed back into itself':'';wn.classList.toggle('on',lp);}
+ const wn=$('#warn');const lp=W.loop>0&&now-W.loop<1500;if(lp){wn.textContent='Trigger loop stopped: a trigger fed back into itself';wn.classList.add('on');W._lps=1;}else if(W._lps){W._lps=0;wn.classList.remove('on');}}
 function updStat(){const nn=G.nodes.length,nw=G.wires.length;$('#stat').innerHTML=`${editing?'Chip <b>'+esc(P.chips[editing].name)+'</b> · ':''}<b>${nn}</b> nodes · <b>${nw}</b> wires${sel.size>1?` · <b>${sel.size}</b> selected`:''}`;}
 function renderCrumb(){$('#crumb').innerHTML=editing?`<button id="cBack">◂ Main board</button> › <b>${esc(P.chips[editing].name)}</b> (editing chip)`:esc(P.name||'');}
 function renderAll(){renderCrumb();renderLib();renderNodes();renderWires();setView();renderInsp();updStat();$('#dscr').style.background=P.disp.bg||'#050809';}
@@ -824,12 +832,14 @@ function pauseMenu(msg){if(!pm){pm={wasRun:W.run};setRun(false);}
  modal(`<h2>Paused</h2><p class="pmv" id="pmVer">${DESK?'Signal Foundry desktop':'Signal Foundry · web version'}</p>${msg?`<p class="pmm">${esc(msg)}</p>`:''}
 <div class="pmb"><button class="hb on" data-pm="resume">Resume</button>
 <div class="row"><label>Project name</label><div style="display:flex;gap:6px"><input class="f" id="pmName" value="${esc(P.name||'My machine')}" spellcheck="false"><button class="hb on" data-pm="save">Save</button></div></div>
+<button class="hb" data-pm="settings">Settings &amp; theme</button>
 <button class="hb" data-pm="folder">Open save location</button>
 <button class="hb" data-pm="update">Check for updates</button><div id="pmUpd"></div>
 ${DESK?'<button class="hb red" data-pm="quit">Quit game</button>':''}</div>`);
  if(DESK)DESK.version().then(v=>{const e=$('#pmVer');if(e)e.textContent='Signal Foundry v'+v;}).catch(()=>{});}
 async function pmAct(a){const k=a.dataset.pm,u=()=>$('#pmUpd');
  if(k==='resume'){closeModal();return;}
+ if(k==='settings'){const w=pm.wasRun;pm=null;setRun(w);settingsModal();return;}
  if(k==='save'){const nm=($('#pmName').value||'').trim()||'My machine';P.name=nm;const s=slots();s[nm]=clone(P);setSlots(s);save();renderCrumb();renderInsp();
   if(DESK){try{const f=await DESK.saveProject(nm,JSON.stringify(P));pauseMenu('Saved "'+nm+'" to '+f);}catch(e){pauseMenu('Saved "'+nm+'" in the game, but the file could not be written.');}}
   else pauseMenu('Saved "'+nm+'". Find it under Projects.');return;}
@@ -846,6 +856,9 @@ async function pmAct(a){const k=a.dataset.pm,u=()=>$('#pmUpd');
  if(k==='apply'&&DESK){save();const s0=slots();s0['Before update ('+new Date().toLocaleDateString()+')']=clone(P);setSlots(s0);u().innerHTML='<p class="pmm">Downloading the update…</p>';const r=await DESK.applyUpdate();
   u().innerHTML=r&&r.ok?`<p class="pmm">Updated to v${esc(r.version)}. Reloading…</p>`:`<p class="pmm">${esc(r&&r.error||'Update failed.')}</p>`;return;}
  if(k==='quit'&&DESK){save();DESK.quit();}}
+function settingsModal(){modal(`<h2>Settings</h2><p>Theme</p><div class="thl">${THEMES.map(t=>`<button class="thc${(PR.theme||'scifi')===t.id?' on':''}" data-theme-pick="${t.id}"><div class="pv" style="background:${t.pv[0]}"><i style="left:10px;top:12px;width:56px;height:40px;background:${t.pv[1]};box-shadow:0 0 0 1px ${t.pv[2]}"></i><i style="left:12px;top:12px;width:52px;height:8px;background:${t.pv[2]}"></i><i style="left:84px;top:22px;width:50px;height:30px;background:${t.pv[1]};box-shadow:0 0 0 1px ${t.pv[3]}"></i><i style="left:66px;top:34px;width:18px;height:3px;background:${t.pv[4]}"></i></div><b>${esc(t.n)}</b><small>${esc(t.d)}</small></button>`).join('')}</div>
+<div class="row"><label>Socket tooltips</label><button class="tgb${PR.tt?' on':''}" data-st="tt">${PR.tt?'On':'Off'}</button></div>
+<div class="rw"><button class="hb on" data-close>Done</button></div>`);}
 function modal(h){$('#mc').innerHTML=h;$('#modal').hidden=false;}
 function closeModal(){$('#modal').hidden=true;if(pm){const w=pm.wasRun;pm=null;setRun(w);}}
 let toastT=0;function toast(t){const w=$('#warn');w.textContent=t;w.classList.add('on');w.style.background='#1f292e';w.style.boxShadow='0 0 0 1px var(--cy)';clearTimeout(toastT);toastT=setTimeout(()=>{w.classList.remove('on');w.style.background='';w.style.boxShadow='';},3200);}
@@ -857,8 +870,9 @@ ${DESK?'<p style="margin-bottom:4px">Saved files</p><div class="plist" id="pfile
 $('#bProj').onclick=()=>projModal();
 const _pm0=projModal;projModal=function(msg){_pm0(msg);if(DESK)DESK.listProjects().then(l=>{const e=$('#pfiles');if(e)e.innerHTML=l.map(f=>`<div><span>${esc(f.name)}</span><button data-pa="file" data-k="${esc(f.file)}">Load</button></div>`).join('')||'<div><span style="color:var(--dim)">No files yet. Save from the pause menu (Esc).</span></div>';}).catch(()=>{});};
 $('#bMenu').onclick=()=>pauseMenu();
+$('#bSet').onclick=()=>settingsModal();
 $('#mc').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pmName'){e.preventDefault();pmAct($('[data-pm="save"]'));}if(e.key==='Escape'){e.stopPropagation();closeModal();}});
-$('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const pa=t.closest('[data-pm]');if(pa){pmAct(pa);return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
+$('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const tp=t.closest('[data-theme-pick]');if(tp){PR.theme=tp.dataset.themePick;save();applyTheme();document.querySelectorAll('.thc').forEach(x=>x.classList.toggle('on',x===tp));renderWires();return;}const stt=t.closest('[data-st]');if(stt){PR.tt=PR.tt?0:1;save();setTT();stt.classList.toggle('on',!!PR.tt);stt.textContent=PR.tt?'On':'Off';return;}const pa=t.closest('[data-pm]');if(pa){pmAct(pa);return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
  switch(a.dataset.pa){case'save':{const nm=$('#pnm').value.trim()||'My machine';P.name=nm;s[nm]=clone(P);setSlots(s);save();renderCrumb();projModal('Saved "'+nm+'".');break;}
   case'load':if(s[k]){pushUndo();loadProject(clone(s[k]));closeModal();}break;
   case'delslot':delete s[k];setSlots(s);projModal('Deleted "'+k+'".');break;
