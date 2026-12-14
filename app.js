@@ -211,7 +211,7 @@ def('CSPLIT',{n:'Split Colour',cat:'color',w:140,ins:[['color','color']],outs:[[
 
 // ---------- UI
 function sty(el,k,v){if(!el._s)el._s={};if(el._s[k]!==v){el._s[k]=v;if(k[0]==='-')el.style.setProperty(k,v);else el.style[k]=v;}}
-function place(c,el,P){sty(el,'display',c.get('visible')?'':'none');sty(el,'position',P.flow?'relative':'absolute');sty(el,'left',P.flow?'':c.get('x')+'px');sty(el,'top',P.flow?'':c.get('y')+'px');
+function place(c,el,P){if(P.board){sty(el,'position','relative');return;}sty(el,'display',c.get('visible')?'':'none');sty(el,'position',P.flow?'relative':'absolute');sty(el,'left',P.flow?'':c.get('x')+'px');sty(el,'top',P.flow?'':c.get('y')+'px');
  const w=c.get('w'),h=c.get('h');if(w!==undefined)sty(el,'width',w>0?w+'px':'');if(h!==undefined)sty(el,'height',h>0?h+'px':'');}
 const RT=id=>root&&root.R.get(id);
 def('UIPANEL',{n:'UI Composer',cat:'ui',w:180,ins:[...UIC,['title','text','Panel'],...XY(20,20),['w','num',320],['h','num',220],['bg','color','#11181b',{l:'Background'}],['border','color','#2c393f'],['layout','text','free',opt('free','column','row','grid')],['columns','num',3],['gap','num',8],['padding','num',10],VIS],outs:[['ui','ui',undefined,{l:'Panel'}]],
@@ -266,7 +266,8 @@ const ENV={temp:20,ambient:20,light:0,wind:0,_h:0,_c:0,_l:0,_w:0};
 function envStep(dt){const s=dt/1000;ENV.light=ENV._l;ENV.wind=ENV._w;ENV.temp+=((ENV.ambient-ENV.temp)*0.04+ENV._h-ENV._c*Math.max(0,(ENV.temp-ENV.ambient+6)/12))*s;ENV.temp=clamp(ENV.temp,-40,400);ENV._h=ENV._c=ENV._l=ENV._w=0;}
 function envReset(){Object.assign(ENV,{temp:ENV.ambient,light:0,wind:0,_h:0,_c:0,_l:0,_w:0});}
 const DEVC=[...UIC];
-const dv=(id,o)=>{o.cat='dev';def(id,o);};
+const dv=(id,o)=>{o.cat='dev';o.ins=(o.ins||[]).filter(x=>!['parent','x','y','visible'].includes(Array.isArray(x)?x[0]:x.k));def(id,o);};
+const isBoardDev=d=>d&&d.cat==='dev'&&d.ui;
 const mkEl=(cls,html)=>{const e=document.createElement('div');e.className='dv '+cls;if(html)e.innerHTML=html;return e;};
 const txt=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t;};
 function dragVal(e,id,fn){e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();ev.stopPropagation();e.setPointerCapture?.(ev.pointerId);fn(r,ev,'down');
@@ -459,11 +460,15 @@ function resetMachine(){envReset();W.vars={};W.lists={};W.q=[];W.loop=0;root=nul
 
 /* ======================= DISPLAY ======================= */
 const dscr=$('#dscr'),UIE=new Map();
-function renderUI(){if($('#disp').hidden)return;bump();const seen=new Set();
- for(const r of root.R.values()){const u=r.d.ui;if(!u)continue;const id=r.n.id;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');UIE.set(id,e);}
+function renderUI(){const dh=$('#disp').hidden;bump();const seen=new Set();
+ for(const r of root.R.values()){const u=r.d.ui;if(!u)continue;const id=r.n.id;
+  if(isBoardDev(r.d)){const nd=editing?null:nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(!nd)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
+   if(e.parentNode!==nd)nd.appendChild(e);try{u.upd(r.c,e,{board:true});}catch(err){}
+   const n=byId(id);if(n){const L=layout.get(id),bw=Math.ceil(e.offsetWidth)+20,bh=Math.ceil(e.offsetHeight)+8;const nw=bw>r.d.w?bw:0;if(L&&(Math.abs((n.bw||0)-nw)>3||Math.abs((n.bh||80)-bh)>3)){n.bw=nw;n.bh=bh;rerenderNode(n);renderWires();}}continue;}
+  if(dh)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
   const pid=co(get(r,'parent'),'ui');let host=dscr,flow=false;if(pid&&pid!==id){const pe=UIE.get(pid),pr=root.R.get(pid);if(pe&&pr&&pr.d.id==='UIPANEL'&&!e.contains(pe)){host=pe._box;flow=get(pr,'layout')!=='free';}}
   if(e.parentNode!==host)host.appendChild(e);try{u.upd(r.c,e,{flow});}catch(err){}}
- for(const[id,e]of UIE)if(!seen.has(id)){e.remove();UIE.delete(id);}}
+ for(const[id,e]of UIE)if(!seen.has(id)){if(!dh||isBoardDev(RT(id)?.d)){e.remove();UIE.delete(id);}}}
 let keysOn=false;
 const keyName=e=>e.code==='Space'?'Space':e.key.length===1?e.key.toUpperCase():e.key;
 function keyEv(e,down){const k=keyName(e);let hit=false;root.each(r=>{if(r.d.id!=='KEY')return;const want=String(get(r,'key')).trim();if(want.toUpperCase()!==k.toUpperCase()&&want!==e.code)return;hit=true;if(down&&r.st.h)return;r.st.h=down?1:0;bump();fire(r,down?'pressed':'released');});return hit;}
@@ -510,17 +515,17 @@ const EX={
   N('NOTE',-280,0,{text:'Click the canvas to paint. The button row picks a hue: Index × 60 goes into an HSV Colour.\nThe canvas feeds its own click position back into Pixel X and Y.'});
   return{v:2,name:'Paint pad',g,chips:{},disp:{bg:'#050809'}};}},
  devices:{name:'Devices lab',make(){const{g,N,L}=mk();
-  N('NOTE',-300,0,{text:'Devices lab. Everything here shares one room.\nThrow POWER to light the lamp (the light sensor notices). Throw HEAT to warm the room: when it passes 28° the fan kicks in by itself, and the knob sets its speed. Past 35° you get confetti.\nPlay the piano keys too.'});
-  const lv=N('LEVER',0,0,{x:12,y:12,label:'POWER',color:'#ffd84a',size:56},'Power lever');const lp=N('LAMP',240,0,{x:96,y:24,size:34});L(lv,'on',lp,'on');
-  N('LIGHTS',240,200,{x:12,y:96});
-  const kb=N('KNOB',0,320,{x:160,y:10,min:0,max:8,step:0.5,initial:3,size:54,label:'FAN'});const fan=N('FAN',480,320,{x:250,y:10,size:80});L(kb,'value',fan,'speed');
-  const lh=N('LEVER',0,560,{x:362,y:12,label:'HEAT',color:'#ff6a2a',size:56},'Heat lever');const ht=N('HEATER',240,560,{x:12,y:150,w:90,heat:4});L(lh,'on',ht,'power');
-  const th=N('THERMO',0,780,{x:118,y:136,min:10,max:50});
-  const cmp=N('COMPARE',240,780,{op:'>',b:28});L(th,'temp',cmp,'a');L(cmp,'out',fan,'power');
-  const sg=N('SEG7',480,780,{x:166,y:168,digits:3,size:34,color:'#ff9442'});L(th,'temp',sg,'value');
-  const sc=N('SCOPE',480,1000,{x:296,y:128,w:180,h:90,min:10,max:50,color:'#ff9442'});L(th,'temp',sc,'value');
-  const hot=N('COMPARE',240,1000,{op:'>',b:35});L(th,'temp',hot,'a');const ch=N('CHANGE',240,1160);L(hot,'out',ch,'value');const cf=N('CONFETTI',480,1240,{x:330,y:250});L(ch,'rose',cf,'fire');
-  const pn=N('PIANO',0,1240,{x:12,y:262,keys:13,keyW:22});const bp=N('BEEP',240,1300,{ms:220,wave:'triangle',volume:0.15});L(pn,'freq',bp,'freq');L(pn,'pressed',bp,'play');
+  N('NOTE',-300,0,{text:'Devices lab. Gadgets live right on the board, and they all share one room.\nThrow POWER to light the lamp (the light sensor notices). Throw HEAT to warm the room: past 28° the fan starts by itself, and the knob sets its speed. Past 35° you get confetti.\nPlay the piano keys too. Drag a node by its title bar to move it.'});
+  const lv=N('LEVER',0,0,{label:'POWER',color:'#ffd84a',size:56},'Power lever');const lp=N('LAMP',260,0,{size:44});L(lv,'on',lp,'on');
+  N('LIGHTS',520,0);
+  const kb=N('KNOB',0,300,{min:0,max:8,step:0.5,initial:3,size:60,label:'FAN'});const fan=N('FAN',260,300,{size:90});L(kb,'value',fan,'speed');
+  const lh=N('LEVER',540,300,{label:'HEAT',color:'#ff6a2a',size:56},'Heat lever');const ht=N('HEATER',780,300,{w:110,heat:4});L(lh,'on',ht,'power');
+  const th=N('THERMO',0,640,{min:10,max:50});
+  const cmp=N('COMPARE',260,600,{op:'>',b:28});L(th,'temp',cmp,'a');L(cmp,'out',fan,'power');
+  const sg=N('SEG7',520,640,{digits:3,size:36,color:'#ff9442'});L(th,'temp',sg,'value');
+  const sc=N('SCOPE',780,640,{w:200,h:90,min:10,max:50,color:'#ff9442'});L(th,'temp',sc,'value');
+  const hot=N('COMPARE',260,760,{op:'>',b:35});L(th,'temp',hot,'a');const ch=N('CHANGE',520,860);L(hot,'out',ch,'value');const cf=N('CONFETTI',780,900);L(ch,'rose',cf,'fire');
+  const pn=N('PIANO',0,1000,{keys:13,keyW:24});const bp=N('BEEP',320,1040,{ms:220,wave:'triangle',volume:0.15});L(pn,'freq',bp,'freq');L(pn,'pressed',bp,'play');
   return{v:2,name:'Devices lab',g,chips:{},disp:{bg:'#050809'}};}},
  blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
 function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#050809'};for(const k in chipCache)delete chipCache[k];editing=null;G=P.g;undoS=[];redoS=[];sel.clear();selW=null;
@@ -538,8 +543,8 @@ const isCl=(n,io)=>n.cl===undefined||n.cl===null?io.ins.length>5:!!n.cl;
 const byId=id=>G.nodes.find(n=>n.id===id);
 const curDef=n=>getDef(n);
 function nodeLayout(n){const d=getDef(n);if(!d)return{ins:[],outs:[],w:160,h:40,d:null,io:{ins:[],outs:[],im:{},om:{}}};const io=ioOf(n,d);const wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));
- const cl=isCl(n,io);const ins=io.ins.filter(s=>!cl||wired.has(s.k)||s.t==='trig'),rows=Math.max(ins.length,io.outs.length,d.x?0:1);const xh=d.x?(typeof d.x.h==='function'?d.x.h(n):d.x.h):0;
- return{d,io,ins,outs:io.outs,w:d.w,rows,xh,h:HH+PAD*2+rows*RH+(xh?xh+6:0),wired};}
+ const cl=isCl(n,io);const ins=io.ins.filter(s=>!cl||wired.has(s.k)||s.t==='trig'),rows=Math.max(ins.length,io.outs.length,d.x||isBoardDev(d)?0:1);const bd=isBoardDev(d);const xh=bd?(n.bh||80):d.x?(typeof d.x.h==='function'?d.x.h(n):d.x.h):0;
+ return{d,io,ins,outs:io.outs,w:bd?Math.max(d.w,n.bw||0):d.w,rows,xh,h:HH+PAD*2+rows*RH+(xh?xh+6:0),wired};}
 const sockPos=(n,k,key)=>{const L=layout.get(n.id)||nodeLayout(n);const i=(k==='o'?L.outs:L.ins).findIndex(s=>s.k===key);return{x:n.x+(k==='o'?L.w:0),y:n.y+HH+PAD+Math.max(0,i)*RH+RH/2};};
 const lbl=s=>s.o.l||s.k.charAt(0).toUpperCase()+s.k.slice(1).replace(/([A-Z])/g,' $1').toLowerCase();
 
@@ -548,7 +553,7 @@ function nodeHTML(n){const L=nodeLayout(n);layout.set(n.id,L);const d=L.d;if(!d)
  const title=n.label||d.n;const top=PAD+L.rows*RH;
  return`<div class="node c-${d.cat}${sel.has(n.id)?' sel':''}${n.type==='NOTE'?' note-n':''}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${L.w}px">
 <div class="nh"><span>${esc(title)}</span>${L.io.ins.length>3?`<button class="cl" data-cl title="${isCl(n,L.io)?'Show all inputs':'Hide unwired inputs'}">${isCl(n,L.io)?'▸':'▾'}</button>`:''}</div>
-<div class="nb" style="height:${L.h-HH}px">${L.ins.map((s,j)=>`<div class="pin pi t${s.t}${j>=L.outs.length?' full':''}" style="top:${PAD+j*RH}px" data-k="i" data-p="${esc(s.k)}"><span class="sk t${s.t}"></span><em>${esc(lbl(s))}</em>${L.wired.has(s.k)||s.t==='trig'||s.t==='ui'?'':`<u>${esc(show(n.p&&s.k in n.p?n.p[s.k]:s.d,s.t))}</u>`}</div>`).join('')}${L.outs.map((s,j)=>`<div class="pin po t${s.t}${j>=L.ins.length?' full':''}" style="top:${PAD+j*RH}px" data-k="o" data-p="${esc(s.k)}"><u data-v></u><em>${esc(lbl(s))}</em><span class="sk t${s.t}"></span></div>`).join('')}${d.x?`<div class="xtra" style="top:${top+3}px;height:${L.xh}px">${d.x.html(n)}</div>`:''}</div></div>`;}
+<div class="nb" style="height:${L.h-HH}px">${L.ins.map((s,j)=>`<div class="pin pi t${s.t}${j>=L.outs.length?' full':''}" style="top:${PAD+j*RH}px" data-k="i" data-p="${esc(s.k)}"><span class="sk t${s.t}"></span><em>${esc(lbl(s))}</em>${L.wired.has(s.k)||s.t==='trig'||s.t==='ui'?'':`<u>${esc(show(n.p&&s.k in n.p?n.p[s.k]:s.d,s.t))}</u>`}</div>`).join('')}${L.outs.map((s,j)=>`<div class="pin po t${s.t}${j>=L.ins.length?' full':''}" style="top:${PAD+j*RH}px" data-k="o" data-p="${esc(s.k)}"><u data-v></u><em>${esc(lbl(s))}</em><span class="sk t${s.t}"></span></div>`).join('')}${isBoardDev(d)?`<div class="xtra devhost" style="top:${top+3}px;height:${L.xh}px"></div>`:d.x?`<div class="xtra" style="top:${top+3}px;height:${L.xh}px">${d.x.html(n)}</div>`:''}</div></div>`;}
 function renderRegions(){G.regions=G.regions||[];$('#regions').innerHTML=G.regions.map(r=>`<div class="reg${selR===r.id?' sel':''}" data-r="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;--rc:${esc(co(r.color,'color'))}"><div class="rh"><span>${esc(r.title||'Region')}</span></div><div class="rrs" title="Drag to resize"></div></div>`).join('');}
 function renderNodes(){renderRegions();layout.clear();nodesEl.innerHTML=G.nodes.map(nodeHTML).join('');liveEls=null;}
 function rerenderNode(n){const el=nodesEl.querySelector(`[data-id="${n.id}"]`);if(!el){renderNodes();return;}const t=document.createElement('div');t.innerHTML=nodeHTML(n);el.replaceWith(t.firstElementChild);liveEls=null;}
@@ -614,6 +619,7 @@ function defaults(type){const p={};const d=getDef({type,p:{}});if(!d)return p;fo
 function addNode(type,x,y,quiet){if(type==='REGION'){pushUndo();G.regions=G.regions||[];const r={id:uid(),x:Math.round(x/10)*10,y:Math.round(y/10)*10,w:420,h:280,title:'Region',color:'#43d9ea'};G.regions.push(r);sel.clear();selW=null;selR=r.id;renderNodes();renderWires();save();updStat();renderInsp();return null;}
  pushUndo();const n={id:uid(),type,x:Math.round(x/10)*10,y:Math.round(y/10)*10,p:defaults(type)};
  if(type==='CIN'||type==='COUT'){const used=new Set(G.nodes.filter(m=>m.type===type).map(m=>m.p.name));let i=1,b=type==='CIN'?'in':'out';while(used.has(b+i))i++;n.p.name=b+i;}
+ {const dd=getDef(n);if(dd&&dd.ui&&!isBoardDev(dd)&&dd.ins.some(s=>s.k==='x')){const k=G.nodes.filter(m=>{const md=getDef(m);return md&&md.ui&&!isBoardDev(md);}).length;n.p.x=20+(k%8)*28;n.p.y=20+(k%8)*22+Math.floor(k/8)*12;}}
  G.nodes.push(n);sel.clear();sel.add(n.id);selW=null;if(!quiet){renderNodes();renderWires();changed();renderInsp();}return n;}
 function link(f,t){G.wires=G.wires.filter(w=>!(w.t[0]===t[0]&&w.t[1]===t[1]));G.wires.push({id:uid(),f,t});}
 function delSel(){if(selR){pushUndo();G.regions=(G.regions||[]).filter(r=>r.id!==selR);selR=null;renderRegions();save();renderInsp();return;}if(selW){pushUndo();G.wires=G.wires.filter(w=>w.id!==selW);selW=null;renderWires();changed();renderInsp();return;}if(!sel.size)return;pushUndo();
@@ -634,7 +640,7 @@ function zoomAt(f,cx,cy){const r=stage.getBoundingClientRect();cx??=r.left+r.wid
 /* ======================= CHIPS ======================= */
 function makeChip(){if(!sel.size){toast('Select the nodes to package first (Shift+drag to box-select).');return;}const ids=new Set(sel);const ns=G.nodes.filter(n=>ids.has(n.id));
  if(ns.some(n=>n.type==='CIN'||n.type==='COUT')){toast('Chip Input and Output nodes stay outside a new chip.');return;}
- if(ns.some(n=>getDef(n)&&getDef(n).ui)){toast('UI nodes draw on the main display, so they can\'t go inside a chip. Leave them out of the selection.');return;}
+ if(ns.some(n=>getDef(n)&&getDef(n).ui)){toast('UI nodes and devices can\'t go inside a chip. Leave them out of the selection.');return;}
  pushUndo();const inner=G.wires.filter(w=>ids.has(w.f[0])&&ids.has(w.t[0])),inc=G.wires.filter(w=>!ids.has(w.f[0])&&ids.has(w.t[0])),outg=G.wires.filter(w=>ids.has(w.f[0])&&!ids.has(w.t[0]));
  let x0=1e9,y0=1e9,x1=-1e9;for(const n of ns){x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+(getDef(n)?.w||160));}
  const cg={nodes:clone(ns),wires:clone(inner)},cid=uid(),used=new Set(),uname=b=>{let s=b,i=2;while(used.has(s))s=b+i++;used.add(s);return s;};const outer=[];const nm=id=>byId(id);
@@ -712,6 +718,7 @@ stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{const t=e.target;
  if(e.button===1||e.button===2){if(t.closest('input,textarea,select'))return;e.preventDefault();closeQA();drag={k:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return;}if(t.closest('input,textarea,select'))return;
  const xb=t.closest('[data-tog],[data-push]');if(xb){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){bump();const h=r.d.on[xb.dataset.push!==undefined?'press':'toggle'];h&&h(r.c);live();}return;}
+ if(t.closest('.devhost')&&t.closest('.devhost').firstChild){if(e.button===0)return;}
  if(t.closest('[data-pulse]')){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){bump();fire(r,'go');}return;}
  if(t.closest('[data-cl]')){const n=byId(t.closest('.node').dataset.id);pushUndo();n.cl=!isCl(n,layout.get(n.id).io);rerenderNode(n);renderWires();save();return;}
  e.preventDefault();window.getSelection()?.removeAllRanges();closeQA();tipEl.classList.remove('on');const p=toWorld(e.clientX,e.clientY);
@@ -796,6 +803,17 @@ $('#dHide').onclick=()=>{PR.disp.hidden=true;placeDisp();save();};
 $('#dMax').onclick=()=>{disp.classList.toggle('max');$('#dMax').textContent=disp.classList.contains('max')?'Shrink':'Expand';};
 function setKeys(v){keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}
 $('#dFocus').onclick=()=>setKeys(!keysOn);
+let arrange=false,ad=null;const coordEl=document.createElement('div');coordEl.className='dcoord';
+$('#dArr').onclick=()=>{arrange=!arrange;$('#dArr').classList.toggle('on',arrange);dscr.classList.toggle('arr',arrange);if(arrange)toast('Arrange mode: drag anything on the display to move it. Click Arrange again to use it normally.');};
+dscr.addEventListener('pointerdown',e=>{if(!arrange)return;let el=e.target;while(el&&el!==dscr&&!(el._id&&el.classList.contains('u')&&getComputedStyle(el).position==='absolute'))el=el.parentElement;
+ e.stopPropagation();e.preventDefault();if(!el||el===dscr)return;const n=P.g.nodes.find(x=>x.id===el._id),r=RT(el._id);if(!n||!r)return;
+ if(r.iw.x||r.iw.y){toast('Its X or Y is wired, so a node controls where it sits.');return;}
+ if(!editing){sel.clear();sel.add(n.id);selectOnly(n.id);}
+ ad={n,r,el,sx:e.clientX,sy:e.clientY,x0:co(get(r,'x'),'num'),y0:co(get(r,'y'),'num'),before:snap()};dscr.setPointerCapture?.(e.pointerId);dscr.appendChild(coordEl);},true);
+dscr.addEventListener('pointermove',e=>{if(!ad)return;const x=Math.round((ad.x0+e.clientX-ad.sx)/5)*5,y=Math.round((ad.y0+e.clientY-ad.sy)/5)*5;ad.n.p.x=x;ad.n.p.y=y;ad.moved=true;bump();
+ coordEl.textContent=`X ${x}  Y ${y}`;coordEl.style.left=ad.el.offsetLeft+'px';coordEl.style.top=Math.max(0,ad.el.offsetTop-20)+'px';});
+const adEnd=()=>{if(!ad)return;if(ad.moved){pushUndo(ad.before);save();if(!editing){rerenderNode(ad.n);renderInsp();}}coordEl.remove();ad=null;};
+dscr.addEventListener('pointerup',adEnd);dscr.addEventListener('pointercancel',adEnd);
 let dd=null;
 $('#dh').addEventListener('pointerdown',e=>{if(e.target.closest('button')||disp.classList.contains('max'))return;const r=disp.getBoundingClientRect(),m=$('#mid').getBoundingClientRect();dd={k:'m',sx:e.clientX,sy:e.clientY,x:r.left-m.left,y:r.top-m.top};e.preventDefault();});
 $('#drs').addEventListener('pointerdown',e=>{dd={k:'r',sx:e.clientX,sy:e.clientY,w:disp.offsetWidth,h:disp.offsetHeight};e.preventDefault();e.stopPropagation();});

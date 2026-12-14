@@ -130,6 +130,11 @@ aside{background:var(--p1);overflow:auto}
 #dh button{border:0;background:var(--p3);height:20px;padding:0 7px;font:12px 'JetBrains Mono',monospace}
 #dh button.on{background:var(--vi);color:#120a24}
 #dscr{position:relative;flex:1;overflow:hidden;background:#050809;outline:none}
+#dscr.arr{background-image:linear-gradient(#a46bff22 1px,transparent 1px),linear-gradient(90deg,#a46bff22 1px,transparent 1px);background-size:20px 20px}
+#dscr.arr .u{outline:1px dashed #a46bffaa;outline-offset:2px;cursor:move}#dscr.arr .u .u{outline:none}
+.dcoord{position:absolute;z-index:5;background:var(--vi);color:#0b0f11;font:600 11px 'JetBrains Mono',monospace;padding:1px 6px;pointer-events:none;white-space:nowrap}
+.devhost{display:flex;justify-content:center;align-items:flex-start;padding-top:2px}
+.devhost>.u{flex:none}
 #dscr.focus{box-shadow:inset 0 0 0 1px var(--vi)}
 #drs{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--vi) 50%)}
 .u{position:absolute;box-sizing:border-box;font-family:'JetBrains Mono',monospace}
@@ -281,7 +286,7 @@ textarea.f{height:150px;padding:6px 7px;resize:vertical;line-height:1.4}
  <div id="hud"><button class="hb" id="hU" title="Undo (Ctrl+Z)">Undo</button><button class="hb" id="hR" title="Redo (Ctrl+Y)">Redo</button><button class="hb" id="hD" title="Delete selection (Del)">Delete</button><button class="hb" id="hF" title="Fit view (F)">Fit</button><button class="hb" id="hZo" aria-label="Zoom out">−</button><button class="hb" id="hZi" aria-label="Zoom in">+</button><button class="hb" id="hC" title="Package selected nodes as a chip (Ctrl+G)">Make chip</button><button class="hb on" id="hT" title="Show or hide socket tooltips">Tooltips on</button></div>
  <div id="warn"></div>
  <div id="stat"></div>
- <div id="disp"><div id="dh"><span>Display</span><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="drs"></div></div>
+ <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="drs"></div></div>
  <div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
 </div>
 <aside id="insp"></aside>
