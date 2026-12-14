@@ -24,4 +24,6 @@ npm run dist     # build dist/SignalFoundry.exe
 
 ## Making a new release
 
-Push a tag that starts with `v` (for example `v2.1.0`). The **Build Windows game** workflow builds the .exe on GitHub and attaches it to a release with that name. You can also run the workflow by hand from the Actions tab; the .exe then appears as a downloadable artifact on the run.
+On GitHub, open **Releases → Draft a new release**, type a new tag such as `v2.1.0`, and press **Publish release**. The **Build Windows game** workflow then builds `SignalFoundry.exe` and attaches it to that release within a few minutes.
+
+Every push to `main` also builds the .exe. You can download it from the **Actions** tab: open the latest run and grab the `SignalFoundry-exe` artifact.
