@@ -720,6 +720,7 @@ function renderInsp(){const el=$('#insp');
   const io=ioOf(n,d),wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));const r=!editing&&root&&root.R.get(n.id);
   let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><p class="idesc">${esc(d.desc||'')}</p>`;
   if(d.chip)h+=`<div class="row"><label>Chip name</label><input class="f" data-chipname value="${esc(d.chip.name)}"></div><div class="ibtns"><button class="hb on" data-act="open">Open chip</button></div>`;
+  h+=storeHTML(n,r);
   if(d.cfg.length)h+=`<div class="sec">Settings</div>`+d.cfg.map(s=>`<div class="row"><label title="${esc(s.o.h||'')}">${esc(lbl(s))}</label>${fieldHTML(n,s,1)}</div>`).join('');
   if(io.ins.length)h+=`<div class="sec">Inputs</div>`+io.ins.map(s=>`<div class="row t${s.t}"><label title="${esc(s.o.h||TYPES[s.t])}"><i></i>${esc(lbl(s))}</label>${wired.has(s.k)?`<span class="wired">wired${r&&s.t!=='trig'?` · now <b data-now="${esc(s.k)}">${esc(show(get(r,s.k),s.t))}</b>`:''}</span>`:fieldHTML(n,s)}</div>`).join('');
   if(io.outs.length)h+=`<div class="sec">Outputs</div><p class="idesc" style="margin-top:0">${io.outs.map(s=>`<span class="t${s.t}" style="color:var(--wc)">■</span> ${esc(lbl(s))}`).join(' &nbsp; ')}</p>`;
@@ -738,6 +739,61 @@ Ctrl G                make chip
 Del                   delete
 Ctrl Z / Y            undo, redo
 F                     fit view</pre>`;}
+// ---- Stored data: live, editable state for nodes that remember things ----
+const pAny=s=>{s=String(s);if(s.trim()!==''&&!isNaN(+s))return +s;if(s==='true'||s==='on')return true;if(s==='false'||s==='off')return false;return s;};
+const shAny=v=>v===undefined||v===null?'':typeof v==='boolean'?(v?'on':'off'):typeof v==='number'?fmtN(v):typeof v==='object'?JSON.stringify(v):String(v);
+const lines=s=>String(s).split('\n').filter((x,i,a)=>!(i===a.length-1&&x===''));
+const STORE={
+ CLOCK:[['Ticks','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}],['State','bool',c=>!!c.st.s,(c,v)=>{c.st.s=v;}]],
+ DELAY:[['Waiting','num',c=>c.st.p|0]],
+ GATE:[['Open','bool',c=>c.wired('open')?!!c.get('open'):!!(c.st.o??c.get('open')),(c,v)=>{c.st.o=v;}]],
+ SEQ:[['Step','num',c=>c.st.i|0,(c,v)=>{c.st.i=clamp(v|0,0,sqN(c)-1);}]],
+ COUNTER:[['Value','num',c=>c.st.v??c.get('start'),(c,v)=>{c.st.v=v;}]],
+ RANDOM:[['Value','num',c=>c.st.v??0,(c,v)=>{c.st.v=v;}]],
+ TIMER:[['Elapsed (ms)','num',c=>Math.round(c.st.t||0),(c,v)=>{c.st.t=Math.max(0,v);}],['Running','bool',c=>!!c.st.r,(c,v)=>{c.st.r=v?1:0;}]],
+ SWITCH:[['On','bool',c=>!!c.st.s,(c,v)=>swSet(c,v)]],
+ SRL:[['Q','bool',c=>!!c.st.q,(c,v)=>{c.st.q=v?1:0;}]],
+ DFF:[['Q','bool',c=>!!c.st.q,(c,v)=>{c.st.q=v;}]],
+ TFF:[['Q','bool',c=>!!c.st.q,(c,v)=>{c.st.q=v;}]],
+ SENDTXT:[['Last sent','text',c=>c.st.o??'',(c,v)=>{c.st.o=v;}]],
+ SENDVAL:[['Last sent','any',c=>c.st.o??0,(c,v)=>{c.st.o=v;}]],
+ VAR:[['Value','any',c=>{const nm=c.get('name');return nm in W.vars?W.vars[nm]:c.get('initial');},(c,v)=>setVar(c.get('name'),v)]],
+ VARW:[['Variable now','any',c=>{const nm=c.get('name');return nm in W.vars?W.vars[nm]:varInit(nm);},(c,v)=>setVar(c.get('name'),v)]],
+ LIST:[['Items (one per line)','list',c=>W.lists[c.get('name')]||[],(c,v)=>lst(c,a=>{a.length=0;a.push(...v);})]],
+ RAM:[['Contents (address = value)','map',c=>c.st.m||[],(c,v)=>{c.st.m=v;}]],
+ REG:[['Value','any',c=>c.st.v??'',(c,v)=>{c.st.v=v;}]],
+ UITOG:[['On','bool',c=>!!c.st.on,(c,v)=>tgSet(c.r,v)]],
+ UISLD:[['Value','num',c=>c.st.v??0,(c,v)=>{c.st.v=v;c.fire('changed');}]],
+ UITB:[['Text','text',c=>c.st.t||'',(c,v)=>{c.st.t=v;c.st.sv=1;c.fire('changed');}]],
+ UIREP:[['Last index','num',c=>c.st.i|0,(c,v)=>{c.st.i=v|0;}],['Last label','text',c=>c.st.l||'',(c,v)=>{c.st.l=v;}]],
+ UICON:[['Lines','list',c=>c.st.l||[],(c,v)=>{c.st.l=v.map(String);c.st.d=1;}]],
+ SCRIPT:[['Variables','json',c=>c.st.vars||{},(c,v)=>{c.st.vars=v;}],['Text out','text',c=>c.st.txt||'',(c,v)=>{c.st.txt=v;}],['Number out','num',c=>c.st.num||0,(c,v)=>{c.st.num=v;}],['Runs','num',c=>c.st.runs|0,(c,v)=>{c.st.runs=v|0;}]],
+ KNOB:[['Value','num',c=>c.st.v??0,(c,v)=>knobSet(c,v)]],
+ LEVER:[['On','bool',c=>!!c.st.s,(c,v)=>lvSet(c,v)]],
+ ARCADE:[['Press count','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}]],
+ KEYPAD:[['Entry','text',c=>c.st.e||'',(c,v)=>{c.st.e=v;}],['Last key','text',c=>c.st.k||'',(c,v)=>{c.st.k=v;}]],
+ DOOR:[['Position (0-1)','num',c=>c.st.p||0,(c,v)=>{c.st.p=clamp(v,0,1);}]],
+ DICE:[['Value','num',c=>c.st.v|0,(c,v)=>{c.st.v=v|0;}]],
+ FAN:[['Speed (turns/s)','num',c=>+(c.st.s||0).toFixed(3),(c,v)=>{c.st.s=v;}]],
+};
+function stShow(f,v){switch(f[1]){case'num':return fmtN(+v||0);case'bool':return v?'On':'Off';case'list':return v.map(shAny).join('\n');case'json':return JSON.stringify(v,null,1);case'map':return Object.keys(v).filter(k=>v[k]!==undefined&&v[k]!=='').map(k=>k+' = '+shAny(v[k])).join('\n');default:return f[1]==='any'?shAny(v):String(v);}}
+function stParse(f,s){switch(f[1]){case'num':if(s.trim()===''||isNaN(+s))throw new Error('Enter a number');return +s;case'list':return lines(s).map(pAny);case'json':return s.trim()?JSON.parse(s):{};
+ case'map':{const m=[];for(const ln of lines(s)){if(!ln.trim())continue;const i=ln.indexOf('=');if(i<0||isNaN(parseInt(ln.slice(0,i))))throw new Error('Use "address = value" on each line');m[parseInt(ln.slice(0,i))]=pAny(ln.slice(i+1).trim());}return m;}
+ case'any':return pAny(s);default:return s;}}
+function storeHTML(n,r){const F=STORE[n.type];if(!F)return'';if(editing)return'';
+ if(n.off)return`<div class="sec">Stored data</div><p class="idesc">This node is disabled, so it holds nothing right now.</p>`;if(!r)return'';
+ return`<div class="sec">Stored data <span class="live">live</span></div>`+F.map((f,i)=>{const v=stShow(f,f[2](r.c)),ro=!f[3];const big=['list','json','map'].includes(f[1]);
+  const fld=f[1]==='bool'?`<button class="tgb${v==='On'?' on':''}" data-sdb="${i}"${ro?' disabled':''}>${v}</button>`:big?`<textarea class="f st" data-sd="${i}" spellcheck="false"${ro?' readonly':''}>${esc(v)}</textarea>`:`<input class="f" data-sd="${i}" value="${esc(v)}"${ro?' readonly':''}>`;
+  return`<div class="row${big?' stbig':''}"><label>${esc(f[0])}</label>${fld}</div>`;}).join('')+`<p class="idesc sthint">Edit to change what it holds right now. Enter or click away to apply.</p>`;}
+function storeSet(i,raw){const n=sel.size===1&&byId([...sel][0]);const r=n&&!editing&&root&&root.R.get(n.id);const f=r&&STORE[n.type]&&STORE[n.type][i];if(!f||!f[3])return;
+ try{const v=typeof raw==='boolean'?raw:stParse(f,raw);bump();f[3](r.c,v);bump();toast(`${f[0]} set`);}catch(e){toast(e.message||'Could not read that value');}storeSync(1);}
+function storeSync(force){const n=sel.size===1&&byId([...sel][0]);const r=n&&!editing&&root&&root.R.get(n.id);const F=n&&STORE[n.type];if(!r||!F)return;
+ for(const el of $('#insp').querySelectorAll('[data-sd],[data-sdb]')){if(!force&&document.activeElement===el)continue;const f=F[+(el.dataset.sd??el.dataset.sdb)];if(!f)continue;const v=stShow(f,f[2](r.c));
+  if(el.dataset.sdb!==undefined){if(el.textContent!==v){el.textContent=v;el.classList.toggle('on',v==='On');}}else if(el.value!==v)el.value=v;}}
+$('#insp').addEventListener('change',e=>{const t=e.target;if(t.dataset.sd!==undefined)storeSet(+t.dataset.sd,t.value);});
+$('#insp').addEventListener('keydown',e=>{const t=e.target;if(t.dataset.sd===undefined)return;if(e.key==='Enter'&&(t.tagName==='INPUT'||e.ctrlKey)){e.preventDefault();t.blur();}if(e.key==='Escape'){e.stopPropagation();storeSync(1);t.blur();}});
+$('#insp').addEventListener('click',e=>{const b=e.target.closest('[data-sdb]');if(b)storeSet(+b.dataset.sdb,!b.classList.contains('on'));});
+setInterval(()=>{if(sel.size===1&&!editing&&root)storeSync(0);},200);
 let editSnap=null;
 $('#insp').addEventListener('focusin',e=>{if(e.target.matches('[data-f],[data-label],[data-chipname],[data-pname],[data-rt],[data-rc]'))editSnap=snap();});
 function setProp(n,k,v){if(editSnap){pushUndo(editSnap);editSnap=null;}n.p=n.p||{};n.p[k]=v;const d=getDef(n);const struct=d&&(d.io||d.cfg.some(s=>s.k===k));
