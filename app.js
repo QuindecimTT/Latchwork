@@ -193,6 +193,33 @@ def('CASE',{n:'Change Case',cat:'text',w:140,ins:[['text','text'],['mode','text'
 def('TEQ',{n:'Text Equals',cat:'text',w:140,ins:[['a','text'],['b','text'],['ignoreCase','bool',true,{l:'Ignore case'}]],outs:[['out','bool']],desc:'On when both texts match.',val:{out:c=>c.get('ignoreCase')?c.get('a').toLowerCase()===c.get('b').toLowerCase():c.get('a')===c.get('b')}});
 def('SPLITT',{n:'Split Text',cat:'text',w:140,ins:[['text','text','a,b,c'],['sep','text',','],['index','num',0]],outs:[['item','text'],['count','num']],desc:'Splits text into pieces and picks one by Index.',val:{item:c=>c.get('text').split(c.get('sep')||',')[c.get('index')|0]??'',count:c=>c.get('text').split(c.get('sep')||',').length}});
 
+// ---------- pass / fail: every comparison can also fire Pass or Fail
+function addPF(id,key){const d=D[id];d.ins.push(...norm([['check','trig',undefined,{h:'Tests the condition now and fires Pass or Fail.'}]]));d.outs.push(...norm([['pass','trig',undefined,{h:'Fires when the result becomes true, or on Check if it is true.'}],['fail','trig',undefined,{h:'Fires when the result becomes false, or on Check if it is false.'}]]));
+ const res=c=>!!co(D[id].val[key](c),'bool');d.on=Object.assign({},d.on,{check:c=>c.fire(res(c)?'pass':'fail')});const f0=d.frame;
+ d.frame=(c,dt)=>{if(f0)f0(c,dt);const v=res(c);if(c.st.pf!==undefined&&v!==c.st.pf)c.fire(v?'pass':'fail');c.st.pf=v;};}
+const CONDOPS=['=','≠','<','>','≤','≥','between','contains','starts with','ends with','is empty','is not empty','is on','is off','expression'];
+function condEval(c){const op=c.get('op'),a=c.get('a'),b=c.get('b'),x=c.get('c');const n=v=>co(v,'num'),t=v=>co(v,'text');
+ const num=v=>v!==''&&v!==null&&!isNaN(+v);const eq=num(a)&&num(b)?n(a)===n(b):t(a)===t(b);
+ switch(op){case'=':return eq;case'≠':return!eq;case'<':return n(a)<n(b);case'>':return n(a)>n(b);case'≤':return n(a)<=n(b);case'≥':return n(a)>=n(b);
+  case'between':return n(a)>=Math.min(n(b),n(x))&&n(a)<=Math.max(n(b),n(x));case'contains':return t(a).includes(t(b));case'starts with':return t(a).startsWith(t(b));case'ends with':return t(a).endsWith(t(b));
+  case'is empty':return t(a)==='';case'is not empty':return t(a)!=='';case'is on':return co(a,'bool');case'is off':return!co(a,'bool');
+  case'expression':{const src=c.get('expr');try{if(c.st.es!==src){c.st.ep=parseScript('out ('+src+')');c.st.es=src;}const env={vars:{c:x},a,b,t:x,runs:0,txt:'',num:0,emit:()=>{}};runScript(c.st.ep,env);c.st.err='';return!!env.num;}catch(e){c.st.err=e.message;c.st.es=null;return false;}}}
+ return false;}
+def('COND',{n:'Condition',cat:'logic',w:190,ins:[['a','any',1,{l:'A'}],['op','text','=',opt(...CONDOPS),{l:'Test'}],['b','any',1,{l:'B'}],['c','any',10,{l:'C',h:'Used by between (A between B and C) and by expressions.'}],['expr','text','a > b and a < c',{l:'Expression',h:'For the expression test, e.g. a > b and a < c, or a + b == 10. Names: a, b, c.'}]],
+ outs:[['result','bool'],['error','text',undefined,{h:'What went wrong in the expression, if anything.'}]],desc:'Tests A against B with the test you pick (or your own expression), and fires Pass or Fail.',
+ val:{result:c=>condEval(c),error:c=>{condEval(c);return c.st.err||'';}}});
+def('PASSFAIL',{n:'Pass / Fail',cat:'logic',w:190,ins:[['in','any',false,{l:'Result',h:'Wire a condition here: anything on, true, non-zero or non-empty counts as a pass.'}],['passText','text','PASS',{l:'Pass text'}],['failText','text','FAIL',{l:'Fail text'}],['check','trig',undefined,{h:'Tests Result now and fires Pass or Fail.'}]],
+ outs:[['text','text',undefined,{h:'Pass text or Fail text, matching the current result.'}],['passed','bool'],['pass','trig'],['fail','trig']],
+ desc:'Turns a result into a Pass or a Fail: fires the matching trigger and outputs your Pass or Fail text.',
+ val:{passed:c=>!!co(c.get('in'),'bool'),text:c=>co(c.get('in'),'bool')?c.get('passText'):c.get('failText')},
+ on:{check:c=>c.fire(co(c.get('in'),'bool')?'pass':'fail')},frame:c=>{const v=!!co(c.get('in'),'bool');if(c.st.v!==undefined&&v!==c.st.v)c.fire(v?'pass':'fail');c.st.v=v;}});
+def('SENDTXT',{n:'Send Text',cat:'text',w:170,ins:[['text','text','Hello',{h:'The text to send. Wire any text source here.'}],['send','trig',undefined,{h:'Copies Text to the output.'}],['clear','trig']],
+ outs:[['out','text',undefined,{h:'The text from the last Send. It holds until the next one.'}],['sent','trig']],desc:'Holds text until told to send it: on Send, Text is copied to Out and Sent fires.',
+ init:c=>{c.st.o='';},on:{send:c=>{c.st.o=c.get('text');c.fire('sent');},clear:c=>{c.st.o='';}},val:{out:c=>c.st.o??''}});
+def('SENDVAL',{n:'Send Value',cat:'data',w:170,ins:[['value','any',0,{h:'The value to send. Wire anything here.'}],['send','trig'],['clear','trig']],outs:[['out','any'],['sent','trig']],desc:'Like Send Text for any kind of value: holds what it got on the last Send.',
+ init:c=>{c.st.o=0;},on:{send:c=>{c.st.o=c.get('value');c.fire('sent');},clear:c=>{c.st.o=0;}},val:{out:c=>c.st.o??0}});
+[['COMPARE','out'],['TEQ','out'],['CONTAINS','found'],['COND','result']].forEach(([i,k])=>addPF(i,k));
+
 // ---------- variables & memory
 const VT={number:'num',text:'text',bool:'bool',color:'color'};
 def('VAR',{n:'Variable',cat:'data',ins:[['name','text','score'],['initial','any',0]],cfg:[['type','text','number',opt('number','text','bool','color')]],
@@ -250,10 +277,10 @@ def('UISLD',{n:'UI Slider',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['m
  init:c=>{c.st.v=c.n.p.initial??50;},val:{value:c=>c.st.v??0},
  ui:{make:id=>{const e=document.createElement('input');e.type='range';e.className='u-sl';e.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.v=+e.value;bump();fire(r,'changed');});return e;},
   upd:(c,e,P)=>{place(c,e,P);e.min=c.get('min');e.max=c.get('max');e.step=c.get('step')||'any';sty(e,'accentColor',c.get('color'));if(document.activeElement!==e&&+e.value!==c.st.v)e.value=c.st.v;}}});
-def('UITB',{n:'UI Text Box',cat:'ui',ins:[...UIC,['placeholder','text','Type here'],...XY(10,10),['w','num',200],['h','num',32],['clear','trig'],VIS],outs:[['text','text'],['submitted','trig',undefined,{l:'Enter pressed'}],['changed','trig']],
- desc:'A text field on the display. Enter fires Submitted.',on:{clear:c=>{c.st.t='';c.st.cl=1;}},val:{text:c=>c.st.t||''},
+def('UITB',{n:'UI Text Box',cat:'ui',ins:[...UIC,['setText','text','',{l:'Text to set',h:'Text that Set puts into the box. Wire any text here.'}],['set','trig',undefined,{h:'Puts Text to set into the box.'}],['placeholder','text','Type here'],...XY(10,10),['w','num',200],['h','num',32],['clear','trig'],VIS],outs:[['text','text'],['submitted','trig',undefined,{l:'Enter pressed'}],['changed','trig']],
+ desc:'A text field on the display. Enter fires Submitted.',on:{clear:c=>{c.st.t='';c.st.cl=1;},set:c=>{c.st.t=c.get('setText');c.st.sv=1;c.fire('changed');}},val:{text:c=>c.st.t||''},
  ui:{make:id=>{const e=document.createElement('input');e.className='u-tb';e.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.t=e.value;bump();fire(r,'changed');});e.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){const r=RT(id);if(r){bump();fire(r,'submitted');}}});return e;},
-  upd:(c,e,P)=>{place(c,e,P);e.placeholder=c.get('placeholder');if(c.st.cl){e.value='';c.st.cl=0;}}}});
+  upd:(c,e,P)=>{place(c,e,P);e.placeholder=c.get('placeholder');if(c.st.cl){e.value='';c.st.cl=0;}if(c.st.sv){e.value=c.st.t;c.st.sv=0;}}}});
 def('UIRECT',{n:'UI Shape',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',60],['h','num',60],['color','color','#ff4d3f'],['radius','num',0,{h:'Corner rounding. Half the size makes a circle.'}],['border','color','#000000'],['borderWidth','num',0,{l:'Border width'}],['glow','bool',false],VIS],outs:[['clicked','trig'],['hover','bool']],
  desc:'A coloured box or circle on the display.',val:{hover:c=>!!c.st.hv},
  ui:{make:id=>{const e=document.createElement('div');e.addEventListener('click',()=>{const r=RT(id);if(r&&W.run){bump();fire(r,'clicked');}});e.addEventListener('pointerenter',()=>{const r=RT(id);if(r)r.st.hv=1;});e.addEventListener('pointerleave',()=>{const r=RT(id);if(r)r.st.hv=0;});return e;},
