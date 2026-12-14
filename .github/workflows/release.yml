@@ -8,6 +8,10 @@ on:
     types: [published]
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -29,7 +33,9 @@ jobs:
           name: SignalFoundry-exe
           path: dist/SignalFoundry.exe
       - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
+        # Only the release event attaches files; the tag push that comes with a new
+        # release would otherwise upload the same files at the same time and fail.
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: |
