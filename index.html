@@ -75,7 +75,8 @@ aside{background:var(--p1);overflow:auto}
 #selbox{position:absolute;border:1px dashed var(--yl);background:#e8d35a14;pointer-events:none;display:none}
 @keyframes flow{to{stroke-dashoffset:-25}}
 @media (prefers-reduced-motion:reduce){.w.on .fl{animation:none;opacity:0}}
-.node{position:absolute;background:var(--p2);box-shadow:inset 0 0 0 1px var(--ln2),0 6px 18px var(--sh);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}
+.node{position:absolute;background:var(--p2);box-shadow:inset 0 0 0 1px var(--ln2),0 6px 18px var(--sh);clip-path:polygon(-14px 0,calc(100% - 10px) 0,100% 10px,calc(100% + 14px) 10px,calc(100% + 14px) 100%,-14px 100%)}
+.node.c-dev{clip-path:none}
 .node.sel{box-shadow:inset 0 0 0 1px var(--yl),0 6px 18px #0007}
 .nh{height:24px;display:flex;align-items:center;gap:6px;padding:0 6px 0 9px;font:600 15px var(--tf);letter-spacing:.03em;background:linear-gradient(90deg,var(--cc) 0 3px,var(--hdr) 3px);cursor:move;white-space:nowrap}
 .nh span{flex:1;overflow:hidden;text-overflow:ellipsis}
@@ -262,6 +263,13 @@ textarea.f{height:150px;padding:6px 7px;resize:vertical;line-height:1.4}
 .d-conf{width:34px;height:34px;cursor:pointer}.d-conf>i{position:absolute;inset:0;border-radius:6px 6px 14px 14px;background:linear-gradient(#59666b,#2c393f);border:2px solid #ffd84a}
 .d-conf b{position:absolute;left:12px;top:8px;width:8px;height:12px;border-radius:2px;animation:cf 1.4s cubic-bezier(.2,.7,.4,1) forwards;pointer-events:none}
 @keyframes cf{0%{transform:translate(0,0) rotate(0)}70%{opacity:1}100%{transform:translate(var(--tx),calc(var(--ty) + 240px)) rotate(var(--rt));opacity:0}}
+
+#dstop{position:absolute;left:0;right:0;top:28px;bottom:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:repeating-linear-gradient(135deg,#0008 0 14px,#0006 14px 28px);z-index:4;text-align:center;padding:12px}
+#dstop b{font:700 22px Rajdhani,sans-serif;letter-spacing:.12em;color:#ffb02e;text-shadow:0 0 12px #ff8a0088}#dstop span{font-size:12.5px;color:#e6eef0}
+body.stopped #dstop{display:flex}
+#sbanner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;display:none;align-items:center;gap:12px;background:#2a1d05f0;border:1px solid #ffb02e;padding:6px 8px 6px 14px;box-shadow:0 0 20px #ff8a0044}
+#sbanner b{color:#ffb02e;font:700 15px Rajdhani,sans-serif;letter-spacing:.1em}
+body.stopped #sbanner{display:flex}body.stopped .devhost{opacity:.55;filter:saturate(.5)}
 /* ===== THEMES (html[data-theme]) ===== */
 /* Playground: bright, chunky, rounded, made for younger players */
 html[data-theme=play]{color-scheme:light;--bg:#eaf6ff;--p1:#ffffff;--p2:#ffffff;--p3:#e3f0ff;--ln:#cfe3f5;--ln2:#a9c9e8;--ink:#1f2a44;--dim:#5b6b8c;--cy:#00a8ff;--tl:#00c9a7;--rd:#ff4757;--or:#ff8c1a;--gn:#2ecc40;--yl:#ffc61a;--vi:#8f5bff;--pk:#ff3ea5;--wh:#2b3550;
@@ -366,10 +374,10 @@ html[data-theme=term] #app::after{content:'';position:fixed;inset:0;pointer-even
   <div id="world"><div id="regions"></div><svg id="wires"><g id="wg" transform="translate(5000 5000)"></g></svg><div id="nodes"></div><svg id="wires2"><g id="wdots" transform="translate(5000 5000)"></g></svg></div>
   <div id="selbox"></div>
  </div>
- <div id="hud"><button class="hb" id="hU" title="Undo (Ctrl+Z)">Undo</button><button class="hb" id="hR" title="Redo (Ctrl+Y)">Redo</button><button class="hb" id="hD" title="Delete selection (Del)">Delete</button><button class="hb" id="hF" title="Fit view (F)">Fit</button><button class="hb" id="hZo" aria-label="Zoom out">−</button><button class="hb" id="hZi" aria-label="Zoom in">+</button><button class="hb" id="hC" title="Package selected nodes as a chip (Ctrl+G)">Make chip</button><button class="hb on" id="hT" title="Show or hide socket tooltips">Tooltips on</button></div>
+ <div id="sbanner"><b>■ Machine stopped</b><button class="hb on" data-run>▶ Run</button></div><div id="hud"><button class="hb" id="hU" title="Undo (Ctrl+Z)">Undo</button><button class="hb" id="hR" title="Redo (Ctrl+Y)">Redo</button><button class="hb" id="hD" title="Delete selection (Del)">Delete</button><button class="hb" id="hF" title="Fit view (F)">Fit</button><button class="hb" id="hZo" aria-label="Zoom out">−</button><button class="hb" id="hZi" aria-label="Zoom in">+</button><button class="hb" id="hC" title="Package selected nodes as a chip (Ctrl+G)">Make chip</button><button class="hb on" id="hT" title="Show or hide socket tooltips">Tooltips on</button></div>
  <div id="warn"></div>
  <div id="stat"></div>
- <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="drs"></div></div>
+ <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="dstop"><b>■ MACHINE STOPPED</b><span>Buttons and gadgets won't respond until it runs.</span><button class="hb on" data-run>▶ Run</button></div><div id="drs"></div></div>
  <div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
 </div>
 <aside id="insp"></aside>

@@ -129,6 +129,15 @@ def('TIMER',{n:'Stopwatch',cat:'ev',ins:[['start','trig'],['stop','trig'],['rese
  on:{start:c=>{c.st.r=1;},stop:c=>{c.st.r=0;},reset:c=>{c.st.t=0;}},frame:(c,dt)=>{if(c.st.r)c.st.t=(c.st.t||0)+dt;},val:{ms:c=>Math.round(c.st.t||0),seconds:c=>+((c.st.t||0)/1000).toFixed(2),running:c=>!!c.st.r}});
 
 // ---------- logic
+const BUSM=['any on','all on','sum','max','min','latest'];
+def('BUS',{n:'Bus',cat:'logic',w:160,cfg:[['inputs','num',4,{h:'Number of inputs, 2 to 16.'}]],io:n=>({ins:norm([...rg(clamp((n.p.inputs??4)|0,2,16)).map(i=>['in'+(i+1),'any',0,{l:'In '+(i+1)}]),['mode','text','any on',opt(...BUSM)]])}),
+ outs:[['out','any',undefined,{h:'The combined value.'}],['which','num',undefined,{l:'Last changed',h:'Which input changed most recently (1, 2, 3…).'}],['changed','trig']],
+ desc:'Merges many wires into one. Modes: any on (like OR), all on (like AND), sum, max, min, or latest (whichever input changed last wins).',
+ val:{out:c=>busOut(c),which:c=>c.st.w|0},
+ frame:c=>{const n=clamp((c.n.p.inputs??4)|0,2,16);c.st.p=c.st.p||[];for(let i=0;i<n;i++){const v=c.get('in'+(i+1));if(c.st.i&&v!==c.st.p[i]){c.st.w=i+1;c.st.lv=v;}c.st.p[i]=v;}c.st.i=1;const o=busOut(c);if(c.st.o!==undefined&&o!==c.st.o)c.fire('changed');c.st.o=o;}});
+function busOut(c){const n=clamp((c.n.p.inputs??4)|0,2,16),v=rg(n).map(i=>c.get('in'+(i+1))),m=c.get('mode');
+ if(m==='all on')return v.every(x=>co(x,'bool'));if(m==='sum')return v.reduce((a,x)=>a+co(x,'num'),0);if(m==='max')return Math.max(...v.map(x=>co(x,'num')));if(m==='min')return Math.min(...v.map(x=>co(x,'num')));
+ if(m==='latest')return c.st.w?c.st.lv:v[0];return v.some(x=>co(x,'bool'));}
 const gateIO=n=>({ins:norm(rg(clamp((n.p.inputs??2)|0,2,8)).map(i=>[String.fromCharCode(97+i),'bool']))});
 const gate=(id,desc,f)=>def(id,{n:id,cat:'logic',w:120,cfg:[['inputs','num',2,{h:'Number of inputs, 2 to 8.'}]],io:gateIO,outs:[['out','bool']],desc,val:{out:c=>{const v=rg(clamp((c.n.p.inputs??2)|0,2,8)).map(i=>c.get(String.fromCharCode(97+i)));return f(v);}}});
 gate('AND','On only when every input is on.',v=>v.every(Boolean));
@@ -444,12 +453,12 @@ const W={vars:{},lists:{},stamp:1,depth:0,q:[],now:0,run:true,loop:0};
 const bump=()=>{W.stamp++;};
 class Inst{constructor(g,host,prev,depth=0){this.g=g;this.host=host;this.R=new Map();
  for(const n of g.nodes){const d=getDef(n);if(!d)continue;const o=prev&&prev.get(n.id);const r={n,d,io:ioOf(n,d),st:o&&o.d===d?o.st:{},iw:{},ow:{},memo:{},ms:0,last:{},busy:{},inst:this,fl:{}};r.c=mkc(r);this.R.set(n.id,r);}
- for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;z.iw[w.t[1]]=[a,w.f[1],w];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);}
+ for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;if(!z.iw[w.t[1]])z.iw[w.t[1]]=[a,w.f[1],w];(z.iwl||(z.iwl={}))[w.t[1]]=[...(z.iwl&&z.iwl[w.t[1]]||[]),[a,w.f[1],w]];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);}
  for(const r of this.R.values()){if(!r.st.__i){r.st.__i=1;try{r.d.init&&r.d.init(r.c);}catch(e){}}if(r.d.chip&&depth<12)r.st.sub=new Inst(r.d.chip.g,r,r.st.sub&&r.st.sub.R,depth+1);}}
  frame(dt){for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
  each(f){for(const r of this.R.values()){f(r);if(r.st.sub)r.st.sub.each(f);}}}
 function mkc(r){return{r,n:r.n,get st(){return r.st;},get:k=>get(r,k),fire:k=>fire(r,k),wired:k=>!!r.iw[k]};}
-function get(r,k){const s=r.io.im[k];if(!s)return undefined;const w=r.iw[k];let v;if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
+function get(r,k){const s=r.io.im[k];if(!s)return undefined;const w=r.iw[k];let v;if(w&&s.t==='bool'&&r.iwl&&r.iwl[k].length>1)return r.iwl[k].some(x=>co(pull(x[0],x[1]),'bool'));if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
 function pull(r,k){if(r.ms!==W.stamp){r.memo={};r.ms=W.stamp;}if(k in r.memo)return r.memo[k];if(r.busy[k])return r.last[k];const f=r.d.val[k];let v;if(f){r.busy[k]=1;try{v=f(r.c);}catch(e){v=undefined;}r.busy[k]=0;}r.memo[k]=v;r.last[k]=v;return v;}
 function fire(r,k){r.fl[k]=performance.now();const L=r.ow[k];if(!L)return;if(W.depth>300){W.loop=performance.now();return;}W.depth++;try{for(const[z,ik,w]of L){w._t=performance.now();bump();const h=z.d.on[ik];if(h)try{h(z.c);}catch(e){}}}finally{W.depth--;}}
 function varInit(nm){let v=0;root&&root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)v=get(r,'initial');});return v;}
@@ -629,7 +638,7 @@ function addNode(type,x,y,quiet){if(type==='REGION'){pushUndo();G.regions=G.regi
  if(type==='CIN'||type==='COUT'){const used=new Set(G.nodes.filter(m=>m.type===type).map(m=>m.p.name));let i=1,b=type==='CIN'?'in':'out';while(used.has(b+i))i++;n.p.name=b+i;}
  {const dd=getDef(n);if(dd&&dd.ui&&!isBoardDev(dd)&&dd.ins.some(s=>s.k==='x')){const k=G.nodes.filter(m=>{const md=getDef(m);return md&&md.ui&&!isBoardDev(md);}).length;n.p.x=20+(k%8)*28;n.p.y=20+(k%8)*22+Math.floor(k/8)*12;}}
  G.nodes.push(n);sel.clear();sel.add(n.id);selW=null;if(!quiet){renderNodes();renderWires();changed();renderInsp();}return n;}
-function link(f,t){G.wires=G.wires.filter(w=>!(w.t[0]===t[0]&&w.t[1]===t[1]));G.wires.push({id:uid(),f,t});}
+function link(f,t){const zn=byId(t[0]),zs=zn&&ioOf(zn,getDef(zn)).im[t[1]];const multi=zs&&(zs.t==='trig'||zs.t==='bool');G.wires=G.wires.filter(w=>!(w.t[0]===t[0]&&w.t[1]===t[1]&&(!multi||(w.f[0]===f[0]&&w.f[1]===f[1]))));G.wires.push({id:uid(),f,t});}
 function delSel(){if(selR){pushUndo();G.regions=(G.regions||[]).filter(r=>r.id!==selR);selR=null;renderRegions();save();renderInsp();return;}if(selW){pushUndo();G.wires=G.wires.filter(w=>w.id!==selW);selW=null;renderWires();changed();renderInsp();return;}if(!sel.size)return;pushUndo();
  G.nodes=G.nodes.filter(n=>!sel.has(n.id));G.wires=G.wires.filter(w=>!sel.has(w.f[0])&&!sel.has(w.t[0]));sel.clear();renderNodes();renderWires();changed();renderInsp();}
 function restore(s){selR=null;const cur=editing;P=JSON.parse(s);for(const k in chipCache)delete chipCache[k];editing=cur&&P.chips[cur]?cur:null;G=editing?P.chips[editing].g:P.g;sel.clear();selW=null;renderAll();changed();}
@@ -801,7 +810,8 @@ nodesEl.addEventListener('pointerover',e=>{const pin=e.target.closest('.pin');if
 nodesEl.addEventListener('pointerout',e=>{const pin=e.target.closest('.pin');if(pin&&!pin.contains(e.relatedTarget))tipEl.classList.remove('on');});
 
 /* ======================= TOP BAR, DISPLAY WINDOW, MODALS ======================= */
-function setRun(v){W.run=v;const b=$('#bRun');b.classList.toggle('on',v);b.textContent=v?'■ Running':'▶ Stopped';}
+function setRun(v){W.run=v;const b=$('#bRun');b.classList.toggle('on',v);b.textContent=v?'■ Running':'▶ Stopped';document.body.classList.toggle('stopped',!v);}
+document.addEventListener('click',e=>{if(e.target.closest('[data-run]'))setRun(true);});
 $('#bRun').onclick=()=>setRun(!W.run);
 $('#bReset').onclick=()=>{resetMachine();toast('Machine reset: state cleared and On Start fired.');};
 const disp=$('#disp');
