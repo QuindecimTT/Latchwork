@@ -115,6 +115,14 @@ def('SEQ',{n:'Sequencer',cat:'ev',w:180,ins:[['next','trig'],['prev','trig'],['r
  desc:'Steps through a list. Each Next moves one step and fires that step\'s output.',
  on:{next:c=>sqGo(c,1),prev:c=>sqGo(c,-1),reset:c=>{c.st.i=0;sqFire(c);},jump:c=>{c.st.i=clamp(c.get('to')|0,0,sqN(c)-1);sqFire(c);}},
  val:{step:c=>c.st.i|0,value:c=>list(c.get('values'))[c.st.i|0]??''}});
+const srN=n=>clamp(((n.p&&n.p.lanes)??4)|0,2,16);
+function srGo(c,lane){const n=srN(c.n);let i=lane;if(c.get('loop'))i=((i%n)+n)%n;else i=clamp(i,0,n-1);if(i===(c.st.i|0)&&c.st.i!==undefined)return;c.st.i=i;c.fire('stepped');}
+def('STEPR',{n:'Step Router',cat:'ev',w:190,cfg:[['lanes','num',4,{h:'How many inputs and outputs, 2 to 16.'}]],
+ io:n=>{const N=srN(n);return{ins:norm([['next','trig'],['prev','trig'],['reset','trig',undefined,{h:'Goes back to lane 1.'}],['jump','trig',undefined,{l:'Jump to',h:'Goes to the lane number in Lane.'}],['to','num',1,{l:'Lane',h:'Lane number used by Jump to (1, 2, 3…).'}],['loop','bool',true,{h:'After the last lane, Next goes back to lane 1.'}],['idle','any',0,{l:'Idle value',h:'What the outputs that are not active send.'}],...rg(N).map(i=>['in'+(i+1),'any',0,{l:'In '+(i+1)}])]),
+  outs:norm([...rg(N).map(i=>['out'+(i+1),'any',undefined,{l:'Out '+(i+1)}]),['value','any',undefined,{l:'Value',h:'The value of the active lane.'}],['lane','num',undefined,{l:'Active',h:'Which lane is active (1, 2, 3…).'}],['stepped','trig',undefined,{h:'Fires whenever the active lane changes.'}]])};},
+ desc:'Like a sequencer for data. Only the active lane passes its input to its output; the others send the Idle value. Each Next moves to the next lane.',
+ init:c=>{c.st.i=0;},on:{next:c=>srGo(c,(c.st.i|0)+1),prev:c=>srGo(c,(c.st.i|0)-1),reset:c=>srGo(c,0),jump:c=>srGo(c,(c.get('to')|0)-1)},
+ val:{value:c=>c.get('in'+((c.st.i|0)+1)),lane:c=>(c.st.i|0)+1,...Object.fromEntries(rg(16).map(i=>['out'+(i+1),c=>(c.st.i|0)===i?c.get('in'+(i+1)):c.get('idle')]))}});
 const sqN=c=>clamp((c.n.p.steps??4)|0,1,16);
 function sqGo(c,d){const n=sqN(c);let i=(c.st.i|0)+d;if(c.get('loop'))i=(i+n)%n;else i=clamp(i,0,n-1);c.st.i=i;sqFire(c);}
 function sqFire(c){c.fire('onStep');c.fire('s'+((c.st.i|0)+1));}
@@ -747,6 +755,7 @@ const STORE={
  CLOCK:[['Ticks','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}],['State','bool',c=>!!c.st.s,(c,v)=>{c.st.s=v;}]],
  DELAY:[['Waiting','num',c=>c.st.p|0]],
  GATE:[['Open','bool',c=>c.wired('open')?!!c.get('open'):!!(c.st.o??c.get('open')),(c,v)=>{c.st.o=v;}]],
+ STEPR:[['Active lane','num',c=>(c.st.i|0)+1,(c,v)=>{c.st.i=clamp((v|0)-1,0,srN(c.n)-1);c.fire('stepped');}]],
  SEQ:[['Step','num',c=>c.st.i|0,(c,v)=>{c.st.i=clamp(v|0,0,sqN(c)-1);}]],
  COUNTER:[['Value','num',c=>c.st.v??c.get('start'),(c,v)=>{c.st.v=v;}]],
  RANDOM:[['Value','num',c=>c.st.v??0,(c,v)=>{c.st.v=v;}]],
