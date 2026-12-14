@@ -651,6 +651,7 @@ const THEMES=[
  {id:'play',n:'Playground',d:'Bright, bubbly and chunky. Big rounded buttons and candy colours.',pv:['#8fd3ff','#ffffff','#ff3ea5','#ffc61a','#00a8ff']},
  {id:'synth',n:'Synthwave',d:'Neon pink and cyan over a sunset grid.',pv:['#140726','#2a1450','#ff4fd8','#00f0ff','#ffe74c']},
  {id:'blue',n:'Blueprint',d:'White ink on an engineer\'s drafting sheet.',pv:['#0b3d91','#0f4fae','#ffffff','#ffd180','#ccff90']},
+ {id:'work',n:'Workbench',d:'Flat and calm: grey cards, soft colour-tinted headers, plain readable text.',pv:['#202020','#353535','#8ab4f8','#e8a65a','#8fcf6a']},
  {id:'term',n:'Terminal',d:'Green phosphor on black, with scanlines.',pv:['#000000','#041206','#39ff6a','#ffb000','#1a6b28']}];
 function applyTheme(){const t=THEMES.some(x=>x.id===PR.theme)?PR.theme:'scifi';if(t==='scifi')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;}
 applyTheme();
