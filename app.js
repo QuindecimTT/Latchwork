@@ -1,0 +1,699 @@
+{
+/* ======================= UTIL ======================= */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const rg=n=>[...Array(Math.max(0,n|0)).keys()];
+const fmtN=v=>Number.isInteger(v)?String(v):String(+v.toFixed(4));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hex2=n=>clamp(Math.round(n),0,255).toString(16).padStart(2,'0');
+const rgbHex=(r,g,b)=>'#'+hex2(r)+hex2(g)+hex2(b);
+const hexRgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');const n=m?parseInt(m[1],16):0;return[n>>16&255,n>>8&255,n&255];};
+const list=s=>String(s??'').split(',').map(x=>x.trim());
+
+/* ======================= TYPES ======================= */
+const TYPES={trig:'trigger',bool:'on/off',num:'number',text:'text',color:'colour',ui:'UI parent',any:'any value'};
+const CNAME={red:'#ff4d3f',orange:'#ff9442',yellow:'#ffd84a',green:'#8fe35a',lime:'#b8ff4a',teal:'#2fd6c4',cyan:'#43d9ea',blue:'#4a8cff',purple:'#a46bff',violet:'#a46bff',pink:'#ff6fb5',magenta:'#ff4dd8',white:'#ffffff',black:'#000000',grey:'#808a8e',gray:'#808a8e',brown:'#8a5a3a'};
+function co(v,t){switch(t){
+ case'num':{if(typeof v==='number')return isFinite(v)?v:0;if(typeof v==='boolean')return v?1:0;const x=parseFloat(v);return isNaN(x)?0:x;}
+ case'bool':return typeof v==='string'?!(v===''||v==='0'||v.toLowerCase()==='false'||v.toLowerCase()==='off'):!!v;
+ case'text':return typeof v==='number'?fmtN(v):typeof v==='boolean'?(v?'true':'false'):v==null?'':String(v);
+ case'color':if(typeof v==='string'){const x=v.trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(x))return x;if(/^#[0-9a-f]{3}$/.test(x))return'#'+x[1]+x[1]+x[2]+x[2]+x[3]+x[3];if(CNAME[x])return CNAME[x];}if(typeof v==='number'){const g=clamp(v,0,255);return rgbHex(g,g,g);}if(typeof v==='boolean')return v?'#ffffff':'#000000';return'#000000';
+ case'ui':return v==null?'':String(v);
+ default:return v;}}
+const okLink=(a,b)=>a===b||(a!=='trig'&&b!=='trig'&&a!=='ui'&&b!=='ui');
+const show=(v,t)=>{if(t==='trig')return'';if(v===undefined)return'';if(t==='bool'||typeof v==='boolean')return co(v,'bool')?'on':'off';if(t==='text'||typeof v==='string'){const s=String(v);return t==='color'?s:'"'+(s.length>14?s.slice(0,13)+'…':s).replace(/\n/g,' ')+'"';}if(typeof v==='number')return fmtN(v);return'';};
+
+/* ======================= SCRIPT LANGUAGE ======================= */
+const KW=new Set(['print','clear','let','out','emit','store','if','else','end','repeat','while','and','or','not']);
+const stripC=l=>l.replace(/^((?:[^"#]|"(?:[^"\\]|\\.)*")*)#.*$/,'$1');
+function lex(s){const re=/\s*(?:(\d+(?:\.\d+)?)|"((?:[^"\\]|\\.)*)"|([A-Za-z_]\w*)|(==|!=|<=|>=|[-+*/%<>()=,]))/y,t=[];re.lastIndex=0;
+ while(re.lastIndex<s.length){const p=re.lastIndex,m=re.exec(s);if(!m){if(/^\s*$/.test(s.slice(p)))break;throw Error('cannot read "'+s.slice(p).trim().slice(0,8)+'"');}
+  if(m[1]!=null)t.push({k:'n',v:+m[1]});else if(m[2]!=null)t.push({k:'s',v:m[2].replace(/\\n/g,'\n').replace(/\\(.)/g,'$1')});else if(m[3]!=null)t.push({k:'i',v:m[3]});else if(m[4])t.push({k:'o',v:m[4]});}
+ return t;}
+function pexpr(t){let i=0;const pk=v=>t[i]&&t[i].v===v&&t[i].k!=='s',nx=()=>t[i++];
+ const prim=()=>{const x=nx();if(!x)throw Error('expression ends early');
+  if(x.k==='n'||x.k==='s')return{c:x.v};
+  if(x.v==='('){const e=or();if(!pk(')'))throw Error('missing )');i++;return e;}
+  if(x.v==='-')return{u:'-',a:prim()};
+  if(x.v==='not')return{u:'!',a:cmp()};
+  if(x.k==='i'){if(pk('(')){i++;const a=[];if(!pk(')')){a.push(or());while(pk(',')){i++;a.push(or());}}if(!pk(')'))throw Error('missing )');i++;return{f:x.v,a};}return{v:x.v};}
+  throw Error('unexpected "'+x.v+'"');};
+ const bin=(sub,ops)=>()=>{let l=sub();while(t[i]&&t[i].k!=='s'&&ops.includes(t[i].v)){const o=nx().v;l={o,l,r:sub()};}return l;};
+ const mul=bin(prim,['*','/','%']),add=bin(mul,['+','-']),cmp=bin(add,['==','!=','<','>','<=','>=']),and=bin(cmp,['and']),or=bin(and,['or']);
+ const e=or();if(i<t.length)throw Error('unexpected "'+t[i].v+'"');return e;}
+function parseScript(src){const root=[],stack=[{b:root}];src.split('\n').forEach((raw,ln)=>{const line=stripC(raw).trim();if(!line)return;
+ try{const t=lex(line);const w=t[0].v,cur=stack[stack.length-1].b,rest=()=>pexpr(t.slice(1));
+  if(w==='end'){if(stack.length<2)throw Error('end without block');stack.pop();return;}
+  if(w==='else'){const top=stack[stack.length-1];if(!top.ifn)throw Error('else without if');top.ifn.e=[];top.b=top.ifn.e;return;}
+  if(w==='if'||w==='while'||w==='repeat'){const n={k:w,x:rest(),b:[],ln};cur.push(n);stack.push({b:n.b,ifn:w==='if'?n:null});return;}
+  if(w==='print'||w==='out'){cur.push({k:w,x:t.length>1?rest():{c:''},ln});return;}
+  if(w==='clear'||w==='emit'){cur.push({k:w,ln});return;}
+  if(w==='store'){if(!t[1]||t[1].k!=='i'||!t[2]||t[2].v!=='=')throw Error('use: store name = value');cur.push({k:'store',n:t[1].v,x:pexpr(t.slice(3)),ln});return;}
+  if(w==='let')t.shift();
+  if(t[0]&&t[0].k==='i'&&t[1]&&t[1].v==='='){cur.push({k:'set',n:t[0].v,x:pexpr(t.slice(2)),ln});return;}
+  throw Error('unknown command "'+w+'"');
+ }catch(e){throw Error('line '+(ln+1)+': '+e.message);}});
+ if(stack.length>1)throw Error('missing end');return root;}
+function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=>String(a),num:a=>parseFloat(a)||0,rand:a=>Math.floor(Math.random()*(+a||100)),chr:a=>String.fromCharCode(a),code:a=>String(a).charCodeAt(0)||0,upper:a=>String(a).toUpperCase(),lower:a=>String(a).toLowerCase(),min:Math.min,max:Math.max,abs:Math.abs,floor:Math.floor,round:Math.round,sqrt:Math.sqrt,time:()=>Math.round(performance.now())};
+ const ev=e=>{if('c' in e)return e.c;if(e.v!==undefined){if(e.v in env.vars)return env.vars[e.v];const io={a:env.a,b:env.b,t:env.t,runs:env.runs,true:1,false:0};if(e.v in io)return io[e.v];if(e.v in W.vars)return W.vars[e.v];throw Error('unknown name '+e.v);}
+  if(e.u)return e.u==='-'?-ev(e.a):(ev(e.a)?0:1);
+  if(e.f){if(!F[e.f])throw Error('unknown function '+e.f);return F[e.f](...e.a.map(ev));}
+  const l=ev(e.l);if(e.o==='and')return l?ev(e.r):l;if(e.o==='or')return l?l:ev(e.r);const r=ev(e.r);
+  switch(e.o){case'+':return(typeof l==='string'||typeof r==='string')?String(l)+String(r):l+r;case'-':return l-r;case'*':return l*r;case'/':if(!r)throw Error('divide by zero');return l/r;case'%':return r?l%r:0;case'==':return+(l==r);case'!=':return+(l!=r);case'<':return+(l<r);case'>':return+(l>r);case'<=':return+(l<=r);case'>=':return+(l>=r);}};
+ const ex=list=>{for(const s of list){if(++steps>50000)throw Error('step limit hit (endless loop?)');
+  try{switch(s.k){case'print':env.txt+=(env.txt?'\n':'')+co(ev(s.x),'text');break;case'clear':env.txt='';break;case'out':env.num=co(ev(s.x),'num');break;case'set':env.vars[s.n]=ev(s.x);break;
+   case'emit':env.emit();break;case'store':setVar(s.n,ev(s.x));break;
+   case'if':if(ev(s.x))ex(s.b);else if(s.e)ex(s.e);break;case'while':while(ev(s.x))ex(s.b);break;case'repeat':{const n=ev(s.x)|0;for(let k=0;k<n;k++){env.vars.i=k;ex(s.b);}break;}}}
+  catch(e){if(e.line)throw e;const x=Error('line '+(s.ln+1)+': '+e.message);x.line=1;throw x;}}};
+ ex(prog);}
+
+/* ======================= NODE LIBRARY ======================= */
+const CATS={ev:'Events & timing',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',comp:'Computer',chip:'Chips',misc:'Notes'};
+const D={};
+const S=(k,t,d,o)=>({k,t,d:d===undefined?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
+const norm=a=>(a||[]).map(x=>Array.isArray(x)?S(...x):x);
+function def(id,o){o.id=id;o.cat=o.cat||'misc';o.w=o.w||168;o.ins=norm(o.ins);o.outs=norm(o.outs);o.cfg=norm(o.cfg);o.val=o.val||{};o.on=o.on||{};D[id]=o;}
+const opt=(...s)=>({s});
+const UNITS={ms:1,s:1000,min:60000};
+const UNIT=['unit','text','ms',opt('ms','s','min')];
+const UIC=[['parent','ui','',{h:'Wire a UI Composer here to place this inside it.'}]];
+const XY=(x,y)=>[['x','num',x],['y','num',y]];
+const VIS=['visible','bool',true];
+
+// ---------- events & timing
+def('START',{n:'On Start',cat:'ev',w:130,outs:[['go','trig']],desc:'Fires once when the machine starts or is reset.'});
+def('PULSE',{n:'Pulse Button',cat:'ev',w:140,outs:[['go','trig']],x:{h:34,html:()=>`<button class="pulse" data-pulse>FIRE</button>`},desc:'Click FIRE on the node to send a trigger. Handy for testing.'});
+def('CLOCK',{n:'Clock',cat:'ev',ins:[['enabled','bool',true],['interval','num',500],UNIT,['reset','trig']],outs:[['tick','trig'],['count','num'],['state','bool']],
+ desc:'Fires Tick every interval. State flips on each tick, Count adds one.',
+ on:{reset:c=>{c.st.acc=0;c.st.n=0;c.st.s=false;}},
+ val:{count:c=>c.st.n|0,state:c=>!!c.st.s},
+ frame:(c,dt)=>{if(!c.get('enabled'))return;const per=Math.max(5,c.get('interval')*(UNITS[c.get('unit')]||1));c.st.acc=(c.st.acc||0)+dt;let k=0;while(c.st.acc>=per&&k<20){c.st.acc-=per;k++;c.st.n=(c.st.n|0)+1;c.st.s=!c.st.s;c.fire('tick');}if(k>=20)c.st.acc=0;}});
+def('PUSH',{n:'Push Button',cat:'ev',w:190,ins:[['press','trig',undefined,{h:'Pressing from a wire, same as clicking.'}],['hold','num',0.4,{l:'Hold (s)',h:'How long On stays on after a press, in seconds. 0.4 = four tenths of a second.'}]],
+ outs:[['on','bool',undefined,{l:'On'}],['pressed','trig'],['released','trig']],x:{h:34,html:()=>`<button class="nsw push" data-push data-live="on"><i></i><span>PUSH</span></button>`},
+ desc:'Click PUSH on the node: On stays on for the Hold time (default 0.4 s), then turns off. Pressed fires at the start, Released at the end.',
+ on:{press:c=>{const was=c.st.t>0;c.st.t=Math.max(0,c.get('hold'))*1000;if(!was){c.fire('pressed');if(c.st.t<=0)c.fire('released');}else c.fire('pressed');}},
+ val:{on:c=>c.st.t>0},frame:(c,dt)=>{if(c.st.t>0){c.st.t-=dt;if(c.st.t<=0){c.st.t=0;c.fire('released');}}}});
+def('DELAY',{n:'Delay',cat:'ev',ins:[['in','trig'],['time','num',500],UNIT,['cancel','trig']],outs:[['out','trig'],['waiting','bool']],desc:'Fires Out after the set time. Each trigger in schedules one trigger out.',
+ on:{in:c=>{c.st.p=(c.st.p|0)+1;W.q.push({t:W.now+c.get('time')*(UNITS[c.get('unit')]||1),r:c.r,k:'out',dec:1});},cancel:c=>{W.q=W.q.filter(q=>q.r!==c.r);c.st.p=0;}},
+ val:{waiting:c=>(c.st.p|0)>0}});
+def('KEY',{n:'On Key',cat:'ev',ins:[['key','text','Space',{h:'A key name like A, Space, Enter, ArrowUp.'}]],outs:[['pressed','trig'],['released','trig'],['held','bool']],desc:'Listens to the keyboard while the display has keys turned on.',val:{held:c=>!!c.st.h}});
+def('CHANGE',{n:'On Change',cat:'ev',ins:[['value','any']],outs:[['changed','trig'],['rose','trig'],['fell','trig'],['value','any']],desc:'Watches a value and fires when it changes. Rose and Fell fire when it turns on or off.',
+ val:{value:c=>c.get('value')},
+ frame:c=>{const v=c.get('value');if(!c.st.i){c.st.i=1;c.st.v=v;return;}if(v!==c.st.v){const was=co(c.st.v,'bool'),now=co(v,'bool');c.st.v=v;c.fire('changed');if(now&&!was)c.fire('rose');if(!now&&was)c.fire('fell');}}});
+def('EDGE',{n:'Edge Detect',cat:'ev',ins:[['in','bool']],outs:[['rise','trig'],['fall','trig']],desc:'Turns an on/off signal into triggers when it switches.',
+ frame:c=>{const v=c.get('in');if(v&&!c.st.v)c.fire('rise');if(!v&&c.st.v)c.fire('fall');c.st.v=v;}});
+def('BRANCH',{n:'Branch',cat:'ev',ins:[['in','trig'],['cond','bool']],outs:[['yes','trig'],['no','trig']],desc:'Sends the trigger to Yes when Cond is on, else to No.',on:{in:c=>c.fire(c.get('cond')?'yes':'no')}});
+def('GATE',{n:'Trigger Gate',cat:'ev',ins:[['in','trig'],['open','bool',true],['toggle','trig']],outs:[['out','trig']],desc:'Lets triggers through only while Open is on.',on:{in:c=>{if(c.wired('open')?c.get('open'):(c.st.o??c.get('open')))c.fire('out');},toggle:c=>{c.st.o=!(c.st.o??c.get('open'));}}});
+def('ANY',{n:'Any Trigger',cat:'ev',w:140,ins:[['a','trig'],['b','trig'],['c','trig'],['d','trig']],outs:[['out','trig']],desc:'Fires Out when any input fires.',on:{a:c=>c.fire('out'),b:c=>c.fire('out'),c:c=>c.fire('out'),d:c=>c.fire('out')}});
+def('REPEAT',{n:'Repeat',cat:'ev',ins:[['go','trig'],['times','num',3]],outs:[['each','trig'],['index','num'],['done','trig']],desc:'Fires Each several times in a row, with Index counting from 0.',
+ on:{go:c=>{const n=clamp(c.get('times')|0,0,1000);for(let k=0;k<n;k++){c.st.i=k;c.fire('each');}c.fire('done');}},val:{index:c=>c.st.i|0}});
+def('SEQ',{n:'Sequencer',cat:'ev',w:180,ins:[['next','trig'],['prev','trig'],['reset','trig'],['jump','trig'],['to','num',0],['values','text','red,green,blue,white',{h:'Comma-separated value for each step.'}],['loop','bool',true]],
+ cfg:[['steps','num',4,{h:'How many steps (1 to 16). Each step gets its own trigger output.'}]],
+ io:n=>{const k=clamp((n.p.steps??4)|0,1,16);return{outs:norm([['step','num'],['value','text'],['onStep','trig'],...rg(k).map(i=>['s'+(i+1),'trig',undefined,{l:'Step '+(i+1)}])])};},
+ desc:'Steps through a list. Each Next moves one step and fires that step\'s output.',
+ on:{next:c=>sqGo(c,1),prev:c=>sqGo(c,-1),reset:c=>{c.st.i=0;sqFire(c);},jump:c=>{c.st.i=clamp(c.get('to')|0,0,sqN(c)-1);sqFire(c);}},
+ val:{step:c=>c.st.i|0,value:c=>list(c.get('values'))[c.st.i|0]??''}});
+const sqN=c=>clamp((c.n.p.steps??4)|0,1,16);
+function sqGo(c,d){const n=sqN(c);let i=(c.st.i|0)+d;if(c.get('loop'))i=(i+n)%n;else i=clamp(i,0,n-1);c.st.i=i;sqFire(c);}
+function sqFire(c){c.fire('onStep');c.fire('s'+((c.st.i|0)+1));}
+def('COUNTER',{n:'Counter',cat:'ev',ins:[['inc','trig'],['dec','trig'],['reset','trig'],['set','trig'],['setTo','num',0,{l:'Set to'}],['step','num',1],['min','num',0],['max','num',100],['wrap','bool',false],['start','num',0]],outs:[['value','num'],['hitMax','trig'],['hitMin','trig']],
+ desc:'Counts up and down between Min and Max.',init:c=>{c.st.v=c.get('start');},
+ on:{inc:c=>ctr(c,c.get('step')),dec:c=>ctr(c,-c.get('step')),reset:c=>{c.st.v=c.get('start');},set:c=>{c.st.v=c.get('setTo');}},val:{value:c=>c.st.v??c.get('start')}});
+function ctr(c,d){const a=c.get('min'),b=c.get('max');let v=(c.st.v??c.get('start'))+d;if(v>b){v=c.get('wrap')?a:b;c.fire('hitMax');}else if(v<a){v=c.get('wrap')?b:a;c.fire('hitMin');}c.st.v=v;if(v===b&&d>0)c.fire('hitMax');if(v===a&&d<0)c.fire('hitMin');}
+def('RANDOM',{n:'Random',cat:'ev',ins:[['roll','trig'],['min','num',0],['max','num',100],['whole','bool',true]],outs:[['value','num'],['rolled','trig']],desc:'Picks a new random number each time Roll fires.',
+ init:c=>rnd(c),on:{roll:c=>{rnd(c);c.fire('rolled');}},val:{value:c=>c.st.v??0}});
+function rnd(c){const a=c.get('min'),b=c.get('max');let v=a+Math.random()*(b-a+(c.get('whole')?1:0));c.st.v=c.get('whole')?Math.min(b,Math.floor(v)):v;}
+def('TIMER',{n:'Stopwatch',cat:'ev',ins:[['start','trig'],['stop','trig'],['reset','trig']],outs:[['ms','num'],['seconds','num'],['running','bool']],desc:'Measures time between Start and Stop.',
+ on:{start:c=>{c.st.r=1;},stop:c=>{c.st.r=0;},reset:c=>{c.st.t=0;}},frame:(c,dt)=>{if(c.st.r)c.st.t=(c.st.t||0)+dt;},val:{ms:c=>Math.round(c.st.t||0),seconds:c=>+((c.st.t||0)/1000).toFixed(2),running:c=>!!c.st.r}});
+
+// ---------- logic
+const gateIO=n=>({ins:norm(rg(clamp((n.p.inputs??2)|0,2,8)).map(i=>[String.fromCharCode(97+i),'bool']))});
+const gate=(id,desc,f)=>def(id,{n:id,cat:'logic',w:120,cfg:[['inputs','num',2,{h:'Number of inputs, 2 to 8.'}]],io:gateIO,outs:[['out','bool']],desc,val:{out:c=>{const v=rg(clamp((c.n.p.inputs??2)|0,2,8)).map(i=>c.get(String.fromCharCode(97+i)));return f(v);}}});
+gate('AND','On only when every input is on.',v=>v.every(Boolean));
+gate('OR','On when any input is on.',v=>v.some(Boolean));
+gate('NAND','Off only when every input is on.',v=>!v.every(Boolean));
+gate('NOR','On only when every input is off.',v=>!v.some(Boolean));
+gate('XOR','On when an odd number of inputs are on.',v=>v.filter(Boolean).length%2===1);
+gate('XNOR','On when an even number of inputs are on.',v=>v.filter(Boolean).length%2===0);
+def('NOT',{n:'NOT',cat:'logic',w:110,ins:[['in','bool']],outs:[['out','bool']],desc:'The opposite of the input.',val:{out:c=>!c.get('in')}});
+def('BUF',{n:'Buffer',cat:'logic',w:110,ins:[['in','bool']],outs:[['out','bool']],desc:'Passes the input straight through.',val:{out:c=>c.get('in')}});
+def('SWITCH',{n:'Switch',cat:'logic',w:196,ins:[['toggle','trig'],['on','trig',undefined,{l:'Turn on'}],['off','trig',undefined,{l:'Turn off'}],['set','trig'],['setTo','bool',true,{l:'Set to'}]],cfg:[['initial','bool',false]],
+ outs:[['on','bool',undefined,{l:'On'}],['off','bool',undefined,{l:'Off'}],['turnedOn','trig',undefined,{l:'Turned on'}],['turnedOff','trig',undefined,{l:'Turned off'}],['changed','trig']],
+ x:{h:34,html:()=>`<button class="nsw" data-tog data-live="on"><i></i><span>OFF</span></button>`},desc:'Remembers on or off. Click the switch on the node to flip it, or wire triggers in. Has an On output and its opposite Off output.',init:c=>{c.st.s=!!c.n.p.initial;},
+ on:{toggle:c=>swSet(c,!c.st.s),on:c=>swSet(c,true),off:c=>swSet(c,false),set:c=>swSet(c,c.get('setTo'))},val:{on:c=>!!c.st.s,off:c=>!c.st.s}});
+function swSet(c,v){if(!!c.st.s===!!v)return;c.st.s=!!v;c.fire(v?'turnedOn':'turnedOff');c.fire('changed');}
+def('SRL',{n:'SR Latch',cat:'logic',w:130,ins:[['set','trig'],['reset','trig']],outs:[['q','bool',undefined,{l:'Q'}],['nq','bool',undefined,{l:'Not Q'}]],desc:'Set turns Q on, Reset turns it off. Q holds in between.',on:{set:c=>{c.st.q=1;},reset:c=>{c.st.q=0;}},val:{q:c=>!!c.st.q,nq:c=>!c.st.q}});
+def('DFF',{n:'D Flip-Flop',cat:'logic',w:140,ins:[['d','bool',false,{l:'D'}],['clock','trig']],outs:[['q','bool',undefined,{l:'Q'}],['nq','bool',undefined,{l:'Not Q'}]],desc:'Copies D into Q each time Clock fires.',on:{clock:c=>{c.st.q=c.get('d');}},val:{q:c=>!!c.st.q,nq:c=>!c.st.q}});
+def('TFF',{n:'T Flip-Flop',cat:'logic',w:130,ins:[['t','trig',undefined,{l:'Toggle'}]],outs:[['q','bool',undefined,{l:'Q'}]],desc:'Flips Q every time it is triggered.',on:{t:c=>{c.st.q=!c.st.q;}},val:{q:c=>!!c.st.q}});
+def('COMPARE',{n:'Compare',cat:'logic',w:140,ins:[['a','num'],['op','text','=',opt('=','≠','<','>','≤','≥')],['b','num']],outs:[['out','bool']],desc:'Compares two numbers.',
+ val:{out:c=>{const a=c.get('a'),b=c.get('b');return({'=':a===b,'≠':a!==b,'<':a<b,'>':a>b,'≤':a<=b,'≥':a>=b})[c.get('op')]??false;}}});
+def('CHOOSE',{n:'Select',cat:'logic',w:150,ins:[['cond','bool'],['ifOff','any','',{l:'If off'}],['ifOn','any','',{l:'If on'}]],outs:[['out','any']],desc:'Outputs one of two values depending on Cond.',val:{out:c=>c.get(c.get('cond')?'ifOn':'ifOff')}});
+
+// ---------- math
+def('NUM',{n:'Number',cat:'math',w:130,ins:[['value','num',0]],outs:[['out','num']],desc:'A number you set.',val:{out:c=>c.get('value')}});
+def('MATH',{n:'Math',cat:'math',w:140,ins:[['a','num'],['op','text','+',opt('+','−','×','÷','mod','power','min','max')],['b','num']],outs:[['out','num']],desc:'Does arithmetic on A and B.',
+ val:{out:c=>{const a=c.get('a'),b=c.get('b');switch(c.get('op')){case'+':return a+b;case'−':case'-':return a-b;case'×':case'*':return a*b;case'÷':case'/':return b?a/b:0;case'mod':return b?a%b:0;case'power':return Math.pow(a,b);case'min':return Math.min(a,b);case'max':return Math.max(a,b);}return 0;}}});
+const FN={abs:Math.abs,floor:Math.floor,ceil:Math.ceil,round:Math.round,sqrt:x=>Math.sqrt(Math.max(0,x)),sin:x=>Math.sin(x*Math.PI/180),cos:x=>Math.cos(x*Math.PI/180),tan:x=>Math.tan(x*Math.PI/180),negate:x=>-x,log:x=>x>0?Math.log10(x):0,exp:Math.exp,sign:Math.sign};
+def('FUNC',{n:'Function',cat:'math',w:140,ins:[['x','num'],['fn','text','round',opt(...Object.keys(FN))]],outs:[['out','num']],desc:'Applies a function to X. Angles are in degrees.',val:{out:c=>(FN[c.get('fn')]||(x=>x))(c.get('x'))}});
+def('CLAMP',{n:'Clamp',cat:'math',w:130,ins:[['x','num'],['min','num',0],['max','num',100]],outs:[['out','num']],desc:'Keeps X between Min and Max.',val:{out:c=>clamp(c.get('x'),c.get('min'),c.get('max'))}});
+def('MAP',{n:'Map Range',cat:'math',ins:[['x','num'],['inMin','num',0,{l:'From min'}],['inMax','num',1,{l:'From max'}],['outMin','num',0,{l:'To min'}],['outMax','num',100,{l:'To max'}],['clamp','bool',true]],outs:[['out','num']],desc:'Rescales X from one range to another.',
+ val:{out:c=>{const a=c.get('inMin'),b=c.get('inMax');let t=b===a?0:(c.get('x')-a)/(b-a);if(c.get('clamp'))t=clamp(t,0,1);return c.get('outMin')+t*(c.get('outMax')-c.get('outMin'));}}});
+def('LERP',{n:'Blend',cat:'math',w:130,ins:[['a','num'],['b','num',1],['t','num',0.5]],outs:[['out','num']],desc:'Blends from A (t=0) to B (t=1).',val:{out:c=>c.get('a')+(c.get('b')-c.get('a'))*c.get('t')}});
+def('BITW',{n:'Bitwise',cat:'math',w:140,ins:[['a','num'],['op','text','AND',opt('AND','OR','XOR','SHL','SHR','NOT')],['b','num']],outs:[['out','num']],desc:'Works on whole numbers bit by bit.',
+ val:{out:c=>{const a=c.get('a')|0,b=c.get('b')|0;return({AND:a&b,OR:a|b,XOR:a^b,SHL:a<<b,SHR:a>>>b,NOT:~a})[c.get('op')]??0;}}});
+def('TOBITS',{n:'Number to Bits',cat:'math',w:150,ins:[['n','num']],outs:rg(8).map(i=>['b'+i,'bool',undefined,{l:'Bit '+i+' ('+(1<<i)+')'}]),desc:'Splits a number 0 to 255 into 8 on/off bits.',val:Object.fromEntries(rg(8).map(i=>['b'+i,c=>!!((c.get('n')|0)>>i&1)]))});
+def('FROMBITS',{n:'Bits to Number',cat:'math',w:150,ins:rg(8).map(i=>['b'+i,'bool',false,{l:'Bit '+i+' ('+(1<<i)+')'}]),outs:[['n','num']],desc:'Joins 8 on/off bits into a number.',val:{n:c=>rg(8).reduce((s,i)=>s|(c.get('b'+i)?1<<i:0),0)}});
+
+// ---------- text
+def('TEXT',{n:'Text',cat:'text',w:150,ins:[['value','text','Hello']],outs:[['out','text']],desc:'A piece of text you set.',val:{out:c=>c.get('value')}});
+def('JOIN',{n:'Join Text',cat:'text',w:140,ins:[['a','text'],['b','text'],['sep','text','',{l:'Between'}]],outs:[['out','text']],desc:'A, then the separator, then B.',val:{out:c=>c.get('a')+c.get('sep')+c.get('b')}});
+def('FORMAT',{n:'Format Text',cat:'text',w:170,ins:[['template','text','{a} / {b}'],['a','any'],['b','any'],['c','any'],['d','any']],outs:[['out','text']],desc:'Fills {a} {b} {c} {d} in the template with the inputs.',
+ val:{out:c=>c.get('template').replace(/\{([abcd])\}/g,(_,k)=>co(c.get(k),'text'))}});
+def('TOTEXT',{n:'Number to Text',cat:'text',w:150,ins:[['n','num'],['decimals','num',0],['pad','num',0,{h:'Pad with zeros to this many digits.'}]],outs:[['out','text']],desc:'Writes a number as text.',val:{out:c=>{const s=c.get('n').toFixed(clamp(c.get('decimals')|0,0,8));return s.padStart(c.get('pad')|0,'0');}}});
+def('TONUM',{n:'Text to Number',cat:'text',w:150,ins:[['text','text','42']],outs:[['n','num'],['valid','bool']],desc:'Reads a number from text.',val:{n:c=>parseFloat(c.get('text'))||0,valid:c=>!isNaN(parseFloat(c.get('text')))}});
+def('LEN',{n:'Length',cat:'text',w:120,ins:[['text','text']],outs:[['n','num']],desc:'How many characters the text has.',val:{n:c=>c.get('text').length}});
+def('SLICE',{n:'Substring',cat:'text',w:140,ins:[['text','text'],['start','num',0],['length','num',5]],outs:[['out','text']],desc:'Part of the text, from Start, Length characters long.',val:{out:c=>c.get('text').substr(c.get('start')|0,Math.max(0,c.get('length')|0))}});
+def('CONTAINS',{n:'Contains',cat:'text',w:140,ins:[['text','text'],['find','text']],outs:[['found','bool'],['index','num']],desc:'Looks for Find inside Text.',val:{found:c=>c.get('text').includes(c.get('find')),index:c=>c.get('text').indexOf(c.get('find'))}});
+def('REPLACE',{n:'Replace',cat:'text',w:140,ins:[['text','text'],['find','text'],['with','text']],outs:[['out','text']],desc:'Replaces every Find with With.',val:{out:c=>c.get('find')?c.get('text').split(c.get('find')).join(c.get('with')):c.get('text')}});
+def('CASE',{n:'Change Case',cat:'text',w:140,ins:[['text','text'],['mode','text','upper',opt('upper','lower','title')]],outs:[['out','text']],desc:'UPPER, lower or Title case.',val:{out:c=>{const t=c.get('text'),m=c.get('mode');return m==='upper'?t.toUpperCase():m==='lower'?t.toLowerCase():t.replace(/\b\w/g,x=>x.toUpperCase());}}});
+def('TEQ',{n:'Text Equals',cat:'text',w:140,ins:[['a','text'],['b','text'],['ignoreCase','bool',true,{l:'Ignore case'}]],outs:[['out','bool']],desc:'On when both texts match.',val:{out:c=>c.get('ignoreCase')?c.get('a').toLowerCase()===c.get('b').toLowerCase():c.get('a')===c.get('b')}});
+def('SPLITT',{n:'Split Text',cat:'text',w:140,ins:[['text','text','a,b,c'],['sep','text',','],['index','num',0]],outs:[['item','text'],['count','num']],desc:'Splits text into pieces and picks one by Index.',val:{item:c=>c.get('text').split(c.get('sep')||',')[c.get('index')|0]??'',count:c=>c.get('text').split(c.get('sep')||',').length}});
+
+// ---------- variables & memory
+const VT={number:'num',text:'text',bool:'bool',color:'color'};
+def('VAR',{n:'Variable',cat:'data',ins:[['name','text','score'],['initial','any',0]],cfg:[['type','text','number',opt('number','text','bool','color')]],
+ io:n=>({outs:norm([['value',VT[n.p.type||'number']||'any'],['changed','trig']])}),
+ desc:'Reads a shared variable by name. Any Variable Writer with the same name changes it everywhere.',
+ val:{value:c=>{const nm=c.get('name');return co(nm in W.vars?W.vars[nm]:c.get('initial'),VT[c.n.p.type||'number']);}}});
+def('VARW',{n:'Variable Writer',cat:'data',ins:[['write','trig'],['name','text','score'],['value','any',1],['mode','text','set',opt('set','add','subtract','toggle','append')]],outs:[['done','trig']],
+ desc:'When Write fires, changes the named variable: set it, add to it, toggle it or append text.',
+ on:{write:c=>{const nm=c.get('name'),v=c.get('value'),cur=nm in W.vars?W.vars[nm]:varInit(nm);let x;switch(c.get('mode')){case'add':x=co(cur,'num')+co(v,'num');break;case'subtract':x=co(cur,'num')-co(v,'num');break;case'toggle':x=!co(cur,'bool');break;case'append':x=co(cur,'text')+co(v,'text');break;default:x=v;}setVar(nm,x);c.fire('done');}}});
+def('LIST',{n:'List',cat:'data',ins:[['name','text','items'],['index','num',0],['value','any'],['push','trig',undefined,{l:'Add to end'}],['set','trig',undefined,{l:'Set at index'}],['insert','trig',undefined,{l:'Insert at index'}],['removeAt','trig',undefined,{l:'Remove at index'}],['pop','trig',undefined,{l:'Remove last'}],['clear','trig']],
+ outs:[['item','any',undefined,{l:'Item at index'}],['length','num'],['joined','text'],['changed','trig']],desc:'A shared list of values, by name.',
+ on:{push:c=>lst(c,a=>a.push(c.get('value'))),set:c=>lst(c,a=>{a[c.get('index')|0]=c.get('value');}),insert:c=>lst(c,a=>a.splice(c.get('index')|0,0,c.get('value'))),removeAt:c=>lst(c,a=>a.splice(c.get('index')|0,1)),pop:c=>lst(c,a=>a.pop()),clear:c=>lst(c,a=>a.splice(0))},
+ val:{item:c=>(W.lists[c.get('name')]||[])[c.get('index')|0]??'',length:c=>(W.lists[c.get('name')]||[]).length,joined:c=>(W.lists[c.get('name')]||[]).map(x=>co(x,'text')).join(', ')}});
+function lst(c,f){const nm=c.get('name');const a=W.lists[nm]||(W.lists[nm]=[]);f(a);bump();root.each(r=>{if(r.d.id==='LIST'&&get(r,'name')===nm)fire(r,'changed');});}
+def('RAM',{n:'Memory',cat:'data',ins:[['address','num',0],['data','num',0],['write','trig'],['clear','trig']],cfg:[['size','num',256,{h:'Number of cells.'}]],outs:[['out','num',undefined,{l:'Value at address'}],['written','trig']],
+ desc:'A block of numbered memory cells. Write stores Data at Address; Out always reads Address.',
+ on:{write:c=>{const n=clamp((c.n.p.size??256)|0,1,65536);c.st.m=c.st.m||[];c.st.m[((c.get('address')|0)%n+n)%n]=c.get('data');c.fire('written');},clear:c=>{c.st.m=[];}},
+ val:{out:c=>{const n=clamp((c.n.p.size??256)|0,1,65536);return(c.st.m||[])[((c.get('address')|0)%n+n)%n]??0;}}});
+def('REG',{n:'Register',cat:'data',w:140,ins:[['data','any'],['store','trig'],['clear','trig']],outs:[['out','any']],desc:'Holds one value. Store copies Data in.',on:{store:c=>{c.st.v=c.get('data');},clear:c=>{c.st.v='';}},val:{out:c=>c.st.v??''}});
+
+// ---------- colour
+def('COLOR3',{n:'Color3',cat:'color',w:140,ins:[['r','num',67,{l:'Red'}],['g','num',217,{l:'Green'}],['b','num',234,{l:'Blue'}]],outs:[['color','color'],['hex','text']],desc:'A colour from red, green and blue, each 0 to 255.',val:{color:c=>rgbHex(c.get('r'),c.get('g'),c.get('b')),hex:c=>rgbHex(c.get('r'),c.get('g'),c.get('b'))}});
+def('CPICK',{n:'Colour',cat:'color',w:130,ins:[['value','color','#ff4d3f']],outs:[['color','color']],desc:'A colour you pick.',val:{color:c=>c.get('value')}});
+def('HSV',{n:'HSV Colour',cat:'color',w:140,ins:[['h','num',190,{l:'Hue 0-360'}],['s','num',80,{l:'Saturation'}],['v','num',90,{l:'Brightness'}]],outs:[['color','color']],desc:'A colour from hue, saturation and brightness.',
+ val:{color:c=>{const h=((c.get('h')%360)+360)%360/60,s=clamp(c.get('s'),0,100)/100,v=clamp(c.get('v'),0,100)/100,i=Math.floor(h),f=h-i,p=v*(1-s),q=v*(1-s*f),t=v*(1-s*(1-f));const[r,g,b]=[[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i%6];return rgbHex(r*255,g*255,b*255);}}});
+def('CMIX',{n:'Mix Colours',cat:'color',w:140,ins:[['a','color','#000000'],['b','color','#ffffff'],['t','num',0.5]],outs:[['color','color']],desc:'Blends from A (t=0) to B (t=1).',val:{color:c=>{const a=hexRgb(c.get('a')),b=hexRgb(c.get('b')),t=clamp(c.get('t'),0,1);return rgbHex(...a.map((x,i)=>x+(b[i]-x)*t));}}});
+def('CSPLIT',{n:'Split Colour',cat:'color',w:140,ins:[['color','color']],outs:[['r','num',undefined,{l:'Red'}],['g','num',undefined,{l:'Green'}],['b','num',undefined,{l:'Blue'}]],desc:'Reads red, green and blue from a colour.',val:{r:c=>hexRgb(c.get('color'))[0],g:c=>hexRgb(c.get('color'))[1],b:c=>hexRgb(c.get('color'))[2]}});
+
+// ---------- UI
+function sty(el,k,v){if(!el._s)el._s={};if(el._s[k]!==v){el._s[k]=v;el.style[k]=v;}}
+function place(c,el,P){sty(el,'display',c.get('visible')?'':'none');sty(el,'position',P.flow?'relative':'absolute');sty(el,'left',P.flow?'':c.get('x')+'px');sty(el,'top',P.flow?'':c.get('y')+'px');
+ const w=c.get('w'),h=c.get('h');if(w!==undefined)sty(el,'width',w>0?w+'px':'');if(h!==undefined)sty(el,'height',h>0?h+'px':'');}
+const RT=id=>root&&root.R.get(id);
+def('UIPANEL',{n:'UI Composer',cat:'ui',w:180,ins:[...UIC,['title','text','Panel'],...XY(20,20),['w','num',320],['h','num',220],['bg','color','#11181b',{l:'Background'}],['border','color','#2c393f'],['layout','text','free',opt('free','column','row','grid')],['columns','num',3],['gap','num',8],['padding','num',10],VIS],outs:[['ui','ui',undefined,{l:'Panel'}]],
+ desc:'A panel on the display. Wire its Panel output into other UI nodes\' Parent to put them inside. Layout arranges children automatically.',val:{ui:c=>c.n.id},
+ ui:{make:id=>{const e=document.createElement('div');e.className='u-panel';e.innerHTML='<div class="u-t"></div><div class="u-box"></div>';e._box=e.lastChild;return e;},
+  upd:(c,e,P)=>{place(c,e,P);sty(e,'background',c.get('bg'));sty(e,'borderColor',c.get('border'));const t=c.get('title');const tt=e.firstChild;sty(tt,'display',t?'':'none');if(tt.textContent!==t)tt.textContent=t;
+   const b=e._box,L=c.get('layout'),g=c.get('gap')+'px';sty(b,'height',t?'calc(100% - 22px)':'100%');sty(b,'padding',c.get('padding')+'px');sty(b,'gap',g);
+   sty(b,'display',L==='free'?'block':L==='grid'?'grid':'flex');sty(b,'flexDirection',L==='row'?'row':'column');sty(b,'flexWrap',L==='row'?'wrap':'nowrap');sty(b,'alignItems','flex-start');sty(b,'gridTemplateColumns',L==='grid'?`repeat(${clamp(c.get('columns')|0,1,24)},minmax(0,1fr))`:'');}}});
+def('UIBTN',{n:'UI Button',cat:'ui',ins:[...UIC,['text','text','Button'],...XY(10,10),['w','num',120],['h','num',34],['color','color','#43d9ea'],['textColor','color','#04161a',{l:'Text colour'}],['fontSize','num',14,{l:'Font size'}],['enabled','bool',true],VIS],
+ outs:[['pressed','trig'],['released','trig'],['held','bool']],desc:'A clickable button on the display. Every property can be wired.',val:{held:c=>!!c.st.h},
+ ui:{make:id=>{const e=document.createElement('button');e.className='u-btn';
+   e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run||e.disabled)return;ev.preventDefault();e.setPointerCapture?.(ev.pointerId);r.st.h=1;e.classList.add('dn');bump();fire(r,'pressed');});
+   const up=()=>{const r=RT(id);e.classList.remove('dn');if(!r||!r.st.h)return;r.st.h=0;bump();fire(r,'released');};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);return e;},
+  upd:(c,e,P)=>{place(c,e,P);sty(e,'background',c.get('color'));sty(e,'color',c.get('textColor'));sty(e,'fontSize',c.get('fontSize')+'px');const t=c.get('text');if(e.textContent!==t)e.textContent=t;e.disabled=!c.get('enabled');}}});
+def('UILBL',{n:'UI Label',cat:'ui',ins:[...UIC,['text','text','Label'],...XY(10,10),['w','num',0,{h:'0 means fit the text.'}],['size','num',16],['color','color','#d6e4e8'],['align','text','left',opt('left','center','right')],['bold','bool',false],VIS],outs:[],desc:'Text on the display.',
+ ui:{make:()=>{const e=document.createElement('div');e.className='u-lbl';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e,'fontSize',c.get('size')+'px');sty(e,'color',c.get('color'));sty(e,'textAlign',c.get('align'));sty(e,'fontWeight',c.get('bold')?'700':'400');const t=c.get('text');if(e.textContent!==t)e.textContent=t;}}});
+def('UITOG',{n:'UI Toggle',cat:'ui',ins:[...UIC,['label','text','Power'],...XY(10,10),['color','color','#43d9ea'],['textColor','color','#d6e4e8',{l:'Text colour'}],['set','trig'],['setTo','bool',true,{l:'Set to'}],VIS],cfg:[['initial','bool',false]],
+ outs:[['on','bool'],['changed','trig'],['turnedOn','trig',undefined,{l:'Turned on'}],['turnedOff','trig',undefined,{l:'Turned off'}]],desc:'An on/off switch on the display.',init:c=>{c.st.on=!!c.n.p.initial;},
+ on:{set:c=>tgSet(c.r,c.get('setTo'))},val:{on:c=>!!c.st.on},
+ ui:{make:id=>{const e=document.createElement('div');e.className='u-tg';e.innerHTML='<i></i><span></span>';e.addEventListener('click',()=>{const r=RT(id);if(r&&W.run){bump();tgSet(r,!r.st.on);}});return e;},
+  upd:(c,e,P)=>{place(c,e,P);e.classList.toggle('on',!!c.st.on);sty(e,'color',c.get('textColor'));e.style.setProperty('--tc',c.get('color'));const s=e.lastChild,t=c.get('label');if(s.textContent!==t)s.textContent=t;}}});
+function tgSet(r,v){if(!!r.st.on===!!v)return;r.st.on=!!v;fire(r,'changed');fire(r,v?'turnedOn':'turnedOff');}
+def('UISLD',{n:'UI Slider',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['min','num',0],['max','num',100],['step','num',1],['color','color','#43d9ea'],VIS],cfg:[['initial','num',50]],outs:[['value','num'],['changed','trig']],desc:'A slider on the display.',
+ init:c=>{c.st.v=c.n.p.initial??50;},val:{value:c=>c.st.v??0},
+ ui:{make:id=>{const e=document.createElement('input');e.type='range';e.className='u-sl';e.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.v=+e.value;bump();fire(r,'changed');});return e;},
+  upd:(c,e,P)=>{place(c,e,P);e.min=c.get('min');e.max=c.get('max');e.step=c.get('step')||'any';sty(e,'accentColor',c.get('color'));if(document.activeElement!==e&&+e.value!==c.st.v)e.value=c.st.v;}}});
+def('UITB',{n:'UI Text Box',cat:'ui',ins:[...UIC,['placeholder','text','Type here'],...XY(10,10),['w','num',200],['h','num',32],['clear','trig'],VIS],outs:[['text','text'],['submitted','trig',undefined,{l:'Enter pressed'}],['changed','trig']],
+ desc:'A text field on the display. Enter fires Submitted.',on:{clear:c=>{c.st.t='';c.st.cl=1;}},val:{text:c=>c.st.t||''},
+ ui:{make:id=>{const e=document.createElement('input');e.className='u-tb';e.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.t=e.value;bump();fire(r,'changed');});e.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){const r=RT(id);if(r){bump();fire(r,'submitted');}}});return e;},
+  upd:(c,e,P)=>{place(c,e,P);e.placeholder=c.get('placeholder');if(c.st.cl){e.value='';c.st.cl=0;}}}});
+def('UIRECT',{n:'UI Shape',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',60],['h','num',60],['color','color','#ff4d3f'],['radius','num',0,{h:'Corner rounding. Half the size makes a circle.'}],['border','color','#000000'],['borderWidth','num',0,{l:'Border width'}],['glow','bool',false],VIS],outs:[['clicked','trig'],['hover','bool']],
+ desc:'A coloured box or circle on the display.',val:{hover:c=>!!c.st.hv},
+ ui:{make:id=>{const e=document.createElement('div');e.addEventListener('click',()=>{const r=RT(id);if(r&&W.run){bump();fire(r,'clicked');}});e.addEventListener('pointerenter',()=>{const r=RT(id);if(r)r.st.hv=1;});e.addEventListener('pointerleave',()=>{const r=RT(id);if(r)r.st.hv=0;});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const col=c.get('color');sty(e,'background',col);sty(e,'borderRadius',c.get('radius')+'px');sty(e,'border',c.get('borderWidth')+'px solid '+c.get('border'));sty(e,'boxShadow',c.get('glow')?'0 0 18px '+col:'');}}});
+def('UIREP',{n:'UI Button Generator',cat:'ui',w:190,ins:[...UIC,['count','num',9],['labels','text','1,2,3,4,5,6,7,8,9',{h:'Comma-separated labels. Missing ones use the button number.'}],['columns','num',3],...XY(10,10),['cellW','num',48,{l:'Button width'}],['cellH','num',40,{l:'Button height'}],['gap','num',6],['color','color','#1f292e'],['textColor','color','#d6e4e8',{l:'Text colour'}],VIS],
+ outs:[['pressed','trig'],['index','num'],['label','text']],desc:'Generates a grid of buttons from a count and a list of labels. Pressed tells you which one.',val:{index:c=>c.st.i|0,label:c=>c.st.l||''},
+ ui:{make:id=>{const e=document.createElement('div');e.className='u-rep';e.addEventListener('pointerdown',ev=>{const b=ev.target.closest('button');const r=RT(id);if(!b||!r||!W.run)return;ev.preventDefault();r.st.i=+b.dataset.i;r.st.l=b.textContent;bump();fire(r,'pressed');});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const n=clamp(c.get('count')|0,0,256),L=list(c.get('labels')),cw=c.get('cellW'),ch=c.get('cellH');sty(e,'gridTemplateColumns',`repeat(${clamp(c.get('columns')|0,1,32)},${cw}px)`);sty(e,'gap',c.get('gap')+'px');
+   const key=n+'|'+L.join(',');if(e._k!==key){e._k=key;e.innerHTML=rg(n).map(i=>`<button data-i="${i}">${esc(L[i]!==undefined&&L[i]!==''?L[i]:i+1)}</button>`).join('');}
+   const st=`${cw}|${ch}|${c.get('color')}|${c.get('textColor')}`;if(e._st!==st){e._st=st;for(const b of e.children){b.style.width=cw+'px';b.style.height=ch+'px';b.style.background=c.get('color');b.style.color=c.get('textColor');}}}}});
+def('UICV',{n:'UI Pixel Canvas',cat:'ui',w:180,ins:[...UIC,...XY(10,10),['cols','num',16,{l:'Columns'}],['rows','num',16],['scale','num',12,{l:'Pixel size'}],['px','num',0,{l:'Pixel X'}],['py','num',0,{l:'Pixel Y'}],['color','color','#43d9ea'],['draw','trig'],['fill','trig'],['clear','trig'],['bg','color','#000000',{l:'Background'}],VIS],
+ outs:[['clicked','trig'],['clickX','num',undefined,{l:'Click X'}],['clickY','num',undefined,{l:'Click Y'}],['pixel','color',undefined,{l:'Colour at X,Y'}]],desc:'A grid of pixels. Draw paints Colour at Pixel X, Y. Clicking a pixel fires Clicked with its position.',
+ on:{draw:c=>{cvA(c);const x=c.get('px')|0,y=c.get('py')|0;if(x>=0&&y>=0&&x<c.st.w&&y<c.st.h){c.st.p[y*c.st.w+x]=c.get('color');c.st.dirty=1;}},fill:c=>{cvA(c);c.st.p.fill(c.get('color'));c.st.dirty=1;},clear:c=>{cvA(c);c.st.p.fill(null);c.st.dirty=1;}},
+ val:{clickX:c=>c.st.cx|0,clickY:c=>c.st.cy|0,pixel:c=>{cvA(c);return c.st.p[(c.get('py')|0)*c.st.w+(c.get('px')|0)]||c.get('bg');}},
+ ui:{make:id=>{const e=document.createElement('canvas');e.className='u-cv';e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;const b=e.getBoundingClientRect();r.st.cx=Math.floor((ev.clientX-b.left)/b.width*e.width);r.st.cy=Math.floor((ev.clientY-b.top)/b.height*e.height);bump();fire(r,'clicked');});return e;},
+  upd:(c,e,P)=>{cvA(c);place(c,e,P);const s=c.get('scale');sty(e,'width',c.st.w*s+'px');sty(e,'height',c.st.h*s+'px');if(e.width!==c.st.w||e.height!==c.st.h){e.width=c.st.w;e.height=c.st.h;c.st.dirty=1;}
+   const bg=c.get('bg');if(c.st.dirty||e._bg!==bg){c.st.dirty=0;e._bg=bg;const x=e.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,e.width,e.height);c.st.p.forEach((p,i)=>{if(p){x.fillStyle=p;x.fillRect(i%c.st.w,Math.floor(i/c.st.w),1,1);}});}}}});
+function cvA(c){const w=clamp(c.get('cols')|0,1,256),h=clamp(c.get('rows')|0,1,256);if(!c.st.p||c.st.w!==w||c.st.h!==h){c.st.p=new Array(w*h).fill(null);c.st.w=w;c.st.h=h;c.st.dirty=1;}}
+def('UIBAR',{n:'UI Progress Bar',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['h','num',14],['value','num',0.5,{h:'0 is empty, 1 is full.'}],['color','color','#8fe35a'],VIS],outs:[],desc:'A bar that fills from 0 to 1.',
+ ui:{make:()=>{const e=document.createElement('div');e.className='u-bar';e.innerHTML='<i></i>';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e.firstChild,'width',clamp(c.get('value'),0,1)*100+'%');sty(e.firstChild,'background',c.get('color'));}}});
+def('UICON',{n:'UI Console',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',300],['h','num',150],['text','text','',{h:'The line to add when Log fires.'}],['log','trig'],['clear','trig'],['color','color','#8fe35a'],['maxLines','num',100,{l:'Max lines'}],VIS],outs:[['lines','num'],['all','text',undefined,{l:'All text'}]],
+ desc:'A scrolling text log on the display.',on:{log:c=>{(c.st.l=c.st.l||[]).push(c.get('text'));const m=Math.max(1,c.get('maxLines')|0);while(c.st.l.length>m)c.st.l.shift();c.st.d=1;},clear:c=>{c.st.l=[];c.st.d=1;}},
+ val:{lines:c=>(c.st.l||[]).length,all:c=>(c.st.l||[]).join('\n')},
+ ui:{make:()=>{const e=document.createElement('div');e.className='u-con';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e,'color',c.get('color'));if(c.st.d||e._n===undefined){c.st.d=0;e._n=1;e.textContent=(c.st.l||[]).join('\n');e.scrollTop=e.scrollHeight;}}}});
+
+// ---------- computer
+def('SCRIPT',{n:'Script',cat:'comp',w:250,ins:[['run','trig'],['reset','trig'],['a','num'],['b','num'],['t','text'],['code','text','clear\nprint "Hello World!"\nprint "a + b = " + (a + b)\nout a + b',{a:1}]],
+ outs:[['out','text'],['num','num'],['emit','trig'],['done','trig'],['error','bool'],['errText','text',undefined,{l:'Error text'}]],x:{h:118,html:n=>`<div class="codep">${hl(n.p.code??D.SCRIPT.ins[5].d)}</div>`},
+ desc:'Runs a small script each time Run fires. See Help for the commands.',
+ on:{run:c=>{const st=c.st;st.vars=st.vars||{};st.runs=(st.runs|0)+1;const src=c.get('code');let em=0;
+   try{if(st.src!==src){st.prog=parseScript(src);st.src=src;}const env={vars:st.vars,a:c.get('a'),b:c.get('b'),t:c.get('t'),runs:st.runs,txt:st.txt||'',num:st.num||0,emit:()=>em++};runScript(st.prog,env);st.txt=env.txt;st.num=env.num;st.err='';}catch(e){st.err=e.message;st.src=null;}
+   bump();for(let k=0;k<em&&k<100;k++)c.fire('emit');if(!st.err)c.fire('done');},reset:c=>{c.st.vars={};c.st.txt='';c.st.num=0;c.st.err='';c.st.runs=0;}},
+ val:{out:c=>c.st.txt||'',num:c=>c.st.num||0,error:c=>!!c.st.err,errText:c=>c.st.err||''}});
+let AC=null;
+def('BEEP',{n:'Beeper',cat:'comp',w:140,ins:[['play','trig'],['freq','num',440,{l:'Pitch (Hz)'}],['ms','num',150,{l:'Length (ms)'}],['volume','num',0.2],['wave','text','square',opt('sine','square','sawtooth','triangle')]],outs:[['played','trig']],desc:'Plays a tone.',
+ on:{play:c=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=c.get('wave');o.frequency.value=clamp(c.get('freq'),20,20000);g.gain.value=clamp(c.get('volume'),0,1);o.connect(g).connect(AC.destination);const t=AC.currentTime;o.start(t);g.gain.setValueAtTime(g.gain.value,t+Math.max(.01,c.get('ms')/1000)-.01);g.gain.linearRampToValueAtTime(0,t+Math.max(.01,c.get('ms')/1000));o.stop(t+Math.max(.01,c.get('ms')/1000)+.02);}catch(e){}c.fire('played');}}});
+// ---------- chips & notes
+const CT=opt('trig','bool','num','text','color','any');
+def('CIN',{n:'Chip Input',cat:'chip',w:150,cfg:[['name','text','in'],['type','text','bool',CT]],io:n=>({outs:norm([['out',n.p.type||'bool',undefined,{l:n.p.name||'in'}]])}),desc:'Inside a chip: becomes an input socket on the chip node.',
+ val:{out:c=>{const h=c.r.inst.host;return h?get(h,c.n.p.name||'in'):undefined;}}});
+def('COUT',{n:'Chip Output',cat:'chip',w:150,cfg:[['name','text','out'],['type','text','bool',CT]],io:n=>({ins:norm([['in',n.p.type||'bool',undefined,{l:n.p.name||'out'}]])}),desc:'Inside a chip: becomes an output socket on the chip node.',
+ on:{in:c=>{const h=c.r.inst.host;if(h)fire(h,c.n.p.name||'out');}}});
+def('REGION',{n:'Region',cat:'misc',w:0,desc:'A resizable coloured area with a title, for organising nodes. Drag its title bar to move it with the nodes inside.'});
+def('NOTE',{n:'Note',cat:'misc',w:220,cfg:[['text','text','Write a note here.',{a:1}]],x:{h:n=>Math.min(600,16+15*String(n.p.text??'').split('\n').reduce((a,l)=>a+Math.max(1,Math.ceil(l.length/25)),0)*18/15),html:n=>`<div class="note">${esc(n.p.text??'Write a note here.')}</div>`},desc:'A note for yourself. Does nothing.'});
+function hl(src){return String(src).split('\n').slice(0,7).map(line=>{const s=stripC(line),com=line.slice(s.length);
+ return s.split(/("(?:[^"\\]|\\.)*"|\b\d+\b|\b[a-z]+\b)/).map(p=>/^"/.test(p)?`<span class="s">${esc(p)}</span>`:/^\d+$/.test(p)?`<span class="n">${p}</span>`:KW.has(p)?`<span class="k">${p}</span>`:esc(p)).join('')+(com?`<span class="c">${esc(com)}</span>`:'');}).join('\n');}
+
+/* ======================= CHIP DEFS ======================= */
+const chipCache={};
+const byY=(a,b)=>a.y-b.y||a.x-b.x;
+function chipDef(ch){if(chipCache[ch.id])return chipCache[ch.id];const g=ch.g,ci=g.nodes.filter(n=>n.type==='CIN').sort(byY),cu=g.nodes.filter(n=>n.type==='COUT').sort(byY);
+ const d={id:'X:'+ch.id,n:ch.name,cat:'chip',w:180,desc:'Your chip. Open it to change what is inside.',chip:ch,cfg:[],val:{},on:{},
+  ins:ci.map(n=>S(n.p.name||'in',n.p.type||'bool')),outs:cu.map(n=>S(n.p.name||'out',n.p.type||'bool'))};
+ for(const n of ci)if((n.p.type||'bool')==='trig')d.on[n.p.name||'in']=c=>{const s=c.st.sub,r=s&&s.R.get(n.id);if(r)fire(r,'out');};
+ for(const n of cu)if((n.p.type||'bool')!=='trig')d.val[n.p.name||'out']=c=>{const s=c.st.sub,r=s&&s.R.get(n.id);return r?get(r,'in'):undefined;};
+ return chipCache[ch.id]=d;}
+function getDef(n){if(n.type.startsWith('X:')){const ch=P.chips[n.type.slice(2)];return ch?chipDef(ch):null;}return D[n.type]||null;}
+function ioOf(n,d){const x=d.io?d.io(n):{};const ins=x.ins||d.ins,outs=x.outs||d.outs;return{ins,outs,im:Object.fromEntries(ins.map(s=>[s.k,s])),om:Object.fromEntries(outs.map(s=>[s.k,s]))};}
+
+/* ======================= RUNTIME ======================= */
+const W={vars:{},lists:{},stamp:1,depth:0,q:[],now:0,run:true,loop:0};
+const bump=()=>{W.stamp++;};
+class Inst{constructor(g,host,prev,depth=0){this.g=g;this.host=host;this.R=new Map();
+ for(const n of g.nodes){const d=getDef(n);if(!d)continue;const o=prev&&prev.get(n.id);const r={n,d,io:ioOf(n,d),st:o&&o.d===d?o.st:{},iw:{},ow:{},memo:{},ms:0,last:{},busy:{},inst:this,fl:{}};r.c=mkc(r);this.R.set(n.id,r);}
+ for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;z.iw[w.t[1]]=[a,w.f[1],w];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);}
+ for(const r of this.R.values()){if(!r.st.__i){r.st.__i=1;try{r.d.init&&r.d.init(r.c);}catch(e){}}if(r.d.chip&&depth<12)r.st.sub=new Inst(r.d.chip.g,r,r.st.sub&&r.st.sub.R,depth+1);}}
+ frame(dt){for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
+ each(f){for(const r of this.R.values()){f(r);if(r.st.sub)r.st.sub.each(f);}}}
+function mkc(r){return{r,n:r.n,get st(){return r.st;},get:k=>get(r,k),fire:k=>fire(r,k),wired:k=>!!r.iw[k]};}
+function get(r,k){const s=r.io.im[k];if(!s)return undefined;const w=r.iw[k];let v;if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
+function pull(r,k){if(r.ms!==W.stamp){r.memo={};r.ms=W.stamp;}if(k in r.memo)return r.memo[k];if(r.busy[k])return r.last[k];const f=r.d.val[k];let v;if(f){r.busy[k]=1;try{v=f(r.c);}catch(e){v=undefined;}r.busy[k]=0;}r.memo[k]=v;r.last[k]=v;return v;}
+function fire(r,k){r.fl[k]=performance.now();const L=r.ow[k];if(!L)return;if(W.depth>300){W.loop=performance.now();return;}W.depth++;try{for(const[z,ik,w]of L){w._t=performance.now();bump();const h=z.d.on[ik];if(h)try{h(z.c);}catch(e){}}}finally{W.depth--;}}
+function varInit(nm){let v=0;root&&root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)v=get(r,'initial');});return v;}
+function setVar(nm,v){W.vars[nm]=v;bump();root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)fire(r,'changed');});}
+let root=null;
+function rebuild(){const old=root;root=new Inst(P.g,null,old&&old.R);if(old&&W.q.length){const m=new Map();root.each(r=>m.set(r.n.id,r));W.q=W.q.map(q=>({...q,r:m.get(q.r.n.id)})).filter(q=>q.r);}}
+function resetMachine(){W.vars={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
+
+/* ======================= DISPLAY ======================= */
+const dscr=$('#dscr'),UIE=new Map();
+function renderUI(){if($('#disp').hidden)return;bump();const seen=new Set();
+ for(const r of root.R.values()){const u=r.d.ui;if(!u)continue;const id=r.n.id;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');UIE.set(id,e);}
+  const pid=co(get(r,'parent'),'ui');let host=dscr,flow=false;if(pid&&pid!==id){const pe=UIE.get(pid),pr=root.R.get(pid);if(pe&&pr&&pr.d.id==='UIPANEL'&&!e.contains(pe)){host=pe._box;flow=get(pr,'layout')!=='free';}}
+  if(e.parentNode!==host)host.appendChild(e);try{u.upd(r.c,e,{flow});}catch(err){}}
+ for(const[id,e]of UIE)if(!seen.has(id)){e.remove();UIE.delete(id);}}
+let keysOn=false;
+const keyName=e=>e.code==='Space'?'Space':e.key.length===1?e.key.toUpperCase():e.key;
+function keyEv(e,down){const k=keyName(e);let hit=false;root.each(r=>{if(r.d.id!=='KEY')return;const want=String(get(r,'key')).trim();if(want.toUpperCase()!==k.toUpperCase()&&want!==e.code)return;hit=true;if(down&&r.st.h)return;r.st.h=down?1:0;bump();fire(r,down?'pressed':'released');});return hit;}
+
+/* ======================= PROJECT & SAVE ======================= */
+const KEY='signal-foundry-sandbox-v2',SLOTS='signal-foundry-slots-v2',PREF='signal-foundry-prefs-v2';
+let P=null,PR={tt:1,disp:{x:null,y:null,w:500,h:360,hidden:false}};
+try{const x=JSON.parse(localStorage.getItem(PREF));if(x)PR=Object.assign(PR,x);}catch(e){}
+let svT=0;const save=()=>{clearTimeout(svT);svT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(P));localStorage.setItem(PREF,JSON.stringify(PR));}catch(e){}},300);};
+const slots=()=>{try{return JSON.parse(localStorage.getItem(SLOTS))||{};}catch(e){return{};}};
+const setSlots=s=>{try{localStorage.setItem(SLOTS,JSON.stringify(s));}catch(e){}};
+function mk(){const g={nodes:[],wires:[]};const N=(type,x,y,p={},label)=>{const n={id:uid(),type,x,y,p};if(label)n.label=label;g.nodes.push(n);return n;};const L=(a,ak,z,zk)=>g.wires.push({id:uid(),f:[a.id,ak],t:[z.id,zk]});return{g,N,L};}
+const EX={
+ starter:{name:'Starter machine',make(){const{g,N,L}=mk();
+  N('NOTE',-300,0,{text:'Welcome to the sandbox. This machine is running: look at the Display.\nThree small circuits: a Hello button, a light whose colour follows a Sequencer (a Switch pulses its glow), and a counter.\nDrag from the node list, wire sockets of the same colour, and select a node to edit every property in the Inspector.'});
+  const pan=N('UIPANEL',-40,10,{title:'HELLO',x:16,y:16,w:300,h:130});
+  const btn=N('UIBTN',220,10,{text:'Say hello',x:12,y:12,w:140,h:34});L(pan,'ui',btn,'parent');
+  const vw=N('VARW',460,10,{name:'msg',value:'Hello World!',mode:'set'});L(btn,'pressed',vw,'write');
+  const vr=N('VAR',460,170,{name:'msg',initial:'Press the button',type:'text'});
+  const c3=N('COLOR3',220,330,{r:143,g:227,b:90});
+  const lb=N('UILBL',700,10,{x:12,y:58,size:20,text:'Label'});L(pan,'ui',lb,'parent');L(vr,'value',lb,'text');L(c3,'color',lb,'color');
+  const ck=N('CLOCK',-40,540,{interval:600});
+  const sw=N('SWITCH',200,540);L(ck,'tick',sw,'toggle');
+  const sq=N('SEQ',200,760,{values:'red,orange,yellow,green',steps:4});L(ck,'tick',sq,'next');
+  const sh=N('UIRECT',660,540,{x:340,y:24,w:56,h:56,radius:28,glow:true});L(sq,'value',sh,'color');L(sw,'on',sh,'glow');
+  const fm=N('FORMAT',430,760,{template:'Step {a}: {b}'});L(sq,'step',fm,'a');L(sq,'value',fm,'b');
+  const sl=N('UILBL',660,800,{x:332,y:92,size:14});L(fm,'out',sl,'text');
+  const p2=N('UIPANEL',-40,1060,{title:'COUNTER',x:16,y:160,w:300,h:120,layout:'row',gap:8});
+  const bp=N('UIBTN',220,1060,{text:'+',w:50,h:34});const bm=N('UIBTN',220,1270,{text:'−',w:50,h:34,color:'#ff9442'});const br=N('UIBTN',220,1480,{text:'Reset',w:80,h:34,color:'#3a4950',textColor:'#d6e4e8'});
+  [bp,bm,br].forEach(b=>L(p2,'ui',b,'parent'));
+  const ct=N('COUNTER',460,1100,{min:0,max:99});L(bp,'pressed',ct,'inc');L(bm,'pressed',ct,'dec');L(br,'pressed',ct,'reset');
+  const f2=N('FORMAT',700,1100,{template:'Count: {a}'});L(ct,'value',f2,'a');
+  const l2=N('UILBL',920,1100,{size:22,w:260,text:''});L(p2,'ui',l2,'parent');L(f2,'out',l2,'text');
+  const bp2=N('BEEP',700,1330,{freq:880,ms:60});L(bp,'pressed',bp2,'play');
+  return{v:2,name:'Starter machine',g,chips:{},disp:{bg:'#050809'}};}},
+ hello:{name:'Hello World',make(){const{g,N,L}=mk();
+  const b=N('UIBTN',0,0,{text:'Run',x:20,y:20});const s=N('SCRIPT',260,0,{code:'clear\nprint "Hello World!"\nprint "Pressed " + runs + " times"'});L(b,'pressed',s,'run');
+  const l=N('UILBL',600,0,{x:20,y:70,size:20,color:'#8fe35a'});L(s,'out',l,'text');return{v:2,name:'Hello World',g,chips:{},disp:{bg:'#050809'}};}},
+ paint:{name:'Paint pad',make(){const{g,N,L}=mk();
+  const cv=N('UICV',300,0,{x:20,y:20,cols:24,rows:16,scale:12});const rep=N('UIREP',-20,0,{count:6,labels:'',columns:6,x:20,y:226,cellW:40,cellH:28});
+  const hs=N('HSV',-20,420,{});const mt=N('MATH',-260,420,{op:'×',b:60});L(rep,'index',mt,'a');L(mt,'out',hs,'h');L(hs,'color',cv,'color');
+  L(cv,'clickX',cv,'px');L(cv,'clickY',cv,'py');L(cv,'clicked',cv,'draw');
+  const cl=N('UIBTN',-20,640,{text:'Clear',x:280,y:226,w:80,h:28,color:'#3a4950',textColor:'#d6e4e8'});L(cl,'pressed',cv,'clear');
+  N('NOTE',-280,0,{text:'Click the canvas to paint. The button row picks a hue: Index × 60 goes into an HSV Colour.\nThe canvas feeds its own click position back into Pixel X and Y.'});
+  return{v:2,name:'Paint pad',g,chips:{},disp:{bg:'#050809'}};}},
+ blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
+function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#050809'};for(const k in chipCache)delete chipCache[k];editing=null;G=P.g;undoS=[];redoS=[];sel.clear();selW=null;
+ resetMachine();renderAll();requestAnimationFrame(fit);save();}
+
+/* ======================= EDITOR STATE ======================= */
+let selR=null;
+let G=null,editing=null,sel=new Set(),selW=null,drag=null,undoS=[],redoS=[],view={x:60,y:60,z:.85},layout=new Map(),clipB=null;
+const stage=$('#stage'),world=$('#world'),wg=$('#wg'),nodesEl=$('#nodes');
+const HH=24,PAD=5,RH=20;
+const snap=()=>JSON.stringify(P);
+function pushUndo(s){undoS.push(s||snap());if(undoS.length>80)undoS.shift();redoS=[];}
+function changed(struct=true){if(struct){for(const k in chipCache)delete chipCache[k];}rebuild();save();updStat();}
+const isCl=(n,io)=>n.cl===undefined||n.cl===null?io.ins.length>5:!!n.cl;
+const byId=id=>G.nodes.find(n=>n.id===id);
+const curDef=n=>getDef(n);
+function nodeLayout(n){const d=getDef(n);if(!d)return{ins:[],outs:[],w:160,h:40,d:null,io:{ins:[],outs:[],im:{},om:{}}};const io=ioOf(n,d);const wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));
+ const cl=isCl(n,io);const ins=io.ins.filter(s=>!cl||wired.has(s.k)||s.t==='trig'),rows=Math.max(ins.length,io.outs.length,d.x?0:1);const xh=d.x?(typeof d.x.h==='function'?d.x.h(n):d.x.h):0;
+ return{d,io,ins,outs:io.outs,w:d.w,rows,xh,h:HH+PAD*2+rows*RH+(xh?xh+6:0),wired};}
+const sockPos=(n,k,key)=>{const L=layout.get(n.id)||nodeLayout(n);const i=(k==='o'?L.outs:L.ins).findIndex(s=>s.k===key);return{x:n.x+(k==='o'?L.w:0),y:n.y+HH+PAD+Math.max(0,i)*RH+RH/2};};
+const lbl=s=>s.o.l||s.k.charAt(0).toUpperCase()+s.k.slice(1).replace(/([A-Z])/g,' $1').toLowerCase();
+
+/* ======================= RENDER ======================= */
+function nodeHTML(n){const L=nodeLayout(n);layout.set(n.id,L);const d=L.d;if(!d)return`<div class="node c-chip" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px;width:160px"><div class="nh"><span>Missing chip</span></div><div class="nb" style="height:20px"></div></div>`;
+ const title=n.label||d.n;const top=PAD+L.rows*RH;
+ return`<div class="node c-${d.cat}${sel.has(n.id)?' sel':''}${n.type==='NOTE'?' note-n':''}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${L.w}px">
+<div class="nh"><span>${esc(title)}</span>${L.io.ins.length>3?`<button class="cl" data-cl title="${isCl(n,L.io)?'Show all inputs':'Hide unwired inputs'}">${isCl(n,L.io)?'▸':'▾'}</button>`:''}</div>
+<div class="nb" style="height:${L.h-HH}px">${L.ins.map((s,j)=>`<div class="pin pi t${s.t}${j>=L.outs.length?' full':''}" style="top:${PAD+j*RH}px" data-k="i" data-p="${esc(s.k)}"><span class="sk t${s.t}"></span><em>${esc(lbl(s))}</em>${L.wired.has(s.k)||s.t==='trig'||s.t==='ui'?'':`<u>${esc(show(n.p&&s.k in n.p?n.p[s.k]:s.d,s.t))}</u>`}</div>`).join('')}${L.outs.map((s,j)=>`<div class="pin po t${s.t}${j>=L.ins.length?' full':''}" style="top:${PAD+j*RH}px" data-k="o" data-p="${esc(s.k)}"><u data-v></u><em>${esc(lbl(s))}</em><span class="sk t${s.t}"></span></div>`).join('')}${d.x?`<div class="xtra" style="top:${top+3}px;height:${L.xh}px">${d.x.html(n)}</div>`:''}</div></div>`;}
+function renderRegions(){G.regions=G.regions||[];$('#regions').innerHTML=G.regions.map(r=>`<div class="reg${selR===r.id?' sel':''}" data-r="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;--rc:${esc(co(r.color,'color'))}"><div class="rh"><span>${esc(r.title||'Region')}</span></div><div class="rrs" title="Drag to resize"></div></div>`).join('');}
+function renderNodes(){renderRegions();layout.clear();nodesEl.innerHTML=G.nodes.map(nodeHTML).join('');liveEls=null;}
+function rerenderNode(n){const el=nodesEl.querySelector(`[data-id="${n.id}"]`);if(!el){renderNodes();return;}const t=document.createElement('div');t.innerHTML=nodeHTML(n);el.replaceWith(t.firstElementChild);liveEls=null;}
+function wpathP(a,pts,z){if(!pts||!pts.length)return wpath(a,z);const L=[a,...pts,z];let d=`M${a.x} ${a.y}`;
+ for(let i=1;i<L.length-1;i++){const P0=L[i-1],P1=L[i],P2=L[i+1];const l1=Math.hypot(P1.x-P0.x,P1.y-P0.y)||1,l2=Math.hypot(P2.x-P1.x,P2.y-P1.y)||1;const r=Math.min(14,l1/2,l2/2);
+  const ax=P1.x-(P1.x-P0.x)/l1*r,ay=P1.y-(P1.y-P0.y)/l1*r,bx=P1.x+(P2.x-P1.x)/l2*r,by=P1.y+(P2.y-P1.y)/l2*r;d+=`L${ax} ${ay}Q${P1.x} ${P1.y} ${bx} ${by}`;}
+ return d+`L${z.x} ${z.y}`;}
+function wEnds(w){const a=byId(w.f[0]),z=byId(w.t[0]);return a&&z?[sockPos(a,'o',w.f[1]),sockPos(z,'i',w.t[1])]:null;}
+function segIndex(w,p){const e=wEnds(w);const L=[e[0],...(w.pts||[]),e[1]];let bi=0,bd=1e9;for(let i=0;i<L.length-1;i++){const A=L[i],B=L[i+1],vx=B.x-A.x,vy=B.y-A.y,l=vx*vx+vy*vy||1;const t=clamp(((p.x-A.x)*vx+(p.y-A.y)*vy)/l,0,1);const dd=Math.hypot(A.x+vx*t-p.x,A.y+vy*t-p.y);if(dd<bd){bd=dd;bi=i;}}return bi;}
+function movePt(w,i,p){const e=wEnds(w);const L=[e[0],...w.pts,e[1]];const nb=[L[i],L[i+2]];let x=Math.round(p.x/10)*10,y=Math.round(p.y/10)*10;const tol=12/view.z;
+ for(const q of nb){if(Math.abs(p.x-q.x)<tol)x=q.x;if(Math.abs(p.y-q.y)<tol)y=q.y;}w.pts[i]={x,y};}
+const wpath=(a,z)=>{const dx=Math.max(40,Math.abs(z.x-a.x)*.5);return`M${a.x} ${a.y}C${a.x+dx} ${a.y} ${z.x-dx} ${z.y} ${z.x} ${z.y}`;};
+let wEls=new Map();
+function inWires(ids){return G.wires.filter(w=>w.pts&&ids.has(w.f[0])&&ids.has(w.t[0])).map(w=>({w,o:w.pts.map(q=>({...q}))}));}
+function shiftPts(list,dx,dy){for(const x of list)x.w.pts=x.o.map(q=>({x:q.x+dx,y:q.y+dy}));}
+function renderDots(m){const g=document.getElementById('wdots');let h='';for(const w of G.wires){if(!w.pts||!w.pts.length||!m.has(w.f[0])||!m.has(w.t[0]))continue;const La=layout.get(w.f[0]);const t=La&&La.io.om[w.f[1]]?La.io.om[w.f[1]].t:'any';w.pts.forEach((q,i)=>{h+=`<circle class="wp t${t}${selW===w.id?' sel':''}" data-wp="${w.id}:${i}" cx="${q.x}" cy="${q.y}" r="5"/>`;});}if(g._h!==h){g._h=h;g.innerHTML=h;}}
+function renderWires(){const m=new Map(G.nodes.map(n=>[n.id,n]));const NS='http://www.w3.org/2000/svg';const keep=new Set();if(!wEls)wEls=new Map();
+ for(const w of G.wires){const a=m.get(w.f[0]),z=m.get(w.t[0]);if(!a||!z)continue;const La=layout.get(a.id)||nodeLayout(a);const s=La.io.om[w.f[1]];const t=s?s.t:'any';const d=wpathP(sockPos(a,'o',w.f[1]),w.pts,sockPos(z,'i',w.t[1]));
+  let e=wEls.get(w.id);if(!e||!e.isConnected){e=document.createElementNS(NS,'g');e.dataset.w=w.id;for(const c of['hit','gl','co','fl']){const pth=document.createElementNS(NS,'path');pth.setAttribute('class',c);e.appendChild(pth);}wg.insertBefore(e,wg.querySelector('.tmp'));wEls.set(w.id,e);e._d='';e._on=e._fi=undefined;}
+  const cls=`w t${t}${selW===w.id?' sel':''}${e._on?' on':''}${e._fi?' fire':''}`;if(e.getAttribute('class')!==cls)e.setAttribute('class',cls);
+  if(e._d!==d){e._d=d;for(const pth of e.children)pth.setAttribute('d',d);}keep.add(w.id);}
+ for(const[id,e]of wEls)if(!keep.has(id)){e.remove();wEls.delete(id);}
+ renderDots(m);
+ let tmp=wg.querySelector('.tmp');
+ if(drag&&drag.k==='wire'){const p=drag.anchor,q=drag.pt;if(!tmp){tmp=document.createElementNS(NS,'g');tmp.setAttribute('class','w tmp');tmp.appendChild(document.createElementNS(NS,'path')).setAttribute('class','co');wg.appendChild(tmp);}tmp.firstChild.setAttribute('d',drag.from?wpath(p,q):wpath(q,p));}
+ else if(tmp)tmp.remove();}
+function setView(){world.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.z})`;stage.style.backgroundSize=`${24*view.z}px ${24*view.z}px`;stage.style.backgroundPosition=`${view.x}px ${view.y}px`;}
+let liveEls=null;
+function live(){if(editing||!root)return;const now=performance.now();bump();
+ if(!liveEls){liveEls=[];for(const el of nodesEl.querySelectorAll('.node')){const r=root.R.get(el.dataset.id);if(!r)continue;liveEls.push([r,[...el.querySelectorAll('.po')].map(p=>[p,p.dataset.p,p.querySelector('u'),p.querySelector('.sk')]),[...el.querySelectorAll('.pi')].map(p=>[p.dataset.p,p.querySelector('.sk')])]);}}
+ for(const[r,outs,ins]of liveEls){for(const[p,k,u,sk]of outs){const s=r.io.om[k];if(!s)continue;if(s.t==='trig'){sk.classList.toggle('lit',now-(r.fl[k]||0)<160);continue;}const v=pull(r,k);const txt=s.t==='ui'?'':show(v,s.t);if(u.textContent!==txt)u.textContent=txt;sk.classList.toggle('lit',!!co(v,'bool')&&s.t!=='text'||s.t==='text'&&v!=='');}}
+ for(const w of G.wires){const e=wEls.get(w.id);if(!e)continue;const a=root.R.get(w.f[0]);if(!a)continue;const s=a.io.om[w.f[1]];if(!s)continue;let on=false,fi=false;
+  if(s.t==='trig')fi=now-(w._t||0)<160;else{const v=pull(a,w.f[1]);on=s.t==='ui'?true:s.t==='text'?v!==''&&v!=null:s.t==='color'?true:!!co(v,'bool');}
+  if(e._on!==on){e._on=on;e.classList.toggle('on',on);}if(e._fi!==fi){e._fi=fi;e.classList.toggle('fire',fi);}}
+ for(const b of nodesEl.querySelectorAll('[data-live]')){const r=root.R.get(b.closest('.node').dataset.id);if(!r)continue;const v=!!pull(r,b.dataset.live);if(b._v!==v){b._v=v;b.classList.toggle('on',v);if(b.dataset.tog!==undefined)b.lastChild.textContent=v?'ON':'OFF';}}
+ const wn=$('#warn');const lp=now-W.loop<1500;wn.textContent=lp?'Trigger loop stopped: a trigger fed back into itself':'';wn.classList.toggle('on',lp);}
+function updStat(){const nn=G.nodes.length,nw=G.wires.length;$('#stat').innerHTML=`${editing?'Chip <b>'+esc(P.chips[editing].name)+'</b> · ':''}<b>${nn}</b> nodes · <b>${nw}</b> wires${sel.size>1?` · <b>${sel.size}</b> selected`:''}`;}
+function renderCrumb(){$('#crumb').innerHTML=editing?`<button id="cBack">◂ Main board</button> › <b>${esc(P.chips[editing].name)}</b> (editing chip)`:esc(P.name||'');}
+function renderAll(){renderCrumb();renderLib();renderNodes();renderWires();setView();renderInsp();updStat();$('#dscr').style.background=P.disp.bg||'#050809';}
+
+/* ======================= LIBRARY & QUICK ADD ======================= */
+function allDefs(){const a=Object.values(D).filter(d=>editing||(d.id!=='CIN'&&d.id!=='COUT'));for(const id in P.chips){if(editing===id)continue;a.push(chipDef(P.chips[id]));}return a;}
+function renderLib(){const q=$('#q').value.trim().toLowerCase();const ds=allDefs().filter(d=>!q||(d.n+' '+d.desc+' '+CATS[d.cat]).toLowerCase().includes(q));
+ const g={};ds.forEach(d=>(g[d.cat]=g[d.cat]||[]).push(d));
+ $('#libl').innerHTML=Object.keys(CATS).filter(c=>g[c]).map(c=>`<div class="cat c-${c}"><b>${CATS[c]}</b>${g[c].map(d=>`<button class="li c-${c}" data-type="${esc(d.id)}" title="${esc(d.desc)}"><i></i>${esc(d.n)}</button>`).join('')}</div>`).join('')||'<p style="color:var(--dim);font-size:13px">No nodes match.</p>';}
+$('#q').addEventListener('input',renderLib);
+let qa=null;
+function openQA(cx,cy,pend){const r=$('#mid').getBoundingClientRect();const el=$('#qa');el.style.left=clamp(cx-r.left,4,r.width-280)+'px';el.style.top=clamp(cy-r.top,4,r.height-340)+'px';el.classList.add('on');qa={p:toWorld(cx,cy),pend,hi:0};$('#qai').value='';fillQA();$('#qai').focus();}
+function qaList(){const q=$('#qai').value.trim().toLowerCase();let ds=allDefs().filter(d=>d.cat!=='misc'||!qa.pend).filter(d=>!q||(d.n+' '+CATS[d.cat]).toLowerCase().includes(q));
+ if(qa&&qa.pend){ds=ds.filter(d=>{const io=ioOf({p:{},type:d.id},d);return(qa.pend.from?io.ins:io.outs).some(s=>okLink(qa.pend.t,s.t));});}
+ return ds.sort((a,b)=>(q&&a.n.toLowerCase().startsWith(q)?0:1)-(q&&b.n.toLowerCase().startsWith(q)?0:1)).slice(0,40);}
+function fillQA(){const ds=qaList();qa.list=ds;qa.hi=clamp(qa.hi,0,Math.max(0,ds.length-1));$('#qal').innerHTML=ds.map((d,i)=>`<button class="c-${d.cat}${i===qa.hi?' hi':''}" data-i="${i}"><i></i>${esc(d.n)}<small>${CATS[d.cat].split(' ')[0]}</small></button>`).join('')||'<div style="padding:8px 10px;color:var(--dim);font-size:13px">Nothing matches</div>';}
+function closeQA(){$('#qa').classList.remove('on');qa=null;}
+function pickQA(i){const d=qa&&qa.list[i];if(!d)return;const p=qa.p,pend=qa.pend;closeQA();const n=addNode(d.id,p.x,p.y-12,!!pend);
+ if(n&&pend){const io=ioOf(n,getDef(n));if(pend.from){const s=io.ins.find(s=>okLink(pend.t,s.t));if(s)link(pend.from,[n.id,s.k]);}else{const s=io.outs.find(s=>okLink(s.t,pend.t));if(s){n.x-=getDef(n).w;link([n.id,s.k],pend.to);}}renderNodes();renderWires();changed();}}
+$('#qai').addEventListener('input',()=>{qa.hi=0;fillQA();});
+$('#qai').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')closeQA();else if(e.key==='ArrowDown'){qa.hi++;fillQA();e.preventDefault();}else if(e.key==='ArrowUp'){qa.hi--;fillQA();e.preventDefault();}else if(e.key==='Enter')pickQA(qa.hi);});
+$('#qal').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)pickQA(+b.dataset.i);});
+
+/* ======================= EDIT OPS ======================= */
+const toWorld=(cx,cy)=>{const r=stage.getBoundingClientRect();return{x:(cx-r.left-view.x)/view.z,y:(cy-r.top-view.y)/view.z};};
+function defaults(type){const p={};const d=getDef({type,p:{}});if(!d)return p;for(const s of d.cfg)p[s.k]=s.d;return p;}
+function addNode(type,x,y,quiet){if(type==='REGION'){pushUndo();G.regions=G.regions||[];const r={id:uid(),x:Math.round(x/10)*10,y:Math.round(y/10)*10,w:420,h:280,title:'Region',color:'#43d9ea'};G.regions.push(r);sel.clear();selW=null;selR=r.id;renderNodes();renderWires();save();updStat();renderInsp();return null;}
+ pushUndo();const n={id:uid(),type,x:Math.round(x/10)*10,y:Math.round(y/10)*10,p:defaults(type)};
+ if(type==='CIN'||type==='COUT'){const used=new Set(G.nodes.filter(m=>m.type===type).map(m=>m.p.name));let i=1,b=type==='CIN'?'in':'out';while(used.has(b+i))i++;n.p.name=b+i;}
+ G.nodes.push(n);sel.clear();sel.add(n.id);selW=null;if(!quiet){renderNodes();renderWires();changed();renderInsp();}return n;}
+function link(f,t){G.wires=G.wires.filter(w=>!(w.t[0]===t[0]&&w.t[1]===t[1]));G.wires.push({id:uid(),f,t});}
+function delSel(){if(selR){pushUndo();G.regions=(G.regions||[]).filter(r=>r.id!==selR);selR=null;renderRegions();save();renderInsp();return;}if(selW){pushUndo();G.wires=G.wires.filter(w=>w.id!==selW);selW=null;renderWires();changed();renderInsp();return;}if(!sel.size)return;pushUndo();
+ G.nodes=G.nodes.filter(n=>!sel.has(n.id));G.wires=G.wires.filter(w=>!sel.has(w.f[0])&&!sel.has(w.t[0]));sel.clear();renderNodes();renderWires();changed();renderInsp();}
+function restore(s){selR=null;const cur=editing;P=JSON.parse(s);for(const k in chipCache)delete chipCache[k];editing=cur&&P.chips[cur]?cur:null;G=editing?P.chips[editing].g:P.g;sel.clear();selW=null;renderAll();changed();}
+const undo=()=>{if(!undoS.length)return;redoS.push(snap());restore(undoS.pop());};
+const redo=()=>{if(!redoS.length)return;undoS.push(snap());restore(redoS.pop());};
+function copySel(){if(!sel.size)return;const ns=G.nodes.filter(n=>sel.has(n.id));clipB={nodes:clone(ns),wires:clone(G.wires.filter(w=>sel.has(w.f[0])&&sel.has(w.t[0])))};}
+function paste(at){if(!clipB)return;pushUndo();const m={};const minX=Math.min(...clipB.nodes.map(n=>n.x)),minY=Math.min(...clipB.nodes.map(n=>n.y));const o=at||{x:minX+40,y:minY+40};sel.clear();
+ for(const n of clone(clipB.nodes)){m[n.id]=n.id=uid();n.x=n.x-minX+o.x;n.y=n.y-minY+o.y;G.nodes.push(n);sel.add(n.id);}
+ for(const w of clone(clipB.wires)){w.id=uid();w.f[0]=m[w.f[0]];w.t[0]=m[w.t[0]];if(w.pts)w.pts=w.pts.map(q=>({x:q.x-minX+o.x,y:q.y-minY+o.y}));G.wires.push(w);}renderNodes();renderWires();changed();renderInsp();}
+function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const r=stage.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+ for(const n of G.nodes){const L=layout.get(n.id)||nodeLayout(n);x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+L.w);y1=Math.max(y1,n.y+L.h);}
+ const dw=$('#disp').hidden||$('#disp').classList.contains('max')?0:Math.min($('#disp').offsetWidth+20,r.width*.5);
+ const z=clamp(Math.min((r.width-dw-60)/(x1-x0||1),(r.height-90)/(y1-y0||1)),.6,1.1);view={z,x:Math.max(20,(r.width-dw-(x1-x0)*z)/2)-x0*z,y:56-y0*z+Math.max(0,(r.height-70-(y1-y0)*z)/2)};setView();}
+function zoomAt(f,cx,cy){const r=stage.getBoundingClientRect();cx??=r.left+r.width/2;cy??=r.top+r.height/2;const p=toWorld(cx,cy);view.z=clamp(view.z*f,.2,2.5);view.x=cx-r.left-p.x*view.z;view.y=cy-r.top-p.y*view.z;setView();}
+
+/* ======================= CHIPS ======================= */
+function makeChip(){if(!sel.size){toast('Select the nodes to package first (Shift+drag to box-select).');return;}const ids=new Set(sel);const ns=G.nodes.filter(n=>ids.has(n.id));
+ if(ns.some(n=>n.type==='CIN'||n.type==='COUT')){toast('Chip Input and Output nodes stay outside a new chip.');return;}
+ if(ns.some(n=>getDef(n)&&getDef(n).ui)){toast('UI nodes draw on the main display, so they can\'t go inside a chip. Leave them out of the selection.');return;}
+ pushUndo();const inner=G.wires.filter(w=>ids.has(w.f[0])&&ids.has(w.t[0])),inc=G.wires.filter(w=>!ids.has(w.f[0])&&ids.has(w.t[0])),outg=G.wires.filter(w=>ids.has(w.f[0])&&!ids.has(w.t[0]));
+ let x0=1e9,y0=1e9,x1=-1e9;for(const n of ns){x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+(getDef(n)?.w||160));}
+ const cg={nodes:clone(ns),wires:clone(inner)},cid=uid(),used=new Set(),uname=b=>{let s=b,i=2;while(used.has(s))s=b+i++;used.add(s);return s;};const outer=[];const nm=id=>byId(id);
+ const gi={};inc.forEach(w=>{const k=w.f.join('|');const dn=nm(w.t[0]),s=ioOf(dn,getDef(dn)).im[w.t[1]];if(!gi[k]){const name=uname(s.k);const sn=nm(w.f[0]);const st=ioOf(sn,getDef(sn)).om[w.f[1]].t;const t=st==='trig'?'trig':(s.t==='ui'?'any':s.t);const c={id:uid(),type:'CIN',x:x0-220,y:y0+Object.keys(gi).length*70,p:{name,type:t}};cg.nodes.push(c);gi[k]={c,name};outer.push({f:w.f,name});}cg.wires.push({id:uid(),f:[gi[k].c.id,'out'],t:w.t});});
+ const go={};outg.forEach(w=>{const k=w.f.join('|');const sn=nm(w.f[0]),s=ioOf(sn,getDef(sn)).om[w.f[1]];if(!go[k]){const name=uname(s.k);const c={id:uid(),type:'COUT',x:x1+80,y:y0+Object.keys(go).length*70,p:{name,type:s.t==='ui'?'any':s.t}};cg.nodes.push(c);go[k]={c,name};cg.wires.push({id:uid(),f:w.f,t:[c.id,'in']});}outer.push({t:w.t,name:go[k].name});});
+ const count=Object.keys(P.chips).length+1;P.chips[cid]={id:cid,name:'Chip '+count,g:cg};
+ G.nodes=G.nodes.filter(n=>!ids.has(n.id));G.wires=G.wires.filter(w=>!ids.has(w.f[0])&&!ids.has(w.t[0]));
+ const cn={id:uid(),type:'X:'+cid,x:Math.round((x0+x1)/2-90),y:y0,p:{}};G.nodes.push(cn);
+ for(const o of outer){if(o.f)G.wires.push({id:uid(),f:o.f,t:[cn.id,o.name]});else G.wires.push({id:uid(),f:[cn.id,o.name],t:o.t});}
+ sel.clear();sel.add(cn.id);renderAll();changed();toast('Packaged as "Chip '+count+'". Rename it in the Inspector, or open it to edit what is inside.');}
+function openChip(id){selR=null;if(!P.chips[id])return;editing=id;G=P.chips[id].g;sel.clear();selW=null;renderAll();requestAnimationFrame(fit);}
+function closeChip(){selR=null;editing=null;G=P.g;sel.clear();selW=null;changed();renderAll();requestAnimationFrame(fit);}
+
+/* ======================= INSPECTOR ======================= */
+function fieldHTML(n,s,isCfg){const v=n.p&&s.k in n.p?n.p[s.k]:s.d;const id='f_'+s.k;
+ if(s.t==='trig')return`<button class="fire" data-fire="${esc(s.k)}">▶ Fire now</button>`;
+ if(s.t==='ui')return`<span class="wired">Wire a UI Composer's Panel here</span>`;
+ if(s.o.s)return`<select class="f" id="${id}" data-f="${esc(s.k)}">${s.o.s.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+ if(s.t==='bool')return`<button class="tgb${v?' on':''}" data-f="${esc(s.k)}" data-bool>${v?'On':'Off'}</button>`;
+ if(s.t==='num')return`<input class="f" type="number" step="any" id="${id}" data-f="${esc(s.k)}" value="${esc(v)}">`;
+ if(s.t==='color')return`<div class="cpk"><input type="color" data-f="${esc(s.k)}" value="${esc(co(v,'color'))}" aria-label="${esc(lbl(s))}"><input class="f" data-f="${esc(s.k)}" data-hex value="${esc(co(v,'color'))}"></div>`;
+ if(s.o.a)return`<textarea class="f" id="${id}" data-f="${esc(s.k)}" spellcheck="false">${esc(v)}</textarea>`;
+ return`<input class="f" id="${id}" data-f="${esc(s.k)}" value="${esc(v)}">`;}
+function renderInsp(){const el=$('#insp');
+ if(selR){const r=(G.regions||[]).find(x=>x.id===selR);if(r){el.innerHTML=`<div class="ik">Organisation</div><div class="ih">Region</div><p class="idesc">Drag the title bar to move the region and every node inside it. Drag the bottom-right corner to resize. Regions don't affect the machine.</p><div class="row"><label>Title</label><input class="f" data-rt value="${esc(r.title||'')}"></div><div class="row"><label>Colour</label><div class="cpk"><input type="color" data-rc value="${esc(co(r.color,'color'))}" aria-label="Region colour"><input class="f" data-rc data-hex value="${esc(co(r.color,'color'))}"></div></div><div class="ibtns"><button class="hb red" data-act="del">Delete region</button></div>`;return;}selR=null;}
+ if(selW){const w=G.wires.find(x=>x.id===selW);el.innerHTML=`<div class="ik">Wire</div><div class="ih">Cable</div><p class="idesc">Drag either end to move it, or press Delete to remove it.</p><div class="ibtns"><button class="hb red" data-act="del">Delete wire</button></div>`;return;}
+ if(sel.size>1){el.innerHTML=`<div class="ik">Selection</div><div class="ih">${sel.size} nodes</div><p class="idesc">Package them into a reusable chip: wires that cross the edge become the chip's inputs and outputs.</p><div class="ibtns"><button class="hb on" data-act="chip">Make chip</button><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;return;}
+ if(sel.size===1){const n=byId([...sel][0]);if(!n){sel.clear();return renderInsp();}const d=getDef(n);if(!d){el.innerHTML='<div class="ih">Missing chip</div><div class="ibtns"><button class="hb red" data-act="del">Delete</button></div>';return;}
+  const io=ioOf(n,d),wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));const r=!editing&&root&&root.R.get(n.id);
+  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><p class="idesc">${esc(d.desc||'')}</p>`;
+  if(d.chip)h+=`<div class="row"><label>Chip name</label><input class="f" data-chipname value="${esc(d.chip.name)}"></div><div class="ibtns"><button class="hb on" data-act="open">Open chip</button></div>`;
+  if(d.cfg.length)h+=`<div class="sec">Settings</div>`+d.cfg.map(s=>`<div class="row"><label title="${esc(s.o.h||'')}">${esc(lbl(s))}</label>${fieldHTML(n,s,1)}</div>`).join('');
+  if(io.ins.length)h+=`<div class="sec">Inputs</div>`+io.ins.map(s=>`<div class="row t${s.t}"><label title="${esc(s.o.h||TYPES[s.t])}"><i></i>${esc(lbl(s))}</label>${wired.has(s.k)?`<span class="wired">wired${r&&s.t!=='trig'?` · now <b data-now="${esc(s.k)}">${esc(show(get(r,s.k),s.t))}</b>`:''}</span>`:fieldHTML(n,s)}</div>`).join('');
+  if(io.outs.length)h+=`<div class="sec">Outputs</div><p class="idesc" style="margin-top:0">${io.outs.map(s=>`<span class="t${s.t}" style="color:var(--wc)">■</span> ${esc(lbl(s))}`).join(' &nbsp; ')}</p>`;
+  h+=`<div class="ibtns"><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;el.innerHTML=h;return;}
+ el.innerHTML=`<div class="ik">${editing?'Chip':'Project'}</div><input class="f" data-pname value="${esc(editing?P.chips[editing].name:P.name||'')}" aria-label="Name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0">
+<p class="idesc">${editing?'You are editing a chip. Chip Input and Chip Output nodes (in the Chips list) become its sockets. Every copy of the chip updates.':'Select a node to edit its properties. Double-click the board or press Space to search and add a node.'}</p>
+${editing?'<div class="ibtns"><button class="hb on" data-act="back">Back to main board</button></div>':`<div class="sec">Display</div><div class="row"><label>Background</label><div class="cpk"><input type="color" data-dbg value="${esc(P.disp.bg||'#050809')}" aria-label="Display background"></div></div>`}
+<div class="sec">Controls</div><pre class="ref">Drag empty board      box select
+Right/middle drag     pan
+Wheel                 zoom
+Shift/Ctrl + drag     add to selection
+Double-click / Space  add node
+Drag wire to nothing  add + connect
+Ctrl C / V / D        copy, paste, duplicate
+Ctrl G                make chip
+Del                   delete
+Ctrl Z / Y            undo, redo
+F                     fit view</pre>`;}
+let editSnap=null;
+$('#insp').addEventListener('focusin',e=>{if(e.target.matches('[data-f],[data-label],[data-chipname],[data-pname],[data-rt],[data-rc]'))editSnap=snap();});
+function setProp(n,k,v){if(editSnap){pushUndo(editSnap);editSnap=null;}n.p=n.p||{};n.p[k]=v;const d=getDef(n);const struct=d&&(d.io||d.cfg.some(s=>s.k===k));
+ if(struct){const io=ioOf(n,d);G.wires=G.wires.filter(w=>!(w.t[0]===n.id&&!io.im[w.t[1]])&&!(w.f[0]===n.id&&!io.om[w.f[1]]));}
+ rerenderNode(n);renderWires();changed(struct||editing);if(n.type==='CIN'||n.type==='COUT')for(const k in chipCache)delete chipCache[k];}
+$('#insp').addEventListener('input',e=>{const t=e.target;
+ if(selR&&t.matches('[data-rt],[data-rc]')){const r=(G.regions||[]).find(x=>x.id===selR);if(!r)return;if(editSnap){pushUndo(editSnap);editSnap=null;}if(t.matches('[data-rt]'))r.title=t.value;else{if(!/^#[0-9a-f]{6}$/i.test(t.value))return;r.color=t.value;t.parentNode.querySelectorAll('input').forEach(x=>{if(x!==t)x.value=t.value;});}renderRegions();save();return;}const n=sel.size===1&&byId([...sel][0]);
+ if(t.matches('[data-pname]')){if(editing){P.chips[editing].name=t.value||'Chip';for(const k in chipCache)delete chipCache[k];}else P.name=t.value;renderCrumb();save();return;}
+ if(t.matches('[data-dbg]')){P.disp.bg=t.value;$('#dscr').style.background=t.value;save();return;}
+ if(!n)return;
+ if(t.matches('[data-label]')){if(editSnap){pushUndo(editSnap);editSnap=null;}n.label=t.value;rerenderNode(n);save();return;}
+ if(t.matches('[data-chipname]')){const d=getDef(n);d.chip.name=t.value||'Chip';delete chipCache[d.chip.id];rerenderNode(n);renderLib();save();return;}
+ if(!t.matches('[data-f]')||t.matches('[data-bool]'))return;const k=t.dataset.f,d=getDef(n),s=[...d.cfg,...ioOf(n,d).ins].find(x=>x.k===k);if(!s)return;
+ let v=t.value;if(s.t==='num'){if(v===''||isNaN(+v))return;v=+v;}if(s.t==='color'){if(!/^#[0-9a-f]{6}$/i.test(v))return;const o=t.parentNode.querySelectorAll('input');o.forEach(x=>{if(x!==t)x.value=v;});}
+ setProp(n,k,v);});
+$('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&byId([...sel][0]);const a=t.closest('[data-act]');
+ if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();return;}
+ if(!n)return;
+ if(t.matches('[data-bool]')){editSnap=snap();const v=!t.classList.contains('on');setProp(n,t.dataset.f,v);t.classList.toggle('on',v);t.textContent=v?'On':'Off';}
+ if(t.matches('[data-fire]')){const r=!editing&&root.R.get(n.id);if(r){bump();const h=r.d.on[t.dataset.fire];h&&h(r.c);}}});
+setInterval(()=>{if(sel.size!==1||editing||!root)return;const r=root.R.get([...sel][0]);if(!r)return;bump();for(const b of $('#insp').querySelectorAll('[data-now]')){const s=r.io.im[b.dataset.now];if(s){const x=show(get(r,s.k),s.t);if(b.textContent!==x)b.textContent=x;}}},200);
+
+/* ======================= POINTER ======================= */
+function selectOnly(id,add){if(selR){selR=null;renderRegions();}if(!add)sel.clear();if(id){if(add&&sel.has(id))sel.delete(id);else sel.add(id);}selW=null;nodesEl.querySelectorAll('.node').forEach(e=>e.classList.toggle('sel',sel.has(e.dataset.id)));renderWires();renderInsp();updStat();}
+stage.addEventListener('contextmenu',e=>e.preventDefault());
+stage.addEventListener('pointerdown',e=>{const t=e.target;
+ if(e.button===1||e.button===2){if(t.closest('input,textarea,select'))return;e.preventDefault();closeQA();drag={k:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return;}if(t.closest('input,textarea,select'))return;
+ const xb=t.closest('[data-tog],[data-push]');if(xb){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){bump();const h=r.d.on[xb.dataset.push!==undefined?'press':'toggle'];h&&h(r.c);live();}return;}
+ if(t.closest('[data-pulse]')){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){bump();fire(r,'go');}return;}
+ if(t.closest('[data-cl]')){const n=byId(t.closest('.node').dataset.id);pushUndo();n.cl=!isCl(n,layout.get(n.id).io);rerenderNode(n);renderWires();save();return;}
+ e.preventDefault();window.getSelection()?.removeAllRanges();closeQA();tipEl.classList.remove('on');const p=toWorld(e.clientX,e.clientY);
+ const pin=t.closest('.pin');if(pin&&(t.closest('.sk')||e.button===0)&&t.closest('.sk')){const n=byId(pin.closest('.node').dataset.id),k=pin.dataset.k,key=pin.dataset.p,L=layout.get(n.id);const s=(k==='o'?L.io.om:L.io.im)[key];
+  if(k==='o')drag={k:'wire',from:[n.id,key],t:s.t,anchor:sockPos(n,'o',key),pt:p};
+  else{const ex=G.wires.find(w=>w.t[0]===n.id&&w.t[1]===key);if(ex){const before=snap();G.wires=G.wires.filter(w=>w!==ex);const a=byId(ex.f[0]);const sa=layout.get(a.id).io.om[ex.f[1]];drag={k:'wire',from:ex.f,t:sa?sa.t:s.t,anchor:sockPos(a,'o',ex.f[1]),pt:p,before};changed();}
+   else drag={k:'wire',to:[n.id,key],t:s.t,anchor:sockPos(n,'i',key),pt:p};}
+  renderWires();return;}
+ const nd=t.closest('.node');if(nd){const id=nd.dataset.id;if(e.shiftKey||e.ctrlKey||e.metaKey){selectOnly(id,true);return;}if(!sel.has(id))selectOnly(id);
+  drag={k:'node',ids:[...sel],o:[...sel].map(i=>{const n=byId(i);return{n,x0:n.x,y0:n.y,dx:p.x-n.x,dy:p.y-n.y,el:nodesEl.querySelector(`[data-id="${i}"]`)};}),wp:inWires(sel),before:snap(),moved:false};return;}
+ const wpd=t.closest('[data-wp]');if(wpd){const[wid,i]=wpd.dataset.wp.split(':');const w=G.wires.find(x=>x.id===wid);if(w){drag={k:'wpt',w,i:+i,before:snap(),moved:false};}return;}
+ const wgp=t.closest('[data-w]');if(wgp){const w=G.wires.find(x=>x.id===wgp.dataset.w);if(w){const a=byId(w.f[0]),z=byId(w.t[0]),pa=sockPos(a,'o',w.f[1]),pz=sockPos(z,'i',w.t[1]);
+  const dEnd=Math.min(Math.hypot(p.x-pa.x,p.y-pa.y),Math.hypot(p.x-pz.x,p.y-pz.y))*view.z;
+  if(dEnd>45){drag={k:'wbend',w,p0:p,sx:e.clientX,sy:e.clientY,before:snap()};return;}
+  drag={k:'wgrab',w,near:Math.hypot(p.x-pa.x,p.y-pa.y)<Math.hypot(p.x-pz.x,p.y-pz.y)?'f':'t',sx:e.clientX,sy:e.clientY,pa,pz,ta:layout.get(a.id).io.om[w.f[1]]?.t||'any',tz:layout.get(z.id).io.im[w.t[1]]?.t||'any'};}return;}
+ const rg=t.closest('.reg');if(rg&&(t.closest('.rh')||t.closest('.rrs'))){const r=G.regions.find(x=>x.id===rg.dataset.r);if(r){sel.clear();selW=null;nodesEl.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));selR=r.id;renderRegions();renderWires();renderInsp();updStat();
+   if(t.closest('.rrs'))drag={k:'rres',r,sx:e.clientX,sy:e.clientY,w:r.w,h:r.h,before:snap()};
+   else{const inside=G.nodes.filter(n=>{const L=layout.get(n.id);return L&&n.x>=r.x&&n.y>=r.y&&n.x+L.w<=r.x+r.w&&n.y+L.h<=r.y+r.h;});drag={k:'reg',r,p0:p,rx:r.x,ry:r.y,wp:inWires(new Set(inside.map(n=>n.id))),o:inside.map(n=>({n,x:n.x,y:n.y,el:nodesEl.querySelector(`[data-id="${n.id}"]`)})),before:snap(),moved:false};}}return;}
+ if(e.pointerType==='touch'&&!e.shiftKey){selectOnly(null);drag={k:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return;}
+ drag={k:'box',sx:e.clientX,sy:e.clientY,p0:p,add:e.shiftKey||e.ctrlKey||e.metaKey};});
+window.addEventListener('pointermove',e=>{if(!drag)return;
+ if(drag.k==='pan'){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;setView();}
+ else if(drag.k==='node'){const p=toWorld(e.clientX,e.clientY);drag.moved=true;for(const o of drag.o){o.n.x=p.x-o.dx;o.n.y=p.y-o.dy;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}if(drag.wp.length){const o=drag.o[0];shiftPts(drag.wp,o.n.x-o.x0,o.n.y-o.y0);}renderWires();}
+ else if(drag.k==='wire'){drag.pt=toWorld(e.clientX,e.clientY);renderWires();}
+ else if(drag.k==='wgrab'&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6){const g=drag,before=snap();G.wires=G.wires.filter(x=>x!==g.w);selW=null;changed();
+  drag=g.near==='t'?{k:'wire',from:g.w.f,t:g.ta,anchor:g.pa,pt:toWorld(e.clientX,e.clientY),before}:{k:'wire',to:g.w.t,t:g.tz,anchor:g.pz,pt:toWorld(e.clientX,e.clientY),before};renderWires();}
+ else if(drag.k==='wbend'&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>5){const w=drag.w;w.pts=w.pts||[];const i=segIndex(w,drag.p0);w.pts.splice(i,0,{x:drag.p0.x,y:drag.p0.y});drag={k:'wpt',w,i,before:drag.before,moved:true};movePt(w,i,toWorld(e.clientX,e.clientY));renderWires();}
+ else if(drag.k==='wpt'){drag.moved=true;movePt(drag.w,drag.i,toWorld(e.clientX,e.clientY));renderWires();}
+ else if(drag.k==='reg'){const p=toWorld(e.clientX,e.clientY),dx=p.x-drag.p0.x,dy=p.y-drag.p0.y;drag.moved=true;drag.r.x=drag.rx+dx;drag.r.y=drag.ry+dy;const el=$('#regions').querySelector(`[data-r="${drag.r.id}"]`);if(el){el.style.left=drag.r.x+'px';el.style.top=drag.r.y+'px';}for(const o of drag.o){o.n.x=o.x+dx;o.n.y=o.y+dy;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}shiftPts(drag.wp,dx,dy);renderWires();}
+ else if(drag.k==='rres'){drag.r.w=Math.max(160,drag.w+(e.clientX-drag.sx)/view.z);drag.r.h=Math.max(80,drag.h+(e.clientY-drag.sy)/view.z);const el=$('#regions').querySelector(`[data-r="${drag.r.id}"]`);if(el){el.style.width=drag.r.w+'px';el.style.height=drag.r.h+'px';}}
+ else if(drag.k==='box'){const b=$('#selbox'),r=$('#mid').getBoundingClientRect();b.style.display='block';b.style.left=Math.min(e.clientX,drag.sx)-r.left+'px';b.style.top=Math.min(e.clientY,drag.sy)-r.top+'px';b.style.width=Math.abs(e.clientX-drag.sx)+'px';b.style.height=Math.abs(e.clientY-drag.sy)+'px';}
+ else if(drag.k==='new'){drag.g.style.left=e.clientX+8+'px';drag.g.style.top=e.clientY+8+'px';if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6)drag.moved=true;}});
+window.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;stage.classList.remove('pan');
+ if(d.k==='wpt'){if(d.moved){pushUndo(d.before);save();}else{selW=d.w.id;sel.clear();nodesEl.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));renderInsp();}renderWires();}
+ if(d.k==='wgrab'||d.k==='wbend'){selW=d.w.id;sel.clear();nodesEl.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));renderWires();renderInsp();}
+ if(d.k==='node'&&d.moved){for(const o of d.o){o.n.x=Math.round(o.n.x/10)*10;o.n.y=Math.round(o.n.y/10)*10;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}if(d.wp.length){const o=d.o[0];shiftPts(d.wp,o.n.x-o.x0,o.n.y-o.y0);}pushUndo(d.before);renderWires();save();}
+ if(d.k==='reg'&&d.moved){const sx=Math.round(d.r.x/10)*10-d.r.x,sy=Math.round(d.r.y/10)*10-d.r.y;d.r.x+=sx;d.r.y+=sy;for(const o of d.o){o.n.x+=sx;o.n.y+=sy;}shiftPts(d.wp,d.r.x-d.rx,d.r.y-d.ry);pushUndo(d.before);renderNodes();renderWires();save();}
+ if(d.k==='rres'){d.r.w=Math.round(d.r.w/10)*10;d.r.h=Math.round(d.r.h/10)*10;pushUndo(d.before);renderRegions();save();}
+ if(d.k==='box'){$('#selbox').style.display='none';if(Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<4){if(!d.add)selectOnly(null);return;}const p1=toWorld(e.clientX,e.clientY),x0=Math.min(d.p0.x,p1.x),x1=Math.max(d.p0.x,p1.x),y0=Math.min(d.p0.y,p1.y),y1=Math.max(d.p0.y,p1.y);if(!d.add)sel.clear();selW=null;
+  for(const n of G.nodes){const L=layout.get(n.id);if(L&&n.x<x1&&n.x+L.w>x0&&n.y<y1&&n.y+L.h>y0)sel.add(n.id);}selectOnly(null,true);}
+ if(d.k==='wire'){const el=document.elementFromPoint(e.clientX,e.clientY);const pin=el&&el.closest&&el.closest('.pin');let done=false;
+  if(pin&&stage.contains(pin)){const n=byId(pin.closest('.node').dataset.id),k=pin.dataset.k,key=pin.dataset.p,L=layout.get(n.id);const s=(k==='o'?L.io.om:L.io.im)[key];
+   if(d.from&&k==='i'&&okLink(d.t,s.t)){pushUndo(d.before);link(d.from,[n.id,key]);done=true;}else if(d.to&&k==='o'&&okLink(s.t,d.t)){pushUndo(d.before);link([n.id,key],d.to);done=true;}}
+  if(!done&&d.before)pushUndo(d.before);
+  if(!done&&!d.before&&!(pin)&&stage.contains(el)){renderWires();changed();openQA(e.clientX,e.clientY,{from:d.from,to:d.to,t:d.t});return;}
+  renderNodes();renderWires();changed();renderInsp();}
+ if(d.k==='new'){d.g.remove();const r=stage.getBoundingClientRect();let p;if(d.moved&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom)p=toWorld(e.clientX-20,e.clientY-10);else if(!d.moved){const k=G.nodes.length%6;p=toWorld(r.left+r.width*.35+k*16,r.top+r.height*.4+k*16);}if(p)addNode(d.type,p.x,p.y);closeDrawers();}});
+stage.addEventListener('dblclick',e=>{const wpd=e.target.closest('[data-wp]');if(wpd){const[wid,i]=wpd.dataset.wp.split(':');const w=G.wires.find(x=>x.id===wid);if(w&&w.pts){pushUndo();w.pts.splice(+i,1);if(!w.pts.length)delete w.pts;renderWires();save();}return;}if(e.target.closest('.node,[data-w],.reg .rh')){return;}openQA(e.clientX,e.clientY);});
+stage.addEventListener('wheel',e=>{e.preventDefault();{let dy=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);dy=clamp(dy,-120,120);zoomAt(Math.exp(-dy*.0012),e.clientX,e.clientY);};},{passive:false});
+$('#libl').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-type]');if(!b||e.button>0)return;e.preventDefault();const g=b.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',zIndex:90,pointerEvents:'none',background:'var(--p2)',width:'180px',left:e.clientX+8+'px',top:e.clientY+8+'px',boxShadow:'0 0 0 1px var(--cy)'});document.body.appendChild(g);drag={k:'new',type:b.dataset.type,g,sx:e.clientX,sy:e.clientY,moved:false};});
+document.addEventListener('dragstart',e=>e.preventDefault());
+let mouse={x:0,y:0};window.addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};},{passive:true});
+window.addEventListener('keydown',e=>{const inField=e.target.closest&&e.target.closest('input,textarea,select');
+ if(keysOn&&!inField){if(e.key==='Escape'){setKeys(false);return;}if(keyEv(e,true)){e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey)return;}
+ if(inField)return;const m=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+ if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();delSel();}
+ else if(m&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if(m&&k==='y'){e.preventDefault();redo();}
+ else if(m&&k==='c'){copySel();}else if(m&&k==='v'){e.preventDefault();paste(toWorld(mouse.x,mouse.y));}else if(m&&k==='d'){e.preventDefault();copySel();paste();}
+ else if(m&&k==='g'){e.preventDefault();makeChip();}else if(m&&k==='a'){e.preventDefault();G.nodes.forEach(n=>sel.add(n.id));selectOnly(null,true);}
+ else if(k==='f'&&!m)fit();else if(e.key===' '&&!m){const r=stage.getBoundingClientRect();if(mouse.x>r.left&&mouse.x<r.right&&mouse.y>r.top&&mouse.y<r.bottom){e.preventDefault();openQA(mouse.x,mouse.y);}}
+ else if(e.key==='Escape'){closeQA();closeModal();}});
+window.addEventListener('keyup',e=>{if(keysOn)keyEv(e,false);});
+
+/* ======================= TOOLTIPS ======================= */
+const tipEl=$('#ptip');
+function setTT(){const b=$('#hT');b.classList.toggle('on',!!PR.tt);b.textContent=PR.tt?'Tooltips on':'Tooltips off';if(!PR.tt)tipEl.classList.remove('on');}
+$('#hT').onclick=()=>{PR.tt=PR.tt?0:1;save();setTT();};
+nodesEl.addEventListener('pointerover',e=>{const pin=e.target.closest('.pin');if(!PR.tt||!pin||drag)return;const n=byId(pin.closest('.node').dataset.id);if(!n)return;const L=layout.get(n.id),k=pin.dataset.k,s=(k==='o'?L.io.om:L.io.im)[pin.dataset.p];if(!s)return;
+ let v='';if(!editing&&root){const r=root.R.get(n.id);if(r&&s.t!=='trig'&&s.t!=='ui'){bump();v=show(k==='o'?pull(r,s.k):get(r,s.k),s.t);}}
+ tipEl.innerHTML=`<b>${esc(lbl(s))}</b> <small>${k==='o'?'output':'input'} · ${TYPES[s.t]}</small><div>${esc(s.o.h||(s.t==='trig'?(k==='o'?'Sends a trigger when this happens.':'Wire a trigger here to make this happen.'):(k==='o'?'A value this node produces.':'Wire a value here, or set it in the Inspector.')))}</div>${v?`<small>Now: ${esc(v)}</small>`:''}`;
+ const sk=pin.querySelector('.sk').getBoundingClientRect();tipEl.classList.add('on');const w=tipEl.offsetWidth,h=tipEl.offsetHeight;let x=k==='i'?sk.left-w-10:sk.right+10;if(x<4)x=sk.right+10;if(x+w>innerWidth-4)x=sk.left-w-10;tipEl.style.left=Math.max(4,x)+'px';tipEl.style.top=clamp(sk.top+6-h/2,4,innerHeight-h-4)+'px';});
+nodesEl.addEventListener('pointerout',e=>{const pin=e.target.closest('.pin');if(pin&&!pin.contains(e.relatedTarget))tipEl.classList.remove('on');});
+
+/* ======================= TOP BAR, DISPLAY WINDOW, MODALS ======================= */
+function setRun(v){W.run=v;const b=$('#bRun');b.classList.toggle('on',v);b.textContent=v?'■ Running':'▶ Stopped';}
+$('#bRun').onclick=()=>setRun(!W.run);
+$('#bReset').onclick=()=>{resetMachine();toast('Machine reset: state cleared and On Start fired.');};
+const disp=$('#disp');
+function placeDisp(){const D_=PR.disp;disp.hidden=!!D_.hidden;$('#bDisp').classList.toggle('on',!D_.hidden);if(D_.x!=null){disp.style.left=D_.x+'px';disp.style.top=D_.y+'px';disp.style.right='auto';}disp.style.width=D_.w+'px';disp.style.height=D_.h+'px';}
+$('#bDisp').onclick=()=>{PR.disp.hidden=!PR.disp.hidden;placeDisp();save();};
+$('#dHide').onclick=()=>{PR.disp.hidden=true;placeDisp();save();};
+$('#dMax').onclick=()=>{disp.classList.toggle('max');$('#dMax').textContent=disp.classList.contains('max')?'Shrink':'Expand';};
+function setKeys(v){keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}
+$('#dFocus').onclick=()=>setKeys(!keysOn);
+let dd=null;
+$('#dh').addEventListener('pointerdown',e=>{if(e.target.closest('button')||disp.classList.contains('max'))return;const r=disp.getBoundingClientRect(),m=$('#mid').getBoundingClientRect();dd={k:'m',sx:e.clientX,sy:e.clientY,x:r.left-m.left,y:r.top-m.top};e.preventDefault();});
+$('#drs').addEventListener('pointerdown',e=>{dd={k:'r',sx:e.clientX,sy:e.clientY,w:disp.offsetWidth,h:disp.offsetHeight};e.preventDefault();e.stopPropagation();});
+window.addEventListener('pointermove',e=>{if(!dd)return;const m=$('#mid').getBoundingClientRect();if(dd.k==='m'){PR.disp.x=clamp(dd.x+e.clientX-dd.sx,-disp.offsetWidth+80,m.width-80);PR.disp.y=clamp(dd.y+e.clientY-dd.sy,0,m.height-30);}else{PR.disp.w=Math.max(200,dd.w+e.clientX-dd.sx);PR.disp.h=Math.max(140,dd.h+e.clientY-dd.sy);}placeDisp();});
+window.addEventListener('pointerup',()=>{if(dd){dd=null;save();}});
+function modal(h){$('#mc').innerHTML=h;$('#modal').hidden=false;}
+function closeModal(){$('#modal').hidden=true;}
+let toastT=0;function toast(t){const w=$('#warn');w.textContent=t;w.classList.add('on');w.style.background='#1f292e';w.style.boxShadow='0 0 0 1px var(--cy)';clearTimeout(toastT);toastT=setTimeout(()=>{w.classList.remove('on');w.style.background='';w.style.boxShadow='';},3200);}
+function projModal(msg){const s=slots();modal(`<h2>Projects</h2><p>${msg?esc(msg):'Your board saves automatically in this browser. Keep named copies here, start from an example, or move a project between computers with Export and Import.'}</p>
+<div class="row"><label>Save as</label><div style="display:flex;gap:6px"><input class="f" id="pnm" value="${esc(P.name||'My machine')}"><button class="hb on" data-pa="save">Save</button></div></div>
+<div class="plist">${Object.keys(s).map(k=>`<div><span>${esc(k)}</span><button data-pa="load" data-k="${esc(k)}">Load</button><button data-pa="delslot" data-k="${esc(k)}">Delete</button></div>`).join('')||'<div><span style="color:var(--dim)">No saved projects yet</span></div>'}</div>
+<p style="margin-bottom:4px">Examples</p><div class="plist">${Object.entries(EX).map(([k,x])=>`<div><span>${esc(x.name)}</span><button data-pa="ex" data-k="${k}">Open</button></div>`).join('')}</div>
+<div class="rw"><button class="hb" data-pa="export">Export</button><button class="hb" data-pa="import">Import</button><button class="hb" data-close>Close</button></div>`);}
+$('#bProj').onclick=()=>projModal();
+$('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
+ switch(a.dataset.pa){case'save':{const nm=$('#pnm').value.trim()||'My machine';P.name=nm;s[nm]=clone(P);setSlots(s);save();renderCrumb();projModal('Saved "'+nm+'".');break;}
+  case'load':if(s[k]){pushUndo();loadProject(clone(s[k]));closeModal();}break;
+  case'delslot':delete s[k];setSlots(s);projModal('Deleted "'+k+'".');break;
+  case'ex':pushUndo();loadProject(EX[k].make());closeModal();break;
+  case'export':modal(`<h2>Export</h2><p>Copy this text and keep it, or paste it into Import on another computer.</p><textarea id="exT" readonly>${esc(JSON.stringify(P))}</textarea><div class="rw"><button class="hb on" data-pa="copy">Copy</button><button class="hb" data-close>Close</button></div>`);break;
+  case'copy':{const tx=$('#exT');tx.select();navigator.clipboard?.writeText(tx.value).then(()=>{a.textContent='Copied';},()=>{a.textContent='Press Ctrl+C';});break;}
+  case'import':modal(`<h2>Import</h2><p>Paste exported project text below. It replaces the current board (Undo brings it back).</p><textarea id="imT" spellcheck="false"></textarea><div class="rw"><button class="hb on" data-pa="doimp">Load it</button><button class="hb" data-close>Cancel</button></div>`);break;
+  case'doimp':try{const p=JSON.parse($('#imT').value);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;pushUndo();loadProject(p);closeModal();}catch(err){a.textContent='That text is not a project';}break;}});
+$('#bHelp').onclick=()=>modal(`<h2>How it works</h2>
+<p><b>Wires carry two kinds of thing.</b> White arrow sockets are <b>triggers</b>: moments, like a button press or a clock tick. Coloured sockets carry <b>values</b> that are always there: cyan on/off, orange numbers, green text, pink colours, violet UI panels. Values of different kinds convert automatically; triggers only join triggers.</p>
+<p><b>Every property is a socket.</b> Set it in the Inspector, or wire something into it to drive it live. A button's colour, a clock's interval, a label's text: all wireable.</p>
+<p><b>The Display</b> shows every UI node. Wire UI nodes into a UI Composer's Panel to group them, and set its layout to row, column or grid. Turn on Keys to send the keyboard to On Key nodes.</p>
+<p><b>Chips.</b> Select nodes and press Make chip. Wires crossing the selection become the chip's sockets. Open a chip to edit it; add Chip Input and Chip Output nodes to give it more sockets. Chips can hold chips, so you can build adders, registers, a CPU.</p>
+<p><b>Script commands:</b> print "text", clear, out number, emit (fires Emit), store name = value (writes a shared variable), x = value, if … else … end, repeat n … end (i counts), while … end. Reads a, b, t, runs and any shared variable. Functions: len, str, num, rand, chr, code, upper, lower, min, max, abs, floor, round, sqrt, time.</p>
+<div class="rw"><button class="hb on" data-close>Close</button></div>`);
+$('#hU').onclick=undo;$('#hR').onclick=redo;$('#hD').onclick=delSel;$('#hF').onclick=fit;$('#hZi').onclick=()=>zoomAt(1.2);$('#hZo').onclick=()=>zoomAt(1/1.2);$('#hC').onclick=makeChip;
+$('#top').addEventListener('click',e=>{if(e.target.id==='cBack')closeChip();});
+const closeDrawers=()=>{$('#lib').classList.remove('open');$('#insp').classList.remove('open');};
+$('#bLib').onclick=()=>{$('#insp').classList.remove('open');$('#lib').classList.toggle('open');};
+$('#bInsp').onclick=()=>{$('#lib').classList.remove('open');$('#insp').classList.toggle('open');};
+
+/* ======================= LOOP & BOOT ======================= */
+let lastT=performance.now(),lastLive=0;
+function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
+ if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}
+  if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}
+ try{renderUI();}catch(e){}
+ if(t-lastLive>90){lastLive=t;try{live();}catch(e){}}
+ requestAnimationFrame(loop);}
+let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+placeDisp();setTT();
+loadProject(init&&init.g?init:EX.starter.make());
+new ResizeObserver(()=>setView()).observe(stage);
+requestAnimationFrame(loop);
+window.__sf={get drag(){return drag},D,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G}};
+}
