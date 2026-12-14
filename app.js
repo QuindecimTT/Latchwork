@@ -70,7 +70,7 @@ function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=
  ex(prog);}
 
 /* ======================= NODE LIBRARY ======================= */
-const CATS={ev:'Events & timing',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
+const CATS={ev:'Events & timing',motion:'Motion',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
 const D={};
 const S=(k,t,d,o)=>({k,t,d:d===undefined?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
 const norm=a=>(a||[]).map(x=>Array.isArray(x)?S(...x):x);
@@ -389,6 +389,110 @@ dv('TEXTSCR',{n:'Text Screen',w:360,ins:[...DEVC,...XY(20,20),['text','any','Hel
   const x=e.firstChild;sty(x,'fontFamily',f);sty(x,'fontSize',Math.max(4,c.get('size'))+'px');sty(x,'color',col);sty(x,'fontWeight',c.get('bold')?'700':'400');sty(x,'fontStyle',c.get('italic')?'italic':'normal');sty(x,'textDecoration',c.get('underline')?'underline':'none');
   sty(x,'textAlign',['left','center','right'].includes(c.get('align'))?c.get('align'):'left');sty(x,'textShadow',c.get('glow')?`0 0 8px color-mix(in srgb,${col} 55%,transparent)`:'none');
   const t=tsVal(c),md=!!c.get('markdown'),k=(md?'1':'0')+t;if(x._k!==k){x._k=k;if(md)x.innerHTML=mdLite(t);else x.textContent=t;}}}});
+// ================= v3: MOTION =================
+const EASE={linear:t=>t,'ease in':t=>t*t*t,'ease out':t=>1-Math.pow(1-t,3),'ease in-out':t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,
+ back:t=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2);},
+ elastic:t=>t===0||t===1?t:Math.pow(2,-10*t)*Math.sin((t*10-.75)*(2*Math.PI)/3)+1,
+ bounce:t=>{const n=7.5625,d=2.75;if(t<1/d)return n*t*t;if(t<2/d)return n*(t-=1.5/d)*t+.75;if(t<2.5/d)return n*(t-=2.25/d)*t+.9375;return n*(t-=2.625/d)*t+.984375;}};
+const WAVES={sine:p=>Math.sin(p*2*Math.PI),triangle:p=>1-4*Math.abs(((p+.25)%1)-.5),square:p=>p%1<.5?1:-1,saw:p=>2*(p%1)-1,ramp:p=>p%1,
+ noise:(p,c)=>{const i=Math.floor(p),f=p-i,h=k=>{const x=Math.sin((k+(c.st.seed||0))*127.1)*43758.5453;return(x-Math.floor(x))*2-1;};const s=f*f*(3-2*f);return h(i)*(1-s)+h(i+1)*s;}};
+def('OSC',{n:'Oscillator',cat:'motion',w:170,ins:[['enabled','bool',true],['wave','text','sine',opt(...Object.keys(WAVES)),{h:'Shape of the motion: sine, triangle, square, saw, ramp (0 to 1) or smooth noise.'}],['freq','num',.5,{l:'Speed (Hz)',h:'Cycles per second.'}],['amp','num',1,{l:'Amount',h:'How far it swings either side.'}],['offset','num',0,{l:'Centre'}],['phase','num',0,{l:'Phase (°)',h:'Shifts the wave, so two oscillators can move out of step.'}],['sync','trig',undefined,{l:'Restart'}]],
+ outs:[['value','num'],['pos','num',undefined,{l:'0 to 1',h:'The same wave scaled from 0 to 1.'}],['cycle','trig',undefined,{l:'Each cycle'}],['high','bool',undefined,{l:'Upper half'}]],
+ desc:'A wave generator. Makes a number swing smoothly back and forth forever: wire it into angles, positions, colours, sizes, anything.',
+ init:c=>{c.st.p=0;c.st.seed=Math.random()*1000;},on:{sync:c=>{c.st.p=0;}},
+ frame:(c,dt)=>{if(!c.get('enabled'))return;const p0=c.st.p||0,p=p0+Math.max(0,c.get('freq'))*dt/1000;if(Math.floor(p)!==Math.floor(p0))c.fire('cycle');c.st.p=p%1e6;},
+ val:{value:c=>{const w=WAVES[c.get('wave')]||WAVES.sine;return +(c.get('offset')+c.get('amp')*w((c.st.p||0)+c.get('phase')/360,c)).toFixed(5);},pos:c=>{const w=WAVES[c.get('wave')]||WAVES.sine;const v=w((c.st.p||0)+c.get('phase')/360,c);return +(c.get('wave')==='ramp'?v:(v+1)/2).toFixed(5);},high:c=>{const w=WAVES[c.get('wave')]||WAVES.sine;return w((c.st.p||0)+c.get('phase')/360,c)>(c.get('wave')==='ramp'?.5:0);}}});
+def('TWEEN',{n:'Animator',cat:'motion',w:180,ins:[['play','trig',undefined,{h:'Animates from From to To.'}],['back','trig',undefined,{l:'Play back',h:'Animates from where it is back to From.'}],['stop','trig'],['from','num',0],['to','num',100],['time','num',1,{l:'Time (s)'}],['easing','text','ease in-out',opt(...Object.keys(EASE)),{h:'How it speeds up and slows down. Try bounce, elastic and back.'}],['loop','text','off',opt('off','repeat','ping-pong')]],
+ outs:[['value','num'],['progress','num',undefined,{h:'0 to 1 through the animation.'}],['running','bool'],['finished','trig']],
+ desc:'Moves a number smoothly from one value to another over time, with easing. Great for doors, arms, sliders and anything that should glide instead of jump.',
+ init:c=>{c.st.a=c.get('from');c.st.b=c.get('from');c.st.t=1;c.st.r=0;},
+ on:{play:c=>{c.st.a=c.get('from');c.st.b=c.get('to');c.st.t=0;c.st.r=1;},back:c=>{c.st.a=twV(c);c.st.b=c.get('from');c.st.t=0;c.st.r=1;},stop:c=>{c.st.a=twV(c);c.st.b=c.st.a;c.st.r=0;c.st.t=1;}},
+ frame:(c,dt)=>{if(!c.st.r)return;c.st.t+=dt/1000/Math.max(.01,c.get('time'));if(c.st.t>=1){const L=c.get('loop');if(L==='repeat'){c.st.t%=1;c.fire('finished');}else if(L==='ping-pong'){c.st.t%=1;const x=c.st.a;c.st.a=c.st.b;c.st.b=x;c.fire('finished');}else{c.st.t=1;c.st.r=0;c.fire('finished');}}},
+ val:{value:c=>twV(c),progress:c=>+clamp(c.st.t??1,0,1).toFixed(4),running:c=>!!c.st.r}});
+function twV(c){const e=EASE[c.get('easing')]||EASE.linear,t=clamp(c.st.t??1,0,1),a=c.st.a??c.get('from'),b=c.st.b??c.get('from');return +(a+(b-a)*e(t)).toFixed(4);}
+def('SPRING',{n:'Follower',cat:'motion',w:170,ins:[['target','num',0,{h:'The value to chase.'}],['mode','text','spring',opt('spring','smooth','constant'),{h:'spring overshoots and wobbles, smooth eases in, constant moves at a fixed speed.'}],['speed','num',6,{h:'How quickly it chases (for constant: units per second).'}],['bounce','num',.35,{h:'Spring only: 0 is no wobble, 0.9 is very wobbly.'}],['snap','trig',undefined,{l:'Jump to target'}]],
+ outs:[['value','num'],['velocity','num'],['settled','bool'],['arrived','trig']],
+ desc:'Chases a target number with spring physics or smoothing, so anything wired to it moves organically instead of snapping.',
+ init:c=>{c.st.x=c.get('target');c.st.v=0;c.st.s=1;},on:{snap:c=>{c.st.x=c.get('target');c.st.v=0;}},
+ frame:(c,dt)=>{const T=c.get('target'),m=c.get('mode'),sp=Math.max(0,c.get('speed'));let x=c.st.x??T,v=c.st.v||0;const h=Math.min(dt,50)/1000;
+  if(m==='constant'){const d=T-x,s=sp*h;x=Math.abs(d)<=s?T:x+Math.sign(d)*s;v=(x-(c.st.x??T))/h;}
+  else if(m==='smooth'){const nx=x+(T-x)*(1-Math.exp(-sp*h));v=(nx-x)/h;x=nx;}
+  else{const k=sp*sp*4,z=2*Math.sqrt(k)*(1-clamp(c.get('bounce'),0,.98));for(let i=0;i<4;i++){const a=k*(T-x)-z*v;v+=a*h/4;x+=v*h/4;}}
+  const st=Math.abs(T-x)<1e-3&&Math.abs(v)<1e-2;if(st){x=T;v=0;}if(st&&!c.st.s)c.fire('arrived');c.st.s=st;c.st.x=x;c.st.v=v;},
+ val:{value:c=>+(c.st.x??c.get('target')).toFixed(4),velocity:c=>+(c.st.v||0).toFixed(3),settled:c=>!!c.st.s}});
+def('VEC2',{n:'Angle ↔ XY',cat:'motion',w:170,ins:[['angle','num',0,{l:'Angle (°)'}],['dist','num',100,{l:'Distance'}],['x','num',0,{l:'X in'}],['y','num',0,{l:'Y in'}]],
+ outs:[['ox','num',undefined,{l:'X'}],['oy','num',undefined,{l:'Y'}],['oa','num',undefined,{l:'Angle of X,Y'}],['od','num',undefined,{l:'Length of X,Y'}]],
+ desc:'Turns an angle and distance into X and Y (for circles and orbits), and X,Y back into an angle and length (for aiming).',
+ val:{ox:c=>+(c.get('dist')*Math.cos(c.get('angle')*Math.PI/180)).toFixed(4),oy:c=>+(c.get('dist')*Math.sin(c.get('angle')*Math.PI/180)).toFixed(4),oa:c=>+((Math.atan2(c.get('y'),c.get('x'))*180/Math.PI+360)%360).toFixed(3),od:c=>+Math.hypot(c.get('x'),c.get('y')).toFixed(4)}});
+// --- motion devices
+const mvTo=(cur,tgt,sp,dt)=>{const s=Math.max(0,sp)*dt/1000;const d=tgt-cur;return Math.abs(d)<=s||sp<=0?tgt:cur+Math.sign(d)*s;};
+dv('SERVO',{n:'Servo Arm',w:180,ins:[...DEVC,...XY(20,20),['angle','num',0,{l:'Angle (°)',h:'Where the arm points. 0 is right, 90 is up.'}],['speed','num',180,{l:'Speed (°/s)',h:'0 = instant.'}],['length','num',70],['color','color','#ffb000'],VIS],
+ outs:[['now','num',undefined,{l:'Current angle'}],['moving','bool'],['arrived','trig'],['tipX','num',undefined,{l:'Tip X'}],['tipY','num',undefined,{l:'Tip Y'}]],
+ desc:'A motor arm that swings to an angle at a set speed. Wire an Oscillator, Knob or Animator into Angle.',
+ init:c=>{c.st.a=c.get('angle');},frame:(c,dt)=>{const t=c.get('angle'),a=c.st.a??t,n=mvTo(a,t,c.get('speed'),dt);c.st.m=n!==t;if(a!==t&&n===t)c.fire('arrived');c.st.a=n;},
+ val:{now:c=>+(c.st.a??c.get('angle')).toFixed(3),moving:c=>!!c.st.m,tipX:c=>+(c.get('length')*Math.cos((c.st.a??0)*Math.PI/180)).toFixed(3),tipY:c=>+(c.get('length')*Math.sin((c.st.a??0)*Math.PI/180)).toFixed(3)},
+ ui:{make:()=>mkEl('d-servo','<div class="sv"><b></b></div><i></i>'),upd:(c,e,P)=>{place(c,e,P);const L=Math.max(10,c.get('length'));sty(e,'--mc',c.get('color'));sty(e,'width',L*2+30+'px');sty(e,'height',L*2+30+'px');
+  const a=e.firstChild;sty(a,'width',L+'px');a.style.transform=`rotate(${-(c.st.a??c.get('angle'))}deg)`;}}});
+dv('PISTON',{n:'Piston',w:200,ins:[...DEVC,...XY(20,20),['extend','num',0,{h:'0 retracted, 1 fully out. On/off works too.'}],['speed','num',2,{l:'Speed (per s)'}],['length','num',120,{l:'Stroke'}],['angle','num',0,{l:'Angle (°)'}],['color','color','#4ad8ff'],VIS],
+ outs:[['position','num'],['moving','bool'],['extended','trig'],['retracted','trig']],
+ desc:'A hydraulic piston that pushes out and pulls back. Give it a number 0 to 1 (or on/off) and it slides there.',
+ frame:(c,dt)=>{const t=clamp(co(c.get('extend'),'num'),0,1),p=c.st.p||0,n=mvTo(p,t,c.get('speed'),dt);c.st.m=n!==t;if(p!==n&&n===1)c.fire('extended');if(p!==n&&n===0)c.fire('retracted');c.st.p=n;},
+ val:{position:c=>+(c.st.p||0).toFixed(4),moving:c=>!!c.st.m},
+ ui:{make:()=>mkEl('d-pist','<div class="pw"><i class="cy"></i><i class="rod"></i><i class="hd"></i></div>'),upd:(c,e,P)=>{place(c,e,P);const L=Math.max(30,c.get('length')),p=c.st.p||0,an=c.get('angle')||0;sty(e,'--pc',c.get('color'));
+  const box=L*2+30;sty(e,'width',(an%180===0?box:Math.max(box*Math.abs(Math.cos(an*Math.PI/180)),40))+'px');sty(e,'height',(an%180===0?40:Math.max(40,box*Math.abs(Math.sin(an*Math.PI/180))))+'px');
+  const w=e.firstChild;sty(w,'width',box+'px');w.style.transform=`translate(-50%,-50%) rotate(${-an}deg)`;sty(w.children[0],'width',L+'px');sty(w.children[1],'left',(L-4)+'px');sty(w.children[1],'width',(8+p*L)+'px');sty(w.children[2],'left',(L+4+p*L)+'px');}}});
+dv('ROBOARM',{n:'Robot Arm',w:240,ins:[...DEVC,...XY(20,20),['shoulder','num',60,{l:'Shoulder (°)'}],['elbow','num',-60,{l:'Elbow (°)',h:'Bend relative to the upper arm.'}],['grip','bool',false,{h:'Closes the gripper.'}],['speed','num',120,{l:'Speed (°/s)'}],['upper','num',80,{l:'Upper arm'}],['fore','num',70,{l:'Forearm'}],['color','color','#ff9442'],VIS],
+ outs:[['tipX','num',undefined,{l:'Tip X'}],['tipY','num',undefined,{l:'Tip Y'}],['moving','bool'],['arrived','trig'],['gripped','bool']],
+ desc:'A two-joint robot arm with a gripper. Drive the shoulder and elbow with knobs, oscillators or animators; Tip X/Y tell you where the hand is.',
+ init:c=>{c.st.s=c.get('shoulder');c.st.e=c.get('elbow');c.st.g=0;},
+ frame:(c,dt)=>{const sp=c.get('speed'),s=c.st.s??c.get('shoulder'),el=c.st.e??c.get('elbow');const ns=mvTo(s,c.get('shoulder'),sp,dt),ne=mvTo(el,c.get('elbow'),sp,dt);const m=ns!==c.get('shoulder')||ne!==c.get('elbow');if(c.st.m&&!m)c.fire('arrived');c.st.m=m;c.st.s=ns;c.st.e=ne;c.st.g=mvTo(c.st.g||0,c.get('grip')?1:0,4,dt);},
+ val:{tipX:c=>{const r=Math.PI/180,s=(c.st.s??0)*r,e=(c.st.e??0)*r;return +(c.get('upper')*Math.cos(s)+c.get('fore')*Math.cos(s+e)).toFixed(3);},tipY:c=>{const r=Math.PI/180,s=(c.st.s??0)*r,e=(c.st.e??0)*r;return +(c.get('upper')*Math.sin(s)+c.get('fore')*Math.sin(s+e)).toFixed(3);},moving:c=>!!c.st.m,gripped:c=>(c.st.g||0)>.95},
+ ui:{make:()=>mkEl('d-arm','<div class="ab"></div><div class="a1"><div class="a2"><div class="gr"><i></i><i></i></div></div></div>'),upd:(c,e,P)=>{place(c,e,P);const U=Math.max(10,c.get('upper')),F=Math.max(10,c.get('fore')),R=U+F+24;sty(e,'--rc',c.get('color'));sty(e,'width',R*2+'px');sty(e,'height',R+30+'px');
+  const a1=e.children[1],a2=a1.firstChild,g=a2.firstChild;sty(a1,'width',U+'px');sty(a2,'width',F+'px');a1.style.transform=`rotate(${-(c.st.s??c.get('shoulder'))}deg)`;a2.style.transform=`rotate(${-(c.st.e??c.get('elbow'))}deg)`;const gp=c.st.g||0;sty(g,'--gp',(8-6*gp)+'px');}}});
+// physics box
+dv('PHYS',{n:'Physics Box',w:300,ins:[...DEVC,...XY(20,20),['spawn','trig',undefined,{h:'Drops a ball in at Spawn X.'}],['spawnX','num',.5,{l:'Spawn X (0-1)'}],['color','color','#ffd84a',{l:'Ball colour'}],['size','num',8,{l:'Ball radius'}],['gravity','num',900],['bounce','num',.7,{h:'0 = thud, 1 = bounces forever.'}],['wind','num',0],['kick','trig',undefined,{h:'Launches every ball upwards.'}],['clear','trig'],['paddle','bool',true],['paddleX','num',.5,{l:'Paddle X (0-1)'}],['paddleW','num',70,{l:'Paddle width'}],['w','num',280,{l:'Width'}],['h','num',180,{l:'Height'}],['max','num',60,{l:'Max balls'}],['floorKills','bool',false,{l:'Floor removes',h:'Balls that touch the floor disappear (for catch games).'}],VIS],
+ outs:[['count','num',undefined,{l:'Balls'}],['hitPaddle','trig',undefined,{l:'Paddle hit'}],['hitFloor','trig',undefined,{l:'Floor hit'}],['hitWall','trig',undefined,{l:'Wall hit'}],['lastX','num',undefined,{l:'Last hit X (0-1)'}],['hits','num',undefined,{l:'Paddle hits'}]],
+ desc:'A little physics world. Balls fall, bounce off walls, each other and a paddle you can steer with a value. Click inside it to drop a ball where you click.',
+ init:c=>{c.st.b=[];c.st.hits=0;},
+ on:{spawn:c=>physAdd(c,clamp(c.get('spawnX'),0,1)*c.get('w'),c.get('size')+2),kick:c=>{for(const b of c.st.b||[]){b.vy=-Math.max(300,c.get('gravity')*.6)-Math.random()*150;b.vx+=(Math.random()-.5)*200;}},clear:c=>{c.st.b=[];}},
+ frame:(c,dt)=>{const B=c.st.b||(c.st.b=[]);if(!B.length)return;const W_=Math.max(60,c.get('w')),H=Math.max(60,c.get('h')),g=c.get('gravity'),bn=clamp(c.get('bounce'),0,1.05),wd=c.get('wind'),pd=c.get('paddle'),px=clamp(c.get('paddleX'),0,1)*W_,pw=c.get('paddleW'),py=H-14,fk=c.get('floorKills');
+  const steps=Math.ceil(Math.min(dt,50)/8),h=Math.min(dt,50)/1000/steps;let hitP=0,hitF=0,hitW=0;
+  for(let s=0;s<steps;s++){for(const b of B){b.vy+=g*h;b.vx+=wd*h;b.x+=b.vx*h;b.y+=b.vy*h;
+    if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx)*bn;hitW=1;}if(b.x>W_-b.r){b.x=W_-b.r;b.vx=-Math.abs(b.vx)*bn;hitW=1;}if(b.y<b.r){b.y=b.r;b.vy=Math.abs(b.vy)*bn;}
+    if(pd&&b.vy>0&&b.y+b.r>=py&&b.y+b.r<=py+12+b.vy*h&&Math.abs(b.x-px)<=pw/2+b.r){b.y=py-b.r;b.vy=-Math.max(Math.abs(b.vy)*bn,200);b.vx+=(b.x-px)/(pw/2)*180;hitP=1;c.st.lx=b.x/W_;c.st.hits=(c.st.hits|0)+1;}
+    if(b.y>H-b.r){if(fk){b.dead=1;}else{b.y=H-b.r;b.vy=-Math.abs(b.vy)*bn;if(Math.abs(b.vy)<30)b.vy=0;b.vx*=.995;}if(b.vy!==0||fk){hitF=1;c.st.lx=b.x/W_;}}}
+   for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],b=B[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=a.r+b.r;if(d>0&&d<m){const nx=dx/d,ny=dy/d,o=(m-d)/2;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const im=-(1+bn)*rv/2;a.vx-=im*nx;a.vy-=im*ny;b.vx+=im*nx;b.vy+=im*ny;}}}}
+  c.st.b=B.filter(b=>!b.dead);if(hitP)c.fire('hitPaddle');if(hitF)c.fire('hitFloor');if(hitW)c.fire('hitWall');},
+ val:{count:c=>(c.st.b||[]).length,lastX:c=>+(c.st.lx||0).toFixed(3),hits:c=>c.st.hits|0},
+ ui:{make:id=>{const e=document.createElement('canvas');e.className='dv d-phys';e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();ev.stopPropagation();const b=e.getBoundingClientRect();bump();physAdd(r.c,(ev.clientX-b.left)/b.width*e.width,(ev.clientY-b.top)/b.height*e.height);});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const w=Math.max(60,c.get('w')|0),h=Math.max(60,c.get('h')|0);if(e.width!==w||e.height!==h){e.width=w;e.height=h;}const x=e.getContext('2d');x.clearRect(0,0,w,h);
+   x.strokeStyle='rgba(120,200,220,.08)';x.lineWidth=1;for(let i=20;i<w;i+=20){x.beginPath();x.moveTo(i,0);x.lineTo(i,h);x.stroke();}for(let i=20;i<h;i+=20){x.beginPath();x.moveTo(0,i);x.lineTo(w,i);x.stroke();}
+   for(const b of c.st.b||[]){x.fillStyle=b.c;x.shadowColor=b.c;x.shadowBlur=8;x.beginPath();x.arc(b.x,b.y,b.r,0,7);x.fill();}x.shadowBlur=0;
+   if(c.get('paddle')){const pw=c.get('paddleW'),px=clamp(c.get('paddleX'),0,1)*w;x.fillStyle='#d6e4e8';x.fillRect(px-pw/2,h-14,pw,7);}}}});
+function physAdd(c,x,y){const B=c.st.b||(c.st.b=[]);const r=clamp(c.get('size'),2,40);B.push({x:clamp(x,r,Math.max(r,c.get('w')-r)),y:clamp(y,r,c.get('h')-r),vx:(Math.random()-.5)*60,vy:0,r,c:co(c.get('color'),'color')});while(B.length>clamp(c.get('max')|0,1,300))B.shift();}
+// conveyor
+dv('CONVEY',{n:'Conveyor',w:300,ins:[...DEVC,...XY(20,20),['load','trig',undefined,{l:'Load item',h:'Puts a crate on the start of the belt.'}],['itemColor','color','#ff9442',{l:'Item colour'}],['itemValue','any',1,{l:'Item value',h:'Data carried by the crate. It comes out of Delivered value at the end.'}],['speed','num',60,{l:'Speed (px/s)',h:'Negative runs it backwards.'}],['run','bool',true],['length','num',260],['gate','bool',false,{l:'Stop gate',h:'Raises a gate in the middle that holds crates back.'}],VIS],
+ outs:[['delivered','trig'],['dValue','any',undefined,{l:'Delivered value'}],['dColor','color',undefined,{l:'Delivered colour'}],['onBelt','num',undefined,{l:'On belt'}],['total','num',undefined,{l:'Delivered total'}],['atGate','bool',undefined,{l:'Crate at gate'}]],
+ desc:'A moving belt that carries crates from left to right. Each crate carries a colour and a value, which come out the end when it is delivered.',
+ init:c=>{c.st.it=[];c.st.n=0;c.st.o=0;},
+ on:{load:c=>{const it=c.st.it||(c.st.it=[]);if(it.some(i=>i.x<22))return;it.push({x:0,c:co(c.get('itemColor'),'color'),v:c.get('itemValue')});}},
+ frame:(c,dt)=>{c.st.o=(c.st.o||0)+(c.get('run')?c.get('speed'):0)*dt/1000;const it=c.st.it||[];if(!c.get('run')||!it.length)return;const L=Math.max(80,c.get('length')),sp=c.get('speed')*dt/1000,gx=L/2,g=c.get('gate');it.sort((a,b)=>b.x-a.x);let lim=Infinity,ag=false;
+  for(const i of it){let nx=i.x+sp;if(g&&i.x+20<=gx&&nx+20>gx){nx=gx-20;ag=true;}nx=Math.min(nx,lim-22);i.x=Math.max(0,nx);lim=i.x;}c.st.ag=ag;
+  const done=it.filter(i=>i.x>=L-20);if(done.length){c.st.it=it.filter(i=>i.x<L-20);for(const d of done){c.st.dv=d.v;c.st.dc=d.c;c.st.n=(c.st.n|0)+1;c.fire('delivered');}}},
+ val:{dValue:c=>c.st.dv??'',dColor:c=>c.st.dc||'#000000',onBelt:c=>(c.st.it||[]).length,total:c=>c.st.n|0,atGate:c=>!!c.st.ag},
+ ui:{make:()=>mkEl('d-conv','<div class="belt"></div><div class="its"></div><i class="gt"></i>'),upd:(c,e,P)=>{place(c,e,P);const L=Math.max(80,c.get('length'));sty(e,'width',L+'px');e.firstChild.style.backgroundPosition=`${(c.st.o||0)%24}px 0`;
+  const h=e.children[1],it=c.st.it||[];while(h.children.length<it.length)h.appendChild(document.createElement('b'));while(h.children.length>it.length)h.lastChild.remove();it.forEach((i,k)=>{const b=h.children[k];b.style.transform=`translateX(${i.x}px)`;sty(b,'background',i.c);});
+  const gt=e.lastChild;gt.style.left=L/2+'px';gt.classList.toggle('up',!!c.get('gate'));}}});
+// gears
+dv('GEARS',{n:'Gear Train',w:260,ins:[...DEVC,...XY(20,20),['rpm','num',20,{l:'Input RPM'}],['ratio','num',2,{l:'Gear ratio',h:'How many times bigger the output gear is. 2 = half speed, double torque.'}],['color','color','#9aa7ad'],['size','num',50,{l:'Drive gear size'}],VIS],
+ outs:[['outRpm','num',undefined,{l:'Output RPM'}],['angle','num',undefined,{l:'Output angle'}],['turn','trig',undefined,{l:'Output turned'}]],
+ desc:'Two meshing gears. The drive gear spins at Input RPM; the output gear turns slower or faster depending on the ratio.',
+ frame:(c,dt)=>{const r=Math.max(.1,c.get('ratio'));const a=(c.st.a||0)+c.get('rpm')*6*dt/1000;c.st.a=a;const b=-a/r;if(Math.floor(b/360)!==Math.floor((c.st.b||0)/360))c.fire('turn');c.st.b=b;},
+ val:{outRpm:c=>+(-c.get('rpm')/Math.max(.1,c.get('ratio'))).toFixed(3),angle:c=>+((((c.st.b||0)%360)+360)%360).toFixed(2)},
+ ui:{make:()=>mkEl('d-gears','<svg></svg>'),upd:(c,e,P)=>{place(c,e,P);const r1=Math.max(16,c.get('size'))/2,R=Math.max(.2,c.get('ratio')),r2=r1*R,col=c.get('color');const k=r1+'|'+R+'|'+col;const s=e.firstChild;
+  if(e._k!==k){e._k=k;const gear=(r,n,id)=>{let d='';for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+.25)/n*2*Math.PI,a2=(i+.5)/n*2*Math.PI,a3=(i+.75)/n*2*Math.PI,ro=r+5,ri=r-3;const P_=(a,rr)=>`${(Math.cos(a)*rr).toFixed(1)},${(Math.sin(a)*rr).toFixed(1)}`;d+=(i?'L':'M')+P_(a0,ri)+'L'+P_(a1,ro)+'L'+P_(a2,ro)+'L'+P_(a3,ri);}return`<g id="${id}"><path d="${d}Z" fill="${col}" stroke="#0b0f11" stroke-width="1.5"/><circle r="${r*.35}" fill="#0b0f11"/><rect x="-1.5" y="${-r+4}" width="3" height="${r*.5}" fill="#0b0f11"/></g>`;};
+   const n1=Math.max(6,Math.round(r1/3.2)),n2=Math.round(n1*R),W_=2*r1+2*r2+24,H=2*Math.max(r1,r2)+16;s.setAttribute('width',W_);s.setAttribute('height',H);s.innerHTML=`<g transform="translate(${r1+7},${H/2})">${gear(r1,n1,'g1')}</g><g transform="translate(${2*r1+r2+10},${H/2})">${gear(r2,n2,'g2')}</g>`;e._g=[s.querySelector('#g1'),s.querySelector('#g2')];e._o=180/n2;}
+  e._g[0].setAttribute('transform',`rotate(${(c.st.a||0)%360})`);e._g[1].setAttribute('transform',`rotate(${(((c.st.b||0)%360)+e._o)})`);}}});
 dv('SEG7',{n:'7-Segment Display',w:190,ins:[...DEVC,...XY(20,20),['value','any',1234],['digits','num',4],['size','num',40,{l:'Digit height'}],['color','color','#ff4d3f'],['pad','bool',false,{l:'Leading zeros'}],VIS],outs:[],
  desc:'Shows numbers (and a few letters: A–F, H, L, O, P, U, -) on glowing segments.',
  ui:{make:()=>mkEl('d-seg'),upd:(c,e,P)=>{place(c,e,P);const n=clamp(c.get('digits')|0,1,16),h=c.get('size');let v=c.get('value');let t=typeof v==='number'?String(Math.round(v)):String(v).toUpperCase();
@@ -577,6 +681,24 @@ const EX={
   const l2=N('UILBL',920,1100,{size:22,w:260,text:''});L(p2,'ui',l2,'parent');L(f2,'out',l2,'text');
   const bp2=N('BEEP',700,1330,{freq:880,ms:60});L(bp,'pressed',bp2,'play');
   return{v:2,name:'Starter machine',g,chips:{},disp:{bg:'#050809'}};}},
+ motion:{name:'Motion Lab (v3)',make(){const{g,N,L}=mk();
+  N('NOTE',-420,0,{text:'MOTION LAB. Everything here moves on its own.\nOscillators make numbers swing, Animators glide between values with easing, Followers chase targets with springy physics.\nServo, Piston, Robot Arm, Gear Train, Conveyor and Physics Box are real moving parts on the board.\nClick inside the Physics Box to drop balls. Flip the lever to close the conveyor gate.'});
+  const st=N('START',-420,330);
+  const o1=N('OSC',0,0,{freq:.25,amp:70,offset:90},'Servo sweep');const sv=N('SERVO',300,0,{length:70,color:'#ffb000'});L(o1,'value',sv,'angle');
+  const tw=N('TWEEN',0,300,{from:0,to:1,time:1.6,easing:'bounce',loop:'ping-pong'},'Piston motion');L(st,'go',tw,'play');const ps=N('PISTON',300,300,{length:110,speed:0,color:'#4ad8ff'});L(tw,'value',ps,'extend');
+  const o2=N('OSC',0,560,{freq:.2,amp:35,offset:70},'Shoulder');const o3=N('OSC',0,830,{wave:'triangle',freq:.35,amp:55,offset:-55,phase:90},'Elbow');
+  const ar=N('ROBOARM',300,560,{});L(o2,'value',ar,'shoulder');L(o3,'value',ar,'elbow');L(o3,'high',ar,'grip');
+  const gr=N('GEARS',700,0,{rpm:30,ratio:2.5});const tg=N('TEXTSCR',1050,0,{font:5,size:18,prefix:'Output gear: ',suffix:'°',decimals:0,width:260});L(gr,'angle',tg,'text');
+  const ck=N('CLOCK',700,330,{interval:900},'Crate clock');const sq=N('SEQ',700,560,{values:'#ff4d3f,#8fe35a,#4ad8ff,#ffd84a',steps:4});L(ck,'tick',sq,'next');
+  const cv=N('CONVEY',1050,330,{speed:70,length:280});L(ck,'tick',cv,'load');L(sq,'value',cv,'itemColor');L(sq,'step',cv,'itemValue');
+  const lv=N('LEVER',1050,640,{label:'GATE'});L(lv,'on',cv,'gate');
+  const ts=N('TEXTSCR',1450,330,{font:6,size:28,color:'#8fe35a',prefix:'Delivered: ',width:240,align:'center'});L(cv,'total',ts,'text');
+  const ck2=N('CLOCK',700,1000,{interval:650},'Ball clock');const o4=N('OSC',700,1230,{wave:'noise',freq:.6,amp:.4,offset:.5},'Drop spot');
+  const o5=N('OSC',700,1500,{wave:'square',freq:.18,amp:.33,offset:.5},'Paddle target');const sp=N('SPRING',1000,1500,{speed:3,bounce:.6},'Springy paddle');L(o5,'value',sp,'target');
+  const ph=N('PHYS',1050,1000,{w:300,h:200,floorKills:true,bounce:.8});L(ck2,'tick',ph,'spawn');L(o4,'value',ph,'spawnX');L(sp,'value',ph,'paddleX');
+  const bp=N('BEEP',1450,1000,{freq:660,ms:40,volume:.08});L(ph,'hitPaddle',bp,'play');
+  const t3=N('TEXTSCR',1450,1200,{font:4,size:24,color:'#ffd84a',prefix:'Paddle hits: ',width:240});L(ph,'hits',t3,'text');
+  return{v:2,name:'Motion Lab',g,chips:{},disp:{bg:'#050809'}};}},
  hello:{name:'Hello World',make(){const{g,N,L}=mk();
   const b=N('UIBTN',0,0,{text:'Run',x:20,y:20});const s=N('SCRIPT',260,0,{code:'clear\nprint "Hello World!"\nprint "Pressed " + runs + " times"'});L(b,'pressed',s,'run');
   const l=N('UILBL',600,0,{x:20,y:70,size:20,color:'#8fe35a'});L(s,'out',l,'text');return{v:2,name:'Hello World',g,chips:{},disp:{bg:'#050809'}};}},
@@ -774,6 +896,14 @@ const STORE={
  DELAY:[['Waiting','num',c=>c.st.p|0]],
  GATE:[['Open','bool',c=>c.wired('open')?!!c.get('open'):!!(c.st.o??c.get('open')),(c,v)=>{c.st.o=v;}]],
  STEPR:[['Active lane','num',c=>(c.st.i|0)+1,(c,v)=>{c.st.i=clamp((v|0)-1,0,srN(c.n)-1);c.fire('stepped');}]],
+ OSC:[['Phase (0-1)','num',c=>+((c.st.p||0)%1).toFixed(4),(c,v)=>{c.st.p=((v%1)+1)%1;}]],
+ TWEEN:[['Progress (0-1)','num',c=>+clamp(c.st.t??1,0,1).toFixed(4),(c,v)=>{c.st.t=clamp(v,0,1);}],['Running','bool',c=>!!c.st.r,(c,v)=>{c.st.r=v?1:0;}]],
+ SPRING:[['Value','num',c=>+(c.st.x??0).toFixed(4),(c,v)=>{c.st.x=v;c.st.v=0;}]],
+ SERVO:[['Angle','num',c=>+(c.st.a??0).toFixed(3),(c,v)=>{c.st.a=v;}]],
+ PISTON:[['Position (0-1)','num',c=>+(c.st.p||0).toFixed(4),(c,v)=>{c.st.p=clamp(v,0,1);}]],
+ ROBOARM:[['Shoulder','num',c=>+(c.st.s??0).toFixed(2),(c,v)=>{c.st.s=v;}],['Elbow','num',c=>+(c.st.e??0).toFixed(2),(c,v)=>{c.st.e=v;}]],
+ PHYS:[['Balls','num',c=>(c.st.b||[]).length],['Paddle hits','num',c=>c.st.hits|0,(c,v)=>{c.st.hits=v|0;}]],
+ CONVEY:[['Delivered total','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}],['On belt','num',c=>(c.st.it||[]).length]],
  SEQ:[['Step','num',c=>c.st.i|0,(c,v)=>{c.st.i=clamp(v|0,0,sqN(c)-1);}]],
  COUNTER:[['Value','num',c=>c.st.v??c.get('start'),(c,v)=>{c.st.v=v;}]],
  RANDOM:[['Value','num',c=>c.st.v??0,(c,v)=>{c.st.v=v;}]],

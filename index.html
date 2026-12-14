@@ -81,7 +81,7 @@ aside{background:var(--p1);overflow:auto}
 .nh{height:24px;display:flex;align-items:center;gap:6px;padding:0 6px 0 9px;font:600 15px var(--tf);letter-spacing:.03em;background:linear-gradient(90deg,var(--cc) 0 3px,var(--hdr) 3px);cursor:move;white-space:nowrap}
 .nh span{flex:1;overflow:hidden;text-overflow:ellipsis}
 .nh .cl{border:0;background:none;color:var(--dim);width:18px;padding:0;font-size:12px}
-.c-ev{--cc:#f2f7f8}.c-logic{--cc:var(--cy)}.c-math{--cc:var(--or)}.c-text{--cc:var(--gn)}.c-data{--cc:var(--yl)}.c-color{--cc:var(--pk)}.c-ui{--cc:var(--vi)}.c-dev{--cc:#ffd84a}.c-comp{--cc:var(--tl)}.c-chip{--cc:var(--rd)}.c-misc{--cc:#9fb4ba}
+.c-ev{--cc:#f2f7f8}.c-motion{--cc:#ff6bd0}.c-logic{--cc:var(--cy)}.c-math{--cc:var(--or)}.c-text{--cc:var(--gn)}.c-data{--cc:var(--yl)}.c-color{--cc:var(--pk)}.c-ui{--cc:var(--vi)}.c-dev{--cc:#ffd84a}.c-comp{--cc:var(--tl)}.c-chip{--cc:var(--rd)}.c-misc{--cc:#9fb4ba}
 .nb{position:relative}
 .pin{position:absolute;height:20px;display:flex;align-items:center;gap:5px;font-size:12px;color:var(--pin);white-space:nowrap;max-width:57%;min-width:0;box-sizing:border-box}
 .pin.po{max-width:43%}
@@ -244,6 +244,28 @@ textarea.f{height:150px;padding:6px 7px;resize:vertical;line-height:1.4}
 .d-txs .tx code{font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,.1);padding:0 .25em;border-radius:3px;font-size:.9em}
 .d-txs .tx mark{background:color-mix(in srgb,currentColor 30%,transparent);color:inherit;padding:0 .15em}
 .d-txs .tx hr{border:0;border-top:1px solid currentColor;opacity:.4;margin:.3em 0}
+.d-servo{position:relative;border-radius:50%;background:radial-gradient(circle,#10171a 55%,#0b0f11);border:2px dashed #2c393f}
+.d-servo .sv{position:absolute;left:50%;top:50%;height:12px;margin-top:-6px;transform-origin:0 50%;background:linear-gradient(var(--mc),color-mix(in srgb,var(--mc) 55%,#000));border-radius:6px;box-shadow:0 2px 6px #0008}
+.d-servo .sv b{position:absolute;right:-7px;top:-3px;width:18px;height:18px;border-radius:50%;background:#d6e4e8;border:3px solid var(--mc)}
+.d-servo>i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#2c393f;border:3px solid var(--mc)}
+.d-pist{position:relative;overflow:visible}
+.d-pist .pw{position:absolute;left:50%;top:50%;height:30px;transform-origin:50% 50%}
+.d-pist .cy{position:absolute;left:0;top:0;z-index:1;height:30px;background:linear-gradient(#56656c,#2c393f 60%,#1d2428);border:2px solid #0b0f11;border-radius:4px;box-sizing:border-box}
+.d-pist .rod{position:absolute;top:10px;height:10px;background:linear-gradient(#e8f1f3,#8a979c)}
+.d-pist .hd{position:absolute;top:-4px;width:14px;height:38px;background:var(--pc);border-radius:3px;box-shadow:0 0 10px color-mix(in srgb,var(--pc) 60%,transparent)}
+.d-arm{position:relative}
+.d-arm .ab{position:absolute;left:50%;bottom:0;width:60px;height:24px;margin-left:-30px;background:linear-gradient(#3a4950,#1d2428);border-radius:8px 8px 2px 2px;border:2px solid #0b0f11}
+.d-arm .a1{position:absolute;left:50%;bottom:20px;height:16px;margin-bottom:-8px;transform-origin:0 50%;background:linear-gradient(var(--rc),color-mix(in srgb,var(--rc) 55%,#000));border-radius:8px;box-shadow:0 3px 8px #0009}
+.d-arm .a1:before,.d-arm .a2:before{content:'';position:absolute;left:-9px;top:-5px;width:20px;height:20px;border-radius:50%;background:#2c393f;border:3px solid #d6e4e8;box-sizing:border-box}
+.d-arm .a2{position:absolute;left:100%;top:2px;height:12px;transform-origin:0 50%;background:linear-gradient(#d6e4e8,#7c898e);border-radius:6px}
+.d-arm .gr{position:absolute;left:100%;top:50%;width:16px;height:0}
+.d-arm .gr i{position:absolute;left:0;width:16px;height:5px;background:var(--rc);border-radius:2px}.d-arm .gr i:first-child{top:calc(-1 * var(--gp) - 5px)}.d-arm .gr i:last-child{top:var(--gp)}
+.d-phys{background:#060b0d;border:2px solid #2c393f;border-radius:4px;cursor:crosshair;display:block}
+.d-conv{position:relative;height:56px}
+.d-conv .belt{position:absolute;left:0;right:0;bottom:6px;height:16px;border-radius:8px;border:2px solid #0b0f11;background:repeating-linear-gradient(90deg,#3a4950 0 12px,#232d31 12px 24px)}
+.d-conv .its b{position:absolute;left:0;bottom:24px;width:20px;height:20px;border-radius:3px;border:2px solid #0b0f11;box-sizing:border-box;box-shadow:inset 0 -4px 0 #0004}
+.d-conv .gt{position:absolute;bottom:22px;width:4px;height:0;background:#ff4d3f;transition:height .2s;margin-left:-2px}.d-conv .gt.up{height:30px}
+.d-gears svg{display:block}
 .d-seg{display:flex;gap:calc(var(--sh) * .18);padding:8px 10px;background:#050505;border:2px solid #1d2428}
 .d-seg .dg{position:relative;width:calc(var(--sh) * .55);height:var(--sh)}
 .d-seg i{position:absolute;background:color-mix(in srgb,var(--sc) 12%,#0d0d0d);border-radius:2px}.d-seg i.on{background:var(--sc);box-shadow:0 0 6px var(--sc)}
@@ -360,7 +382,7 @@ html[data-theme=synth] .hb.on{box-shadow:0 0 14px var(--cy)}html[data-theme=synt
 html[data-theme=term]{--bg:#000;--p1:#020a03;--p2:#041206;--p3:#08210c;--ln:#0d3a14;--ln2:#1a6b28;--ink:#39ff6a;--dim:#1fae45;--cy:#39ff6a;--tl:#39ff6a;--rd:#ff5a3c;--or:#ffb000;--gn:#39ff6a;--yl:#d4ff3a;--vi:#7dffb0;--pk:#ffb000;--wh:#b6ffca;
  --stage:#000;--dot:#0f3a18;--wire:#0f4a1c;--wtrig:#1a6b28;--hdr:#041206;--field:#000;--pin:#39ff6a;--pinv:#1a8a37;--skbg:#000;--onink:#000;--hud:#020a03ee;--sh:#0000;--tf:'VT323',monospace;--bf:'VT323',monospace;--catb:#041206;--catb2:#020a03}
 html[data-theme=term] body{font-size:17px;text-shadow:0 0 4px #39ff6a88}
-html[data-theme=term] .c-ev,html[data-theme=term] .c-logic,html[data-theme=term] .c-math,html[data-theme=term] .c-text,html[data-theme=term] .c-data,html[data-theme=term] .c-ui,html[data-theme=term] .c-comp,html[data-theme=term] .c-misc{--cc:#39ff6a}
+html[data-theme=term] .c-ev,html[data-theme=term] .c-motion,html[data-theme=term] .c-logic,html[data-theme=term] .c-math,html[data-theme=term] .c-text,html[data-theme=term] .c-data,html[data-theme=term] .c-ui,html[data-theme=term] .c-comp,html[data-theme=term] .c-misc{--cc:#39ff6a}
 html[data-theme=term] .c-color,html[data-theme=term] .c-dev,html[data-theme=term] .c-chip{--cc:#ffb000}
 html[data-theme=term] .nh{font-size:18px}html[data-theme=term] .pin{font-size:15px}
 html[data-theme=term] .node,html[data-theme=term] .hb,html[data-theme=term] .card{clip-path:none}html[data-theme=term] .node{box-shadow:inset 0 0 0 1px #1a6b28}
