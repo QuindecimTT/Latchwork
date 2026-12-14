@@ -371,6 +371,24 @@ dv('GAUGE',{n:'Gauge',w:170,ins:[...DEVC,...XY(20,20),['value','num',0],['min','
   e.firstChild.firstChild.style.transform=`rotate(${-90+180*(c.st.t||0)}deg)`;txt(e.lastChild,c.get('label')+' '+fmtN(c.get('value')));}}});
 
 const SEG={'0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg','A':'abcefg','B':'cdefg','C':'adef','D':'bcdeg','E':'adefg','F':'aefg','H':'bcefg','L':'def','O':'abcdef','P':'abefg','U':'bcdef','-':'g','_':'d',' ':''};
+const TFONTS=[['Sans','system-ui,Segoe UI,Arial,sans-serif'],['Serif','Georgia,Times New Roman,serif'],['Mono',"'JetBrains Mono',Consolas,monospace"],['Tech','Rajdhani,sans-serif'],['Future','Orbitron,sans-serif'],['Pixel','VT323,monospace'],['Rounded','Fredoka,sans-serif'],['Handwriting',"'Comic Sans MS','Segoe Print',cursive"],['Bold Display','Impact,Haettenschweiler,sans-serif'],['Typewriter',"'Courier New',Courier,monospace"]];
+function tsVal(c){let v=c.get('text');const dp=c.get('decimals');if(typeof v==='number'&&dp>=0)v=v.toFixed(Math.min(10,dp|0));else if(typeof v==='number')v=fmtN(v);else if(typeof v==='boolean')v=v?'on':'off';else if(v===undefined||v===null)v='';else if(typeof v==='object')v=JSON.stringify(v);return String(c.get('prefix')??'')+v+String(c.get('suffix')??'');}
+function mdLite(t){const il=x=>x.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/__([^_]+)__/g,'<u>$1</u>').replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/==([^=]+)==/g,'<mark>$1</mark>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>').replace(/\{(#[0-9a-fA-F]{3,6}|[a-z]+)\|([^}]*)\}/g,(m,col,x)=>`<span style="color:${col}">${x}</span>`);
+ return esc(t).split('\n').map(l=>{let m;if(m=l.match(/^(#{1,3})\s+(.*)/))return`<div class="h${m[1].length}">${il(m[2])}</div>`;if(m=l.match(/^\s*[-*]\s+(.*)/))return`<div class="li">${il(m[1])}</div>`;if(/^\s*---+\s*$/.test(l))return'<hr>';return`<div>${il(l)||'&nbsp;'}</div>`;}).join('');}
+dv('TEXTSCR',{n:'Text Screen',w:360,ins:[...DEVC,...XY(20,20),['text','any','Hello, **world**!',{h:'Anything: text, numbers, on/off, colours. It shows whatever arrives.'}],
+ ['font','num',3,{h:'Font number: '+TFONTS.map((f,i)=>(i+1)+' '+f[0]).join(', ')+'.'}],['size','num',22,{l:'Text size'}],['color','color','#7ff8ff',{l:'Text colour'}],['bg','color','#071014',{l:'Background'}],
+ ['bold','bool',false],['italic','bool',false],['underline','bool',false],['align','text','left',opt('left','center','right'),{h:'left, center or right.'}],
+ ['markdown','bool',true,{h:'Understands **bold**, *italic*, __underline__, ~~strike~~, ==highlight==, `code`, # headings, - lists, --- lines and {red|coloured text}.'}],
+ ['width','num',320,{h:'Screen width in pixels.'}],['height','num',0,{h:'Screen height in pixels. 0 grows to fit the text.'}],['padding','num',10],['border','color','#1e3a44',{l:'Border colour'}],['glow','bool',true,{h:'Makes the text glow slightly.'}],
+ ['decimals','num',-1,{h:'Decimal places for numbers. -1 shows them as they are.'}],['prefix','text',''],['suffix','text',''],VIS],
+ outs:[['shown','text',undefined,{l:'Shown text',h:'Exactly what the screen is showing, as plain text.'}]],
+ desc:'A wide screen that shows whatever is wired into Text: words, numbers, on/off or any value, live. Font, size, colours and style can all be wired too. Font is a number so logic can change it.',
+ val:{shown:c=>tsVal(c)},
+ ui:{make:()=>mkEl('d-txs','<div class="tx"></div>'),upd:(c,e,P)=>{place(c,e,P);const f=TFONTS[clamp((c.get('font')|0)-1,0,TFONTS.length-1)][1],h=c.get('height')|0,col=c.get('color');
+  sty(e,'width',Math.max(60,c.get('width')|0)+'px');sty(e,'height',h>0?h+'px':'');sty(e,'minHeight',h>0?'':'30px');sty(e,'background',c.get('bg'));sty(e,'borderColor',c.get('border'));sty(e,'padding',Math.max(0,c.get('padding'))+'px');
+  const x=e.firstChild;sty(x,'fontFamily',f);sty(x,'fontSize',Math.max(4,c.get('size'))+'px');sty(x,'color',col);sty(x,'fontWeight',c.get('bold')?'700':'400');sty(x,'fontStyle',c.get('italic')?'italic':'normal');sty(x,'textDecoration',c.get('underline')?'underline':'none');
+  sty(x,'textAlign',['left','center','right'].includes(c.get('align'))?c.get('align'):'left');sty(x,'textShadow',c.get('glow')?`0 0 8px color-mix(in srgb,${col} 55%,transparent)`:'none');
+  const t=tsVal(c),md=!!c.get('markdown'),k=(md?'1':'0')+t;if(x._k!==k){x._k=k;if(md)x.innerHTML=mdLite(t);else x.textContent=t;}}}});
 dv('SEG7',{n:'7-Segment Display',w:190,ins:[...DEVC,...XY(20,20),['value','any',1234],['digits','num',4],['size','num',40,{l:'Digit height'}],['color','color','#ff4d3f'],['pad','bool',false,{l:'Leading zeros'}],VIS],outs:[],
  desc:'Shows numbers (and a few letters: A–F, H, L, O, P, U, -) on glowing segments.',
  ui:{make:()=>mkEl('d-seg'),upd:(c,e,P)=>{place(c,e,P);const n=clamp(c.get('digits')|0,1,16),h=c.get('size');let v=c.get('value');let t=typeof v==='number'?String(Math.round(v)):String(v).toUpperCase();
