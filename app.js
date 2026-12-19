@@ -70,7 +70,7 @@ function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=
  ex(prog);}
 
 /* ======================= NODE LIBRARY ======================= */
-const CATS={ev:'Events & timing',motion:'Motion',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
+const CATS={ev:'Events & timing',world:'World',motion:'Motion',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
 const D={};
 const S=(k,t,d,o)=>({k,t,d:d===undefined?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
 const norm=a=>(a||[]).map(x=>Array.isArray(x)?S(...x):x);
@@ -314,17 +314,82 @@ function envStep(dt){const s=dt/1000;ENV.light=ENV._l;ENV.wind=ENV._w;ENV.temp+=
 function envReset(){Object.assign(ENV,{temp:ENV.ambient,light:0,wind:0,_h:0,_c:0,_l:0,_w:0});}
 const DEVC=[...UIC];
 const dv=(id,o)=>{o.cat='dev';o.ins=(o.ins||[]).filter(x=>!['parent','x','y','visible'].includes(Array.isArray(x)?x[0]:x.k));def(id,o);};
-const isBoardDev=d=>d&&d.cat==='dev'&&d.ui;
+const isBoardDev=d=>d&&(d.cat==='dev'||d.cat==='world')&&d.ui;
 const mkEl=(cls,html)=>{const e=document.createElement('div');e.className='dv '+cls;if(html)e.innerHTML=html;return e;};
 const txt=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t;};
 function dragVal(e,id,fn){e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();ev.stopPropagation();e.setPointerCapture?.(ev.pointerId);fn(r,ev,'down');
  const mv=m=>{const rr=RT(id);if(rr)fn(rr,m,'move');},up=u=>{e.removeEventListener('pointermove',mv);e.removeEventListener('pointerup',up);e.removeEventListener('pointercancel',up);const rr=RT(id);if(rr)fn(rr,u,'up');};
  e.addEventListener('pointermove',mv);e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);});}
 const NOTE_N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+// ================= v4: THE WORLD =================
+// Every gadget on the board has a real body at its spot on the board. Objects (balls and crates)
+// fall, roll, get pushed, carried, blown and collected. Lamps light, heaters warm and fans blow the area around them.
+const WLD={objs:[],rects:new Map(),prev:new Map(),S:new Map(),F:{L:[],H:[],Wd:[],M:[]},g:900,ambient:20,drag:.15,show:true,fh:.016,made:0,floor:4000};
+const ang=d=>-(+d||0)*Math.PI/180; // gadget angles: degrees, 0 = right, 90 = up
+function wBox(k,cx,cy,hw,hh,a,o){return Object.assign({k,cx,cy,hw:Math.max(1,hw),hh:Math.max(1,hh),a:a||0},o||{});}
+function wDefaultBox(c,B,S,o){S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2,B.h/2,0,o));}
+function wSpawn(x,y,o){if(WLD.objs.length>=260){const z=WLD.objs.shift();z.el&&z.el.remove();}const r=clamp(+o.r||10,3,40);
+ const ob={id:++WLD.made,x:x+(Math.random()-.5)*2,y,vx:(+o.vx||0)+(Math.random()-.5)*30,vy:+o.vy||0,r,kind:o.kind==='crate'?'crate':'ball',color:co(o.color??'#ffd84a','color'),value:o.value??'',rot:0,m:(r/10)**2*(o.kind==='crate'?1.6:1)};WLD.objs.push(ob);return ob;}
+function wFall(t){return t>=1?0:1-t*t;}
+function segBox(x1,y1,x2,y2,s){const c=Math.cos(s.a),sn=Math.sin(s.a);const L=(x,y)=>[c*(x-s.cx)+sn*(y-s.cy),-sn*(x-s.cx)+c*(y-s.cy)];const[a1,b1]=L(x1,y1),[a2,b2]=L(x2,y2);let t0=0,t1=1;
+ for(const[p,d,h]of[[a1,a2-a1,s.hw],[b1,b2-b1,s.hh]]){if(Math.abs(d)<1e-9){if(p<-h||p>h)return false;continue;}let u=(-h-p)/d,v=(h-p)/d;if(u>v)[u,v]=[v,u];t0=Math.max(t0,u);t1=Math.min(t1,v);if(t0>t1)return false;}return t0<.999&&t1>.001;}
+function lightAt(x,y,skip){let v=0;for(const l of WLD.F.L){const d=Math.hypot(x-l.x,y-l.y),f=wFall(d/l.R);if(f<=0)continue;let blk=false;for(const s of WLD.S.values())if(s.opq&&s.k.split(':')[0]!==l.id&&s.k.split(':')[0]!==skip&&segBox(l.x,l.y,x,y,s)){blk=true;break;}if(!blk)v+=l.I*f;}return v;}
+function windAt(x,y,out){let mx=0,my=0;for(const w of WLD.F.Wd){const px=x-w.x,py=y-w.y,al=px*w.dx+py*w.dy;if(al<=0||al>=w.len)continue;const pe=Math.abs(px*w.dy-py*w.dx),hw=w.wid/2+al*.3;if(pe>=hw)continue;const s=w.str*(1-al/w.len)*(1-.5*pe/hw);mx+=w.dx*s;my+=w.dy*s;}if(out){out.x=mx;out.y=my;}return Math.hypot(mx,my);}
+function heatAt(x,y){let v=0;for(const h of WLD.F.H)v+=h.P*wFall(Math.hypot(x-h.x,y-h.y)/h.R);return v;}
+function wCollide(o,s){const dx=o.x-s.cx,dy=o.y-s.cy,c=s.cos,sn=s.sin,lx=c*dx+sn*dy,ly=-sn*dx+c*dy;let qx=clamp(lx,-s.hw,s.hw),qy=clamp(ly,-s.hh,s.hh),nlx,nly,pen;
+ if(lx===qx&&ly===qy){const px=s.hw-Math.abs(lx),py=s.hh-Math.abs(ly);if(px<py){nlx=Math.sign(lx)||1;nly=0;pen=px+o.r;qx=nlx*s.hw;}else{nlx=0;nly=Math.sign(ly)||-1;pen=py+o.r;qy=nly*s.hh;}}
+ else{const ex=lx-qx,ey=ly-qy,d=Math.hypot(ex,ey);if(d>=o.r)return;nlx=ex/d;nly=ey/d;pen=o.r-d;}
+ s.hits.add(o);if(s.solid===false)return;
+ const nx=c*nlx-sn*nly,ny=sn*nlx+c*nly;o.x+=nx*pen;o.y+=ny*pen;
+ let bvx=0,bvy=0;if(s.p){const wx=s.cx+c*qx-sn*qy,wy=s.cy+sn*qx+c*qy,pc=Math.cos(s.p.a),ps=Math.sin(s.p.a);bvx=clamp((wx-(s.p.cx+pc*qx-ps*qy))/WLD.fh,-1500,1500);bvy=clamp((wy-(s.p.cy+ps*qx+pc*qy))/WLD.fh,-1500,1500);}
+ if(s.sv&&nly<-.5){bvx+=c*s.sv;bvy+=sn*s.sv;}
+ let rvx=o.vx-bvx,rvy=o.vy-bvy;const vn=rvx*nx+rvy*ny;if(vn<0){const e=s.e??.25;rvx-=(1+e)*vn*nx;rvy-=(1+e)*vn*ny;if(-vn>(s.imp||0))s.imp=-vn;}
+ const vt=rvx*-ny+rvy*nx,fr=(s.fr??.06)*(o.kind==='crate'?.35:.12);rvx-=-ny*vt*fr;rvy-=nx*vt*fr;o.vx=bvx+rvx;o.vy=bvy+rvy;if(ny<-.5)o.ground=1;}
+function worldStep(dt){const h=Math.min(dt,40)/1000;if(h<=0||!root)return;WLD.fh=h;const S=[],F={L:[],H:[],Wd:[],M:[]};let fl=-1e9;
+ root.each(r=>{const d=r.d;if(!isBoardDev(d))return;const B=WLD.rects.get(r.c.n.id);if(!B)return;r.c.B=B;fl=Math.max(fl,B.y+B.h);try{if(d.wb)d.wb(r.c,B,S);else wDefaultBox(r.c,B,S);if(d.wf)d.wf(r.c,B,F);}catch(e){}});
+ WLD.floor=fl+1600;for(const s of S){s.hits=new Set();s.imp=0;s.cos=Math.cos(s.a);s.sin=Math.sin(s.a);s.R=Math.hypot(s.hw,s.hh);s.p=WLD.prev.get(s.k)||null;}
+ WLD.S=new Map(S.map(s=>[s.k,s]));WLD.F=F;
+ const O=WLD.objs,n=4,sh=h/n,wv={x:0,y:0},dr=Math.max(0,1-WLD.drag*h);
+ for(const o of O){o.ground=0;if(o.hold||o.drag)continue;windAt(o.x,o.y,wv);o.vx+=wv.x/o.m*h;o.vy+=wv.y/o.m*h;
+  for(const m of F.M){const dx=m.x-o.x,dy=m.y-o.y,d=Math.hypot(dx,dy);if(d<m.R&&d>1){const a=m.str*(1-d/m.R)/o.m*(m.rep?-1:1);o.vx+=dx/d*a*h;o.vy+=dy/d*a*h;if(!m.rep){const k=Math.max(0,1-4*h*(1-d/m.R));o.vx*=k;o.vy*=k;}if(!m.rep&&d<m.hold+o.r*2){o.vx*=.8;o.vy*=.8;}}}
+  o.vx*=dr;o.vy*=dr;}
+ for(let it=0;it<n;it++){for(const o of O){
+   if(o.hold){o.vx=(o.hold.x-o.x)/sh*.5;o.vy=(o.hold.y-o.y)/sh*.5;o.x+=o.vx*sh;o.y+=o.vy*sh;continue;}
+   if(o.drag){o.vx=(o.drag.x-o.x)/sh*.25;o.vy=(o.drag.y-o.y)/sh*.25;}else o.vy+=WLD.g*sh;
+   o.x+=o.vx*sh;o.y+=o.vy*sh;
+   for(const s of S){if(Math.abs(o.x-s.cx)>s.R+o.r||Math.abs(o.y-s.cy)>s.R+o.r)continue;if(o.hold&&s.k.startsWith(o.hold.id))continue;wCollide(o,s);}}
+  for(let i=0;i<O.length;i++){const a=O[i];for(let j=i+1;j<O.length;j++){const b=O[j],dx=b.x-a.x,dy=b.y-a.y,m=a.r+b.r;if(Math.abs(dx)>m||Math.abs(dy)>m)continue;const d=Math.hypot(dx,dy);if(d<=0||d>=m)continue;
+   const nx=dx/d,ny=dy/d,o_=(m-d),wa=b.m/(a.m+b.m),wb=a.m/(a.m+b.m);if(!a.hold&&!a.drag){a.x-=nx*o_*wa;a.y-=ny*o_*wa;}if(!b.hold&&!b.drag){b.x+=nx*o_*wb;b.y+=ny*o_*wb;}
+   const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const im=-(1.3)*rv/(1/a.m+1/b.m);a.vx-=im*nx/a.m;a.vy-=im*ny/a.m;b.vx+=im*nx/b.m;b.vy+=im*ny/b.m;}if(ny>.5)a.ground=1;}}}
+ for(const o of O){if(o.kind==='ball')o.rot+=o.vx*h/o.r;if(o.y>WLD.floor||!isFinite(o.x+o.y))o.dead=1;}
+ WLD.prev=new Map(S.map(s=>[s.k,{cx:s.cx,cy:s.cy,a:s.a}]));
+ WLD.beams=[];root.each(r=>{if(r.d.ws&&r.c.B&&WLD.rects.has(r.c.n.id)){bump();try{r.d.ws(r.c,r.c.B,h);}catch(e){}}});
+ if(O.some(o=>o.dead)){for(const o of O)if(o.dead&&o.el)o.el.remove();WLD.objs=O.filter(o=>!o.dead);}}
+function worldReset(){for(const o of WLD.objs)o.el&&o.el.remove();WLD.objs=[];WLD.prev=new Map();WLD.F={L:[],H:[],Wd:[],M:[]};WLD.S=new Map();}
+const SVGN='http://www.w3.org/2000/svg',svgEl=(t,a)=>{const e=document.createElementNS(SVGN,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelector('#wfx'),ob=L.querySelector('#wobj'),defs=L.querySelector('defs');
+ const grad=col=>{const id='lg'+col.replace(/[^0-9a-z]/gi,'');if(!defs.querySelector('#'+id)){const g=svgEl('radialGradient',{id});g.innerHTML=`<stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset=".35" stop-color="${col}" stop-opacity=".18"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>`;defs.appendChild(g);}return`url(#${id})`;};
+ let h='';const F=WLD.F,show=WLD.show&&!editing;
+ if(show){for(const l of F.L)h+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="${grad(l.col)}" opacity="${clamp(l.I,0,1.5)}"/>`;
+  for(const q of F.H)h+=`<circle cx="${q.x}" cy="${q.y}" r="${q.R}" fill="${grad('#ff5a2a')}" opacity="${clamp(q.P/8,0,.9)}"/>`;
+  const t=performance.now()/1000;for(const w of F.Wd){if(w.str<20)continue;const px=-w.dy,py=w.dx,hw0=w.wid/2,hw1=hw0+w.len*.3,ex=w.x+w.dx*w.len,ey=w.y+w.dy*w.len;
+   h+=`<polygon points="${w.x+px*hw0},${w.y+py*hw0} ${ex+px*hw1},${ey+py*hw1} ${ex-px*hw1},${ey-py*hw1} ${w.x-px*hw0},${w.y-py*hw0}" fill="#bfefff" opacity="${clamp(w.str/4000,.03,.12)}"/>`;
+   for(let i=-2;i<=2;i++){const f=i/2.5;h+=`<line x1="${w.x+px*hw0*f}" y1="${w.y+py*hw0*f}" x2="${ex+px*hw1*f}" y2="${ey+py*hw1*f}" stroke="#d9f6ff" stroke-width="2" stroke-dasharray="10 26" stroke-dashoffset="${-(t*w.str/6)%36}" opacity=".45"/>`;}}
+  for(const m of F.M)h+=`<circle cx="${m.x}" cy="${m.y}" r="${m.R}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1.5" stroke-dasharray="4 8" opacity=".5"/><circle cx="${m.x}" cy="${m.y}" r="${m.R*.6}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1" stroke-dasharray="3 9" opacity=".35"/>`;}
+ for(const b of WLD.beams||[])h+=`<line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="6" opacity=".25" stroke-linecap="round"/><line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="2" stroke-linecap="round"/>${b.hit?`<circle cx="${b.x2}" cy="${b.y2}" r="5" fill="${b.col}" opacity=".8"/>`:''}`;
+ if(fx._h!==h){fx._h=h;fx.innerHTML=h;}
+ for(const o of WLD.objs){if(!o.el){const g=svgEl('g',{'data-o':o.id,class:'wo'});g.innerHTML=o.kind==='crate'?`<rect x="${-o.r}" y="${-o.r}" width="${2*o.r}" height="${2*o.r}" rx="${o.r*.2}"/><path d="M${-o.r*.7} ${-o.r*.7}L${o.r*.7} ${o.r*.7}M${o.r*.7} ${-o.r*.7}L${-o.r*.7} ${o.r*.7}" class="x"/><text y="${o.r*.32}" font-size="${Math.max(7,o.r*.9)}"></text>`:`<circle r="${o.r}"/><path d="M${-o.r*.75} 0A${o.r*.75} ${o.r*.75} 0 0 1 ${o.r*.75} 0" class="x"/>`;ob.appendChild(g);o.el=g;}
+  if(o.el._c!==o.color){o.el._c=o.color;o.el.style.setProperty('--oc',o.color);}if(o.kind==='crate'){const tx=o.el.lastChild,v=String(o.value??'');if(tx.textContent!==v.slice(0,4))tx.textContent=v.slice(0,4);}
+  o.el.setAttribute('transform',`translate(${o.x.toFixed(1)} ${o.y.toFixed(1)})${o.kind==='ball'?` rotate(${(o.rot*57.3%360).toFixed(1)})`:''}`);o.el.classList.toggle('held',!!(o.hold||o.drag));}}
+// grab objects with the mouse
+document.addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.closest('#wlayer [data-o]');if(!g||!W.run||e.button!==0)return;const o=WLD.objs.find(x=>x.id===+g.dataset.o);if(!o)return;e.preventDefault();e.stopPropagation();
+ const p=toWorld(e.clientX,e.clientY);o.drag={x:p.x,y:p.y};const mv=m=>{const q=toWorld(m.clientX,m.clientY);o.drag={x:q.x,y:q.y};};const up=()=>{o.drag=null;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
+ window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);},true);
 
-dv('LAMP',{n:'Lamp',w:170,ins:[...DEVC,...XY(20,20),['on','bool',true,{h:'Lights the lamp.'}],['color','color','#ffd84a'],['brightness','num',1,{h:'0 to 1. Brighter lamps also light up Light Sensors.'}],['size','num',40],['shape','text','round',opt('round','square','bulb')],VIS],
- outs:[['lit','bool']],desc:'A light that glows on the display. Every lamp adds to the room\'s light level, which Light Sensors can read.',
- val:{lit:c=>!!c.get('on')&&c.get('brightness')>0},frame:c=>{if(c.get('on'))ENV._l+=clamp(c.get('brightness'),0,1);},
+dv('LAMP',{n:'Lamp',w:170,ins:[...DEVC,...XY(20,20),['on','bool',true,{h:'Lights the lamp.'}],['color','color','#ffd84a'],['brightness','num',1,{h:'0 to 1.'}],['range','num',360,{h:'How far across the board its light reaches. Light Sensors in range see it; doors and platforms cast shadows.'}],['size','num',40],['shape','text','round',opt('round','square','bulb')],VIS],
+ outs:[['lit','bool']],desc:'A light that really shines across the board. Light Sensors nearby pick it up, and solid things like doors and platforms block it.',
+ val:{lit:c=>!!c.get('on')&&c.get('brightness')>0},
+ wf:(c,B,F)=>{const b=clamp(c.get('brightness'),0,2);if(c.get('on')&&b>0)F.L.push({id:c.n.id,x:B.x+B.w/2,y:B.y+B.h/2,I:b,R:Math.max(20,c.get('range')),col:co(c.get('color'),'color')});},
  ui:{make:()=>mkEl('d-lamp','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),on=!!c.get('on'),b=clamp(c.get('brightness'),0,1),col=c.get('color'),sh=c.get('shape');
   sty(e,'width',s+'px');sty(e,'height',(sh==='bulb'?s*1.3:s)+'px');e.dataset.shape=sh;const i=e.firstChild;
   sty(i,'background',on&&b>0?`color-mix(in srgb,${col} ${Math.round(35+65*b)}%,#1a1f22)`:'#1d2428');sty(i,'boxShadow',on&&b>0?`0 0 ${Math.round(s*.25+s*.9*b)}px ${Math.round(s*.12*b)}px ${col}, inset 0 0 ${s/4}px #fff8`:'inset 0 0 6px #000');}}});
@@ -341,29 +406,36 @@ dv('KNOB',{n:'Rotary Knob',w:180,ins:[...DEVC,...XY(20,20),['min','num',0],['max
 function knobT(c){const mn=c.get('min'),mx=c.get('max');return mx===mn?0:clamp(((c.st.v??0)-mn)/(mx-mn),0,1);}
 function knobSet(c,v){const mn=c.get('min'),mx=c.get('max'),st=c.get('step');v=clamp(v,Math.min(mn,mx),Math.max(mn,mx));if(st>0)v=Math.round((v-mn)/st)*st+mn;v=+v.toFixed(6);if(v!==c.st.v){c.st.v=v;c.fire('changed');}}
 
-dv('FAN',{n:'Fan',w:180,ins:[...DEVC,...XY(20,20),['power','bool',true],['speed','num',2,{l:'Speed (turns/s)'}],['reverse','bool',false],['size','num',90],['color','color','#43d9ea'],['blades','num',4],VIS],
+dv('FAN',{n:'Fan',w:180,ins:[...DEVC,...XY(20,20),['power','bool',true],['speed','num',2,{l:'Speed (turns/s)'}],['reverse','bool',false],['direction','num',0,{l:'Blows toward (°)',h:'0 blows right, 90 up, 180 left, 270 down.'}],['reach','num',320,{h:'How far the wind travels.'}],['size','num',90],['color','color','#43d9ea'],['blades','num',4],VIS],
  outs:[['spinning','bool'],['rpm','num',undefined,{l:'RPM'}],['angle','num'],['turned','trig',undefined,{l:'Each turn',h:'Fires once per full rotation.'}]],
- desc:'A fan that spins up and slows down smoothly. A running fan cools the room (see Thermometer) and makes wind.',
+ desc:'A fan that blows real wind across the board. Wind pushes balls and crates, spins Wind Turbines and cools Thermometers in its path.',
  frame:(c,dt)=>{const tgt=c.get('power')?c.get('speed')*(c.get('reverse')?-1:1):0;c.st.s=(c.st.s||0)+(tgt-(c.st.s||0))*Math.min(1,dt/600);if(Math.abs(c.st.s)<.001&&!tgt)c.st.s=0;
-  const a=(c.st.a||0)+c.st.s*360*dt/1000;if(Math.floor(a/360)!==Math.floor((c.st.a||0)/360))c.fire('turned');c.st.a=a;ENV._c+=Math.abs(c.st.s)*0.5;ENV._w+=Math.abs(c.st.s);},
+  const a=(c.st.a||0)+c.st.s*360*dt/1000;if(Math.floor(a/360)!==Math.floor((c.st.a||0)/360))c.fire('turned');c.st.a=a;},
+ wf:(c,B,F)=>{const s=c.st.s||0;if(Math.abs(s)<.05)return;const a=ang(c.get('direction'))+(s<0?Math.PI:0),dx=Math.cos(a),dy=Math.sin(a),r=Math.min(B.w,B.h)/2;
+  F.Wd.push({x:B.x+B.w/2+dx*r,y:B.y+B.h/2+dy*r,dx,dy,len:Math.max(30,c.get('reach')),wid:Math.max(20,c.get('size')),str:Math.abs(s)*420});},
  val:{spinning:c=>Math.abs(c.st.s||0)>.05,rpm:c=>Math.round((c.st.s||0)*60),angle:c=>(((c.st.a||0)%360)+360)%360},
- ui:{make:()=>mkEl('d-fan','<div class="fb"></div><i></i>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),n=clamp(c.get('blades')|0,1,12),b=e.firstChild;sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--fc',c.get('color'));
-  if(b._n!==n){b._n=n;b.innerHTML=rg(n).map(i=>`<span style="transform:rotate(${i*360/n}deg)"></span>`).join('');}b.style.transform=`rotate(${(c.st.a||0)%360}deg)`;sty(b,'filter',Math.abs(c.st.s||0)>4?'blur(1.5px)':'');}}});
+ ui:{make:()=>mkEl('d-fan','<div class="fb"></div><i></i><u></u>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),n=clamp(c.get('blades')|0,1,12),b=e.firstChild;sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--fc',c.get('color'));
+  if(b._n!==n){b._n=n;b.innerHTML=rg(n).map(i=>`<span style="transform:rotate(${i*360/n}deg)"></span>`).join('');}b.style.transform=`rotate(${(c.st.a||0)%360}deg)`;sty(b,'filter',Math.abs(c.st.s||0)>4?'blur(1.5px)':'');
+  e.lastChild.style.transform=`rotate(${-(+c.get('direction')||0)+((c.st.s||0)<0?180:0)}deg)`;}}});
 
-dv('HEATER',{n:'Heater',w:170,ins:[...DEVC,...XY(20,20),['power','bool',false],['heat','num',3,{l:'Heat (°/s)'}],['w','num',90],VIS],outs:[['heating','bool']],
- desc:'Warms the room while powered. Read the temperature with a Thermometer.',frame:c=>{if(c.get('power'))ENV._h+=Math.max(0,c.get('heat'));},val:{heating:c=>!!c.get('power')},
+dv('HEATER',{n:'Heater',w:170,ins:[...DEVC,...XY(20,20),['power','bool',false],['heat','num',3,{l:'Heat',h:'How hot it gets. Thermometers close by warm up the most.'}],['range','num',300,{h:'How far its warmth reaches.'}],['w','num',90],VIS],outs:[['heating','bool']],
+ desc:'Warms the area around it on the board. Thermometers nearby heat up; fans blowing past cool them back down.',val:{heating:c=>!!c.get('power')},
+ wf:(c,B,F)=>{if(c.get('power'))F.H.push({x:B.x+B.w/2,y:B.y+B.h/2,P:Math.max(0,c.get('heat')),R:Math.max(20,c.get('range'))});},
  ui:{make:()=>mkEl('d-heat','<i></i><i></i><i></i><i></i><span>HEATER</span>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',c.get('w')+'px');e.classList.toggle('on',!!c.get('power'));}}});
 
-dv('THERMO',{n:'Thermometer',w:170,ins:[...DEVC,...XY(20,20),['min','num',0],['max','num',60],['ambient','num',20,{l:'Room temp',h:'The temperature the room drifts back to.'}],VIS],
- outs:[['temp','num',undefined,{l:'Temperature'}],['hot','bool',undefined,{h:'On above the middle of the scale.'}]],desc:'Reads the room temperature. Heaters warm it, fans cool it, and it drifts back to Room temp.',
- frame:c=>{ENV.ambient=c.get('ambient');},val:{temp:c=>Math.round(ENV.temp*10)/10,hot:c=>ENV.temp>(c.get('min')+c.get('max'))/2},
- ui:{make:()=>mkEl('d-thermo','<div class="tt"><i></i></div><b></b><span></span>'),upd:(c,e,P)=>{place(c,e,P);const t=(ENV.temp-c.get('min'))/((c.get('max')-c.get('min'))||1);const i=e.firstChild.firstChild;
-  sty(i,'height',clamp(t,0,1)*100+'%');sty(i,'background',`hsl(${clamp(220-240*t,-20,220)} 90% 58%)`);txt(e.children[1],ENV.temp.toFixed(1)+'°');}}});
+dv('THERMO',{n:'Thermometer',w:170,ins:[...DEVC,...XY(20,20),['min','num',0],['max','num',60],['ambient','num',20,{l:'Room temp',h:'The temperature it drifts back to with no heat nearby.'}],VIS],
+ outs:[['temp','num',undefined,{l:'Temperature'}],['hot','bool',undefined,{h:'On above the middle of the scale.'}]],desc:'Reads the temperature right where it sits. Move it closer to a Heater and it reads hotter; wind from a Fan cools it.',
+ init:c=>{c.st.t=c.get('ambient');},
+ ws:(c,B,h)=>{const x=B.x+B.w/2,y=B.y+B.h/2,amb=c.get('ambient');let tg=amb+heatAt(x,y)*10;const w=windAt(x,y);tg-=Math.min(Math.max(0,tg-amb)+6,w/70);c.st.t=(c.st.t??amb)+(tg-(c.st.t??amb))*Math.min(1,h*.6);},
+ val:{temp:c=>Math.round((c.st.t??c.get('ambient'))*10)/10,hot:c=>(c.st.t??0)>(c.get('min')+c.get('max'))/2},
+ ui:{make:()=>mkEl('d-thermo','<div class="tt"><i></i></div><b></b><span></span>'),upd:(c,e,P)=>{place(c,e,P);const T=c.st.t??c.get('ambient');const t=(T-c.get('min'))/((c.get('max')-c.get('min'))||1);const i=e.firstChild.firstChild;
+  sty(i,'height',clamp(t,0,1)*100+'%');sty(i,'background',`hsl(${clamp(220-240*t,-20,220)} 90% 58%)`);txt(e.children[1],T.toFixed(1)+'°');}}});
 
-dv('LIGHTS',{n:'Light Sensor',w:180,ins:[...DEVC,...XY(20,20),['threshold','num',0.5,{h:'Below this light level the sensor reports Dark.'}],VIS],outs:[['level','num',undefined,{h:'Total brightness of every lit Lamp.'}],['dark','bool'],['wentDark','trig',undefined,{l:'Went dark'}],['wentLight','trig',undefined,{l:'Went light'}]],
- desc:'Measures how much light the Lamps on the display are giving off.',frame:c=>{const d=ENV.light<c.get('threshold');if(c.st.d!==undefined&&d!==c.st.d)c.fire(d?'wentDark':'wentLight');c.st.d=d;},
- val:{level:c=>Math.round(ENV.light*100)/100,dark:c=>ENV.light<c.get('threshold')},
- ui:{make:()=>mkEl('d-ls','<i></i><span></span>'),upd:(c,e,P)=>{place(c,e,P);const l=clamp(ENV.light/3,0,1);sty(e.firstChild,'background',`radial-gradient(circle,hsl(50 100% ${20+60*l}%) 0 35%,#0b0f11 37%)`);txt(e.lastChild,'LIGHT '+ENV.light.toFixed(2));}}});
+dv('LIGHTS',{n:'Light Sensor',w:180,ins:[...DEVC,...XY(20,20),['threshold','num',0.5,{h:'Below this light level the sensor reports Dark.'}],VIS],outs:[['level','num',undefined,{h:'How much lamp light reaches this spot.'}],['dark','bool'],['wentDark','trig',undefined,{l:'Went dark'}],['wentLight','trig',undefined,{l:'Went light'}]],
+ desc:'Measures the lamp light reaching its spot on the board. Closer lamps count more, and anything solid in between casts a shadow.',
+ ws:c=>{const B=c.B;c.st.lv=lightAt(B.x+B.w/2,B.y+B.h/2,c.n.id);const d=c.st.lv<c.get('threshold');if(c.st.d!==undefined&&d!==c.st.d)c.fire(d?'wentDark':'wentLight');c.st.d=d;},
+ val:{level:c=>Math.round((c.st.lv||0)*100)/100,dark:c=>(c.st.lv||0)<c.get('threshold')},
+ ui:{make:()=>mkEl('d-ls','<i></i><span></span>'),upd:(c,e,P)=>{place(c,e,P);const lv=c.st.lv||0,l=clamp(lv/1.5,0,1);sty(e.firstChild,'background',`radial-gradient(circle,hsl(50 100% ${20+60*l}%) 0 35%,#0b0f11 37%)`);txt(e.lastChild,'LIGHT '+lv.toFixed(2));}}});
 
 dv('GAUGE',{n:'Gauge',w:170,ins:[...DEVC,...XY(20,20),['value','num',0],['min','num',0],['max','num',100],['label','text','GAUGE'],['size','num',120],['color','color','#ff4d3f'],VIS],outs:[],desc:'An analog dial with a needle. The needle eases toward Value.',
  frame:(c,dt)=>{const mn=c.get('min'),mx=c.get('max');const t=mx===mn?0:clamp((c.get('value')-mn)/(mx-mn),0,1);c.st.t=(c.st.t??t)+(t-(c.st.t??t))*Math.min(1,dt/180);},
@@ -471,17 +543,17 @@ dv('PHYS',{n:'Physics Box',w:300,ins:[...DEVC,...XY(20,20),['spawn','trig',undef
    if(c.get('paddle')){const pw=c.get('paddleW'),px=clamp(c.get('paddleX'),0,1)*w;x.fillStyle='#d6e4e8';x.fillRect(px-pw/2,h-14,pw,7);}}}});
 function physAdd(c,x,y){const B=c.st.b||(c.st.b=[]);const r=clamp(c.get('size'),2,40);B.push({x:clamp(x,r,Math.max(r,c.get('w')-r)),y:clamp(y,r,c.get('h')-r),vx:(Math.random()-.5)*60,vy:0,r,c:co(c.get('color'),'color')});while(B.length>clamp(c.get('max')|0,1,300))B.shift();}
 // conveyor
-dv('CONVEY',{n:'Conveyor',w:300,ins:[...DEVC,...XY(20,20),['load','trig',undefined,{l:'Load item',h:'Puts a crate on the start of the belt.'}],['itemColor','color','#ff9442',{l:'Item colour'}],['itemValue','any',1,{l:'Item value',h:'Data carried by the crate. It comes out of Delivered value at the end.'}],['speed','num',60,{l:'Speed (px/s)',h:'Negative runs it backwards.'}],['run','bool',true],['length','num',260],['gate','bool',false,{l:'Stop gate',h:'Raises a gate in the middle that holds crates back.'}],VIS],
- outs:[['delivered','trig'],['dValue','any',undefined,{l:'Delivered value'}],['dColor','color',undefined,{l:'Delivered colour'}],['onBelt','num',undefined,{l:'On belt'}],['total','num',undefined,{l:'Delivered total'}],['atGate','bool',undefined,{l:'Crate at gate'}]],
- desc:'A moving belt that carries crates from left to right. Each crate carries a colour and a value, which come out the end when it is delivered.',
- init:c=>{c.st.it=[];c.st.n=0;c.st.o=0;},
- on:{load:c=>{const it=c.st.it||(c.st.it=[]);if(it.some(i=>i.x<22))return;it.push({x:0,c:co(c.get('itemColor'),'color'),v:c.get('itemValue')});}},
- frame:(c,dt)=>{c.st.o=(c.st.o||0)+(c.get('run')?c.get('speed'):0)*dt/1000;const it=c.st.it||[];if(!c.get('run')||!it.length)return;const L=Math.max(80,c.get('length')),sp=c.get('speed')*dt/1000,gx=L/2,g=c.get('gate');it.sort((a,b)=>b.x-a.x);let lim=Infinity,ag=false;
-  for(const i of it){let nx=i.x+sp;if(g&&i.x+20<=gx&&nx+20>gx){nx=gx-20;ag=true;}nx=Math.min(nx,lim-22);i.x=Math.max(0,nx);lim=i.x;}c.st.ag=ag;
-  const done=it.filter(i=>i.x>=L-20);if(done.length){c.st.it=it.filter(i=>i.x<L-20);for(const d of done){c.st.dv=d.v;c.st.dc=d.c;c.st.n=(c.st.n|0)+1;c.fire('delivered');}}},
- val:{dValue:c=>c.st.dv??'',dColor:c=>c.st.dc||'#000000',onBelt:c=>(c.st.it||[]).length,total:c=>c.st.n|0,atGate:c=>!!c.st.ag},
- ui:{make:()=>mkEl('d-conv','<div class="belt"></div><div class="its"></div><i class="gt"></i>'),upd:(c,e,P)=>{place(c,e,P);const L=Math.max(80,c.get('length'));sty(e,'width',L+'px');e.firstChild.style.backgroundPosition=`${(c.st.o||0)%24}px 0`;
-  const h=e.children[1],it=c.st.it||[];while(h.children.length<it.length)h.appendChild(document.createElement('b'));while(h.children.length>it.length)h.lastChild.remove();it.forEach((i,k)=>{const b=h.children[k];b.style.transform=`translateX(${i.x}px)`;sty(b,'background',i.c);});
+dv('CONVEY',{n:'Conveyor',w:300,ins:[...DEVC,...XY(20,20),['load','trig',undefined,{l:'Load crate',h:'Puts a crate on the start of the belt.'}],['itemColor','color','#ff9442',{l:'Crate colour'}],['itemValue','any',1,{l:'Crate value',h:'Data carried by the crate.'}],['speed','num',70,{l:'Speed (px/s)',h:'Negative runs it backwards.'}],['run','bool',true],['length','num',260],['gate','bool',false,{l:'Stop gate',h:'Raises a gate in the middle that holds things back.'}],VIS],
+ outs:[['delivered','trig',undefined,{h:'Something rode off the end of the belt.'}],['dValue','any',undefined,{l:'Delivered value'}],['dColor','color',undefined,{l:'Delivered colour'}],['onBelt','num',undefined,{l:'On belt'}],['total','num',undefined,{l:'Delivered total'}],['atGate','bool',undefined,{l:'Something at gate'}]],
+ desc:'A moving belt in the world. Anything that lands on it rides along, and falls off the far end. Load drops a crate on the start.',
+ init:c=>{c.st.n=0;c.st.o=0;},
+ on:{load:c=>{const B=c.B||WLD.rects.get(c.n.id);if(!B)return;const fwd=c.get('speed')>=0;const r=10;wSpawn(fwd?B.x+r+4:B.x+B.w-r-4,B.y+B.h-22-r-1,{r,kind:'crate',color:c.get('itemColor'),value:c.get('itemValue')});}},
+ frame:(c,dt)=>{c.st.o=(c.st.o||0)+(c.get('run')?c.get('speed'):0)*dt/1000;},
+ wb:(c,B,S)=>{S.push(wBox(c.n.id+':belt',B.x+B.w/2,B.y+B.h-14,B.w/2,8,0,{sv:c.get('run')?c.get('speed'):0,fr:.35,e:.05}));if(c.get('gate'))S.push(wBox(c.n.id+':gate',B.x+B.w/2,B.y+B.h-37,3,15,0,{e:.1}));},
+ ws:c=>{const B=c.B,b=WLD.S.get(c.n.id+':belt'),g=WLD.S.get(c.n.id+':gate');c.st.ob=b?b.hits.size:0;c.st.ag=!!(g&&g.hits.size);if(b)for(const o of b.hits)o.belt=c.n.id;const fwd=c.get('speed')>=0;
+  for(const o of WLD.objs)if(o.belt===c.n.id&&!o.dl&&(fwd?o.x>B.x+B.w:o.x<B.x)){o.dl=1;c.st.dv=o.value;c.st.dc=o.color;c.st.n=(c.st.n|0)+1;c.fire('delivered');}},
+ val:{dValue:c=>c.st.dv??'',dColor:c=>c.st.dc||'#000000',onBelt:c=>c.st.ob|0,total:c=>c.st.n|0,atGate:c=>!!c.st.ag},
+ ui:{make:()=>mkEl('d-conv','<div class="belt"></div><i class="gt"></i>'),upd:(c,e,P)=>{place(c,e,P);const L=Math.max(80,c.get('length'));sty(e,'width',L+'px');e.firstChild.style.backgroundPosition=`${(c.st.o||0)%24}px 0`;
   const gt=e.lastChild;gt.style.left=L/2+'px';gt.classList.toggle('up',!!c.get('gate'));}}});
 // gears
 dv('GEARS',{n:'Gear Train',w:260,ins:[...DEVC,...XY(20,20),['rpm','num',20,{l:'Input RPM'}],['ratio','num',2,{l:'Gear ratio',h:'How many times bigger the output gear is. 2 = half speed, double torque.'}],['color','color','#9aa7ad'],['size','num',50,{l:'Drive gear size'}],VIS],
@@ -564,9 +636,103 @@ dv('CONFETTI',{n:'Confetti Cannon',w:180,ins:[...DEVC,...XY(120,120),['fire','tr
   for(let i=0;i<n;i++){const p=document.createElement('b');const a=(-90+(Math.random()-.5)*sp)*Math.PI/180,v=120+Math.random()*220;p.style.background=rb?`hsl(${Math.random()*360} 90% 60%)`:col;
    p.style.setProperty('--tx',Math.cos(a)*v+'px');p.style.setProperty('--ty',Math.sin(a)*v+'px');p.style.setProperty('--rt',(Math.random()*720-360)+'deg');p.style.animationDuration=(900+Math.random()*700)+'ms';e.appendChild(p);setTimeout(()=>p.remove(),1700);}}}}});
 
-dv('ENVSET',{n:'Room Controls',w:180,ins:[['ambient','num',20,{l:'Room temp'}],['setTemp','trig',undefined,{l:'Set temp now'}],['temp','num',20,{l:'Temp to set'}]],outs:[['temp','num',undefined,{l:'Temperature'}],['light','num'],['wind','num']],
- desc:'Reads and nudges the shared room that Lamps, Fans, Heaters and sensors live in.',frame:c=>{ENV.ambient=c.get('ambient');},on:{setTemp:c=>{ENV.temp=c.get('temp');}},
- val:{temp:()=>Math.round(ENV.temp*10)/10,light:()=>Math.round(ENV.light*100)/100,wind:()=>Math.round(ENV.wind*100)/100}});
+def('ENVSET',{n:'World Settings',cat:'world',w:190,ins:[['gravity','num',900,{h:'How hard things fall. 0 makes everything float.'}],['ambient','num',20,{l:'Room temp'}],['drag','num',.15,{l:'Air drag',h:'How quickly moving things slow down in the air.'}],['fields','bool',true,{l:'Show light & wind',h:'Draws lamp glow, heat, wind and magnet fields on the board.'}],['clear','trig',undefined,{l:'Clear objects',h:'Removes every ball and crate.'}]],
+ outs:[['objects','num',undefined,{l:'Objects'}],['made','num',undefined,{l:'Ever made'}]],
+ desc:'Controls the world all the gadgets share: gravity, air, room temperature, and whether light and wind are drawn.',
+ frame:c=>{WLD.g=c.get('gravity');WLD.ambient=c.get('ambient');WLD.drag=Math.max(0,c.get('drag'));WLD.show=!!c.get('fields');},on:{clear:c=>worldReset()},
+ val:{objects:()=>WLD.objs.length,made:()=>WLD.made}});
+// ---- world hooks for existing gadgets
+const hsl2hex=(h,s,l)=>{s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return rgbHex(...[f(0),f(8),f(4)].map(x=>Math.round(x*255)));};
+Object.assign(D.PISTON,{desc:'A hydraulic ram that really pushes. Its head shoves balls and crates out of the way. Give it a number 0 to 1 (or on/off).',
+ wb:(c,B,S)=>{const L=Math.max(30,c.get('length')),p=c.st.p||0,a=ang(c.get('angle')),cs=Math.cos(a),sn=Math.sin(a),cx=B.x+B.w/2,cy=B.y+B.h/2,b0=-(L*2+30)/2;
+  const P=(lx,k,hw,hh,o)=>S.push(wBox(c.n.id+k,cx+cs*lx,cy+sn*lx,hw,hh,a,o));P(b0+L/2,':cyl',L/2,15);P(b0+L-4+(8+p*L)/2,':rod',(8+p*L)/2,5);P(b0+L+11+p*L,':head',7,19,{e:.4,opq:true});}});
+Object.assign(D.SERVO,{desc:'A motor arm that swings to an angle. The arm is solid, so it can bat balls, sweep crates and block paths.',
+ wb:(c,B,S)=>{const L=Math.max(10,c.get('length')),a=ang(c.st.a??c.get('angle'));S.push(wBox(c.n.id+':arm',B.x+B.w/2+Math.cos(a)*L/2,B.y+B.h/2+Math.sin(a)*L/2,L/2+9,8,a,{e:.5}));S.push(wBox(c.n.id+':hub',B.x+B.w/2,B.y+B.h/2,13,13,0));}});
+Object.assign(D.DOOR,{desc:'A door that slides open and shut. While closed it is solid and blocks objects and light.',
+ wb:(c,B,S)=>{const d=c.get('direction'),p=c.st.p||0;let x=B.x,y=B.y,w=B.w,h=B.h;if(d==='left')w*=1-p;else if(d==='right'){x+=w*p;w*=1-p;}else if(d==='up')h*=1-p;else{y+=h*p;h*=1-p;}if(w>2&&h>2)S.push(wBox(c.n.id,x+w/2,y+h/2,w/2,h/2,0,{opq:true}));}});
+D.ROBOARM.outs.push(...norm([['holding','bool'],['heldValue','any',undefined,{l:'Held value'}],['heldColor','color',undefined,{l:'Held colour'}],['grabbed','trig'],['dropped','trig']]));
+Object.assign(D.ROBOARM,{desc:'A two-joint robot arm with a working gripper. Close Grip near a ball or crate to pick it up, swing it somewhere, and open Grip to drop or throw it.',
+ wb:(c,B,S)=>{const U=Math.max(10,c.get('upper')),F_=Math.max(10,c.get('fore')),px=B.x+B.w/2,py=B.y+B.h-20,as=ang(c.st.s??c.get('shoulder')),af=as+ang(c.st.e??c.get('elbow'));
+  const ex=px+Math.cos(as)*U,ey=py+Math.sin(as)*U,gx=ex+Math.cos(af)*(F_+12),gy=ey+Math.sin(af)*(F_+12);
+  S.push(wBox(c.n.id+':up',px+Math.cos(as)*U/2,py+Math.sin(as)*U/2,U/2,8,as));S.push(wBox(c.n.id+':fo',ex+Math.cos(af)*F_/2,ey+Math.sin(af)*F_/2,F_/2,6,af));S.push(wBox(c.n.id+':base',px,B.y+B.h-12,30,12,0));
+  let o=c.st.ho&&WLD.objs.find(q=>q.id===c.st.ho&&!q.dead);if(c.st.ho&&!o){c.st.ho=0;}
+  if((c.st.g||0)>.85){if(!o){let best=null,bd=1e9;for(const q of WLD.objs){if(q.hold)continue;const d=Math.hypot(q.x-gx,q.y-gy)-q.r;if(d<16&&d<bd){bd=d;best=q;}}if(best){o=best;c.st.ho=o.id;o.drag=null;c.fire('grabbed');}}
+   if(o)o.hold={id:c.n.id,x:gx,y:gy};}
+  else if(o){o.hold=null;if(c.st.pg){o.vx=clamp((gx-c.st.pg.x)/WLD.fh,-1500,1500);o.vy=clamp((gy-c.st.pg.y)/WLD.fh,-1500,1500);}c.st.ho=0;c.fire('dropped');}
+  c.st.pg={x:gx,y:gy};c.st.hv=o?o.value:c.st.hv;c.st.hc=o?o.color:c.st.hc;}});
+Object.assign(D.ROBOARM.val,{holding:c=>!!c.st.ho,heldValue:c=>c.st.ho?c.st.hv??'':'',heldColor:c=>c.st.ho?c.st.hc||'#000000':'#000000'});
+{const u0=D.ARCADE.ui.upd;Object.assign(D.ARCADE,{desc:'A big round button that sinks when you press it. Anything that lands on it presses it too.',
+ ws:c=>{const s=WLD.S.get(c.n.id),t=!!(s&&s.hits.size);if(t&&!c.st.ot){c.st.n=(c.st.n|0)+1;c.fire('pressed');}if(!t&&c.st.ot)c.fire('released');c.st.ot=t;}});
+ D.ARCADE.val.held=c=>!!(c.st.h||c.st.ot);D.ARCADE.ui.upd=(c,e,P)=>{u0(c,e,P);e.classList.toggle('dn',!!(c.st.h||c.st.ot));};}
+Object.assign(D.LEVER,{desc:'A chunky lever. Click it to throw it, or hit it hard with a ball or crate.',ws:c=>{const s=WLD.S.get(c.n.id);if(s&&s.imp>220&&W.now-(c.st.lt||-1e9)>500){c.st.lt=W.now;lvSet(c,!c.st.s);}}});
+Object.assign(D.DICE,{desc:'Roll it with a trigger, by clicking it, or by hitting it with something. It tumbles for a moment, then lands.',ws:c=>{const s=WLD.S.get(c.n.id);if(s&&s.imp>150&&!(c.st.r>0))c.st.r=600;}});
+// ---- new world gadgets
+const bbox=(w,t,a)=>{const r=a*Math.PI/180;return[Math.abs(w*Math.cos(r))+Math.abs(t*Math.sin(r)),Math.abs(w*Math.sin(r))+Math.abs(t*Math.cos(r))];};
+dv('DROPPER',{n:'Dropper',w:190,ins:[...DEVC,...XY(20,20),['drop','trig',undefined,{h:'Drops (or fires) one object.'}],['kind','text','ball',opt('ball','crate')],['color','color','#ffd84a'],['size','num',10,{l:'Radius'}],['value','any',1,{h:'Data the object carries. Collectors, Pressure Plates, Lasers and Robot Arms can read it.'}],['speed','num',0,{l:'Launch speed',h:'0 just drops it. Try 600 to fire it like a cannon.'}],['angle','num',-90,{l:'Launch angle (°)',h:'-90 is straight down, 0 right, 90 up.'}],['rainbow','bool',false,{h:'Gives every object a new colour.'}],VIS],
+ outs:[['dropped','trig'],['count','num',undefined,{l:'Dropped'}]],
+ desc:'Puts balls and crates into the world, or fires them out like a cannon. Every object carries a colour and a value that other gadgets can read.',
+ on:{drop:c=>{const B=c.B||WLD.rects.get(c.n.id);if(!B)return;const a=ang(c.get('angle')),sp=Math.max(0,c.get('speed')),r=clamp(c.get('size'),3,40),d=Math.hypot(B.w,B.h)/2+r+2;
+  wSpawn(B.x+B.w/2+Math.cos(a)*d,B.y+B.h/2+Math.sin(a)*d,{r,kind:c.get('kind'),color:c.get('rainbow')?hsl2hex((c.st.n|0)*47%360,85,60):c.get('color'),value:c.get('value'),vx:Math.cos(a)*sp,vy:Math.sin(a)*sp});c.st.n=(c.st.n|0)+1;c.fire('dropped');}},
+ val:{count:c=>c.st.n|0},
+ ui:{make:()=>mkEl('d-drop','<i></i><b></b>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--dc',c.get('color'));e.lastChild.style.transform=`rotate(${-(+c.get('angle')||0)}deg)`;}}});
+dv('PLATFORM',{n:'Platform',w:220,ins:[...DEVC,...XY(20,20),['width','num',200],['thick','num',14,{l:'Thickness'}],['angle','num',0,{l:'Tilt (°)',h:'Tilt it to make a ramp.'}],['moveX','num',0,{l:'Move X',h:'Slides the platform sideways. Wire an Oscillator or Animator here to make it move.'}],['moveY','num',0,{l:'Move Y',h:'Moves it up (negative) or down. Great for lifts.'}],['belt','num',0,{l:'Surface speed',h:'Makes the top surface carry things like a conveyor.'}],['bounce','num',.2],['color','color','#9aa7ad'],VIS],
+ outs:[['touching','bool'],['count','num',undefined,{l:'Objects on it'}],['touched','trig']],
+ desc:'A solid beam in the world: a floor, wall, ramp or moving lift. Objects rest on it, roll down it and get carried by it. It also casts shadows.',
+ wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2+(+c.get('moveX')||0),B.y+B.h/2+(+c.get('moveY')||0),Math.max(4,c.get('width'))/2,Math.max(2,c.get('thick'))/2,ang(c.get('angle')),{e:Math.max(0,c.get('bounce')),sv:+c.get('belt')||0,opq:true,fr:.08}));},
+ ws:c=>{const s=WLD.S.get(c.n.id),n=s?s.hits.size:0;if(n&&!c.st.t)c.fire('touched');c.st.t=n>0;c.st.n=n;},val:{touching:c=>!!c.st.t,count:c=>c.st.n|0},
+ ui:{make:()=>mkEl('d-plat','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const w=Math.max(4,c.get('width')),t=Math.max(2,c.get('thick')),a=+c.get('angle')||0,[bw,bh]=bbox(w,t,a);sty(e,'width',Math.max(20,bw)+'px');sty(e,'height',Math.max(14,bh)+'px');
+  const i=e.firstChild;sty(i,'width',w+'px');sty(i,'height',t+'px');sty(i,'marginLeft',-w/2+'px');sty(i,'marginTop',-t/2+'px');sty(i,'--pc',c.get('color'));i.style.transform=`translate(${+c.get('moveX')||0}px,${+c.get('moveY')||0}px) rotate(${-a}deg)`;i.classList.toggle('belt',!!+c.get('belt'));}}});
+dv('BIN',{n:'Collector',w:180,ins:[...DEVC,...XY(20,20),['width','num',100],['height','num',70],['keep','bool',false,{l:'Keep inside',h:'Off: swallows everything that falls in. On: things pile up inside and are counted.'}],['color','color','#8fcf6a'],VIS],
+ outs:[['collected','trig'],['value','any',undefined,{l:'Last value'}],['color','color',undefined,{l:'Last colour'}],['count','num',undefined,{l:'Total'}],['sum','num',undefined,{l:'Sum of values'}],['inside','num']],
+ desc:'An open bin. Whatever falls in is collected, and its value and colour come out of the outputs. Great for scoring, sorting and counting.',
+ init:c=>{c.st.n=0;c.st.sum=0;},
+ wb:(c,B,S)=>{const id=c.n.id;S.push(wBox(id+':l',B.x+4,B.y+B.h/2,4,B.h/2));S.push(wBox(id+':r',B.x+B.w-4,B.y+B.h/2,4,B.h/2));S.push(wBox(id+':f',B.x+B.w/2,B.y+B.h-4,B.w/2,4));S.push(wBox(id+':in',B.x+B.w/2,B.y+B.h/2+4,B.w/2-9,B.h/2-9,0,{solid:false}));},
+ ws:c=>{const z=WLD.S.get(c.n.id+':in');if(!z)return;c.st.in=z.hits.size;for(const o of z.hits){if(o.hold||o.drag||o.inb===c.n.id)continue;o.inb=c.n.id;if(!c.get('keep'))o.dead=1;c.st.lv=o.value;c.st.lc=o.color;c.st.n=(c.st.n|0)+1;c.st.sum=(c.st.sum||0)+co(o.value,'num');c.fire('collected');}},
+ val:{value:c=>c.st.lv??'',color:c=>c.st.lc||'#000000',count:c=>c.st.n|0,sum:c=>+(c.st.sum||0).toFixed(4),inside:c=>c.st.in|0},
+ ui:{make:()=>mkEl('d-bin','<span></span>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',Math.max(30,c.get('width'))+'px');sty(e,'height',Math.max(24,c.get('height'))+'px');sty(e,'--bc',c.get('color'));txt(e.firstChild,c.st.n|0);}}});
+dv('PLATE',{n:'Pressure Plate',w:170,ins:[...DEVC,...XY(20,20),['width','num',90],['color','color','#e8a65a'],VIS],
+ outs:[['pressed','bool'],['down','trig',undefined,{l:'Pressed'}],['up','trig',undefined,{l:'Released'}],['count','num',undefined,{l:'Objects on it'}],['weight','num'],['value','any',undefined,{l:'Value on top'}],['color','color',undefined,{l:'Colour on top'}]],
+ desc:'A floor switch. It presses down while anything rests on it and tells you how many things, how heavy, and the value and colour of what is on top.',
+ ws:c=>{const s=WLD.S.get(c.n.id);const on=s?[...s.hits].filter(o=>o.y<s.cy):[];const p=on.length>0;if(p&&!c.st.p)c.fire('down');if(!p&&c.st.p)c.fire('up');c.st.p=p;c.st.n=on.length;c.st.w=on.reduce((a,o)=>a+o.m,0);if(p){const t=on.reduce((a,o)=>o.y<a.y?o:a);c.st.v=t.value;c.st.c=t.color;}},
+ val:{pressed:c=>!!c.st.p,count:c=>c.st.n|0,weight:c=>+(c.st.w||0).toFixed(2),value:c=>c.st.p?c.st.v??'':'',color:c=>c.st.p?c.st.c||'#000000':'#000000'},
+ ui:{make:()=>mkEl('d-plate','<i></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',Math.max(30,c.get('width'))+'px');sty(e,'--pc',c.get('color'));e.classList.toggle('dn',!!c.st.p);}}});
+function rayBox(x1,y1,dx,dy,len,s){const c=s.cos,sn=s.sin,ox=c*(x1-s.cx)+sn*(y1-s.cy),oy=-sn*(x1-s.cx)+c*(y1-s.cy),ux=c*dx+sn*dy,uy=-sn*dx+c*dy;let t0=0,t1=len;for(const[p,d,h]of[[ox,ux,s.hw],[oy,uy,s.hh]]){if(Math.abs(d)<1e-9){if(p<-h||p>h)return null;continue;}let u=(-h-p)/d,v=(h-p)/d;if(u>v)[u,v]=[v,u];t0=Math.max(t0,u);t1=Math.min(t1,v);if(t0>t1)return null;}return t0;}
+dv('LASER',{n:'Laser Tripwire',w:190,ins:[...DEVC,...XY(20,20),['on','bool',true],['direction','num',0,{l:'Aim (°)',h:'0 points right, 90 up, 180 left, 270 down.'}],['length','num',320,{l:'Range'}],['color','color','#ff3b3b'],VIS],
+ outs:[['blocked','bool'],['broken','trig',undefined,{l:'Beam broken'}],['cleared','trig',undefined,{l:'Beam clear'}],['distance','num'],['value','any',undefined,{l:'Hit value'}],['color','color',undefined,{l:'Hit colour'}]],
+ desc:'Shoots a beam across the board. It reports when anything crosses it, how far away it is, and the value and colour of the object that broke it.',
+ ws:c=>{const B=c.B;if(!c.get('on')){if(c.st.b)c.fire('cleared');c.st.b=false;c.st.d=0;return;}const a=ang(c.get('direction')),dx=Math.cos(a),dy=Math.sin(a),r=Math.hypot(B.w,B.h)/2+2,x=B.x+B.w/2+dx*r,y=B.y+B.h/2+dy*r,L=Math.max(10,c.get('length'));
+  let best=L,hit=null,obj=null;for(const o of WLD.objs){const fx=o.x-x,fy=o.y-y,t=fx*dx+fy*dy;if(t<0||t>best+o.r)continue;const pe=Math.abs(fx*dy-fy*dx);if(pe>o.r)continue;const tt=t-Math.sqrt(o.r*o.r-pe*pe);if(tt<best&&tt>=0){best=tt;obj=o;hit=1;}}
+  for(const s of WLD.S.values()){if(s.solid===false||s.k.split(':')[0]===c.n.id)continue;const t=rayBox(x,y,dx,dy,L,s);if(t!==null&&t<best){best=t;obj=null;hit=2;}}
+  const b=!!obj;if(b&&!c.st.b)c.fire('broken');if(!b&&c.st.b)c.fire('cleared');c.st.b=b;c.st.d=hit?best:L;if(obj){c.st.v=obj.value;c.st.c=obj.color;}
+  (WLD.beams||(WLD.beams=[])).push({x1:x,y1:y,x2:x+dx*best,y2:y+dy*best,col:co(c.get('color'),'color'),hit});},
+ val:{blocked:c=>!!c.st.b,distance:c=>Math.round(c.st.d||0),value:c=>c.st.b?c.st.v??'':'',color:c=>c.st.b?c.st.c||'#000000':'#000000'},
+ ui:{make:()=>mkEl('d-laser','<i></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--lc',c.get('color'));e.firstChild.style.transform=`rotate(${-(+c.get('direction')||0)}deg)`;e.classList.toggle('on',!!c.get('on'));}}});
+dv('MAGNET',{n:'Magnet',w:170,ins:[...DEVC,...XY(20,20),['on','bool',true],['strength','num',4500],['radius','num',200,{l:'Reach'}],['mode','text','attract',opt('attract','repel')],VIS],
+ outs:[['holding','num',undefined,{l:'Objects held'}],['active','bool']],
+ desc:'Pulls nearby balls and crates toward it (or pushes them away). Turn it off to let go.',
+ wf:(c,B,F)=>{if(c.get('on'))F.M.push({x:B.x+B.w/2,y:B.y+B.h/2,R:Math.max(20,c.get('radius')),str:c.get('strength'),rep:c.get('mode')==='repel',hold:Math.max(B.w,B.h)/2+16});},
+ ws:c=>{const B=c.B,x=B.x+B.w/2,y=B.y+B.h/2,R=Math.max(B.w,B.h)/2+24;c.st.n=c.get('on')?WLD.objs.filter(o=>Math.hypot(o.x-x,o.y-y)<R+o.r).length:0;},
+ val:{holding:c=>c.st.n|0,active:c=>!!c.get('on')},
+ ui:{make:()=>mkEl('d-mag','<b></b>'),upd:(c,e,P)=>{place(c,e,P);e.classList.toggle('on',!!c.get('on'));e.classList.toggle('rep',c.get('mode')==='repel');}}});
+dv('TURBINE',{n:'Wind Turbine',w:170,ins:[...DEVC,...XY(20,20),['size','num',80],['brake','bool',false],['color','color','#e6edf0'],VIS],
+ outs:[['rpm','num',undefined,{l:'RPM'}],['power','num',undefined,{h:'0 to 1: how much energy it is making.'}],['spinning','bool'],['turned','trig',undefined,{l:'Each turn'}]],
+ desc:'Spins when wind from a Fan reaches it. The stronger the wind, the more power it makes. Use it to sense airflow or to power other logic.',
+ ws:(c,B,h)=>{const w=windAt(B.x+B.w/2,B.y+B.h/2),tg=c.get('brake')?0:w/220;c.st.s=(c.st.s||0)+(tg-(c.st.s||0))*Math.min(1,h*1.2);const a=(c.st.a||0)+c.st.s*360*h;if(Math.floor(a/360)!==Math.floor((c.st.a||0)/360))c.fire('turned');c.st.a=a;},
+ val:{rpm:c=>Math.round((c.st.s||0)*60),power:c=>+clamp((c.st.s||0)/4,0,1).toFixed(3),spinning:c=>(c.st.s||0)>.05},
+ ui:{make:()=>mkEl('d-fan d-turb','<div class="fb"></div><i></i>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),b=e.firstChild;sty(e,'width',s+'px');sty(e,'height',s+'px');sty(e,'--fc',c.get('color'));
+  if(!b._n){b._n=3;b.innerHTML=rg(3).map(i=>`<span style="transform:rotate(${i*120}deg)"></span>`).join('');}b.style.transform=`rotate(${(c.st.a||0)%360}deg)`;}}});
+dv('BUMPER',{n:'Bouncer',w:170,ins:[...DEVC,...XY(20,20),['kick','trig',undefined,{h:'Launches whatever is touching the pad.'}],['power','num',900],['angle','num',90,{l:'Launch toward (°)',h:'90 launches straight up.'}],['auto','bool',false,{l:'Bounce on touch',h:'Launches anything the moment it touches, like a pinball bumper.'}],['width','num',90],['color','color','#e06c6c'],VIS],
+ outs:[['kicked','trig'],['hits','num']],
+ desc:'A spring pad. Fire Kick (or turn on Bounce on touch) and it launches anything sitting on it.',
+ on:{kick:c=>{c.st.k=1;}},
+ wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,Math.max(10,c.get('width'))/2,8,ang((+c.get('angle')||0)-90),{e:.2}));},
+ ws:c=>{const s=WLD.S.get(c.n.id);if(!s)return;const a=ang(c.get('angle')),nx=Math.cos(a),ny=Math.sin(a),pw=Math.max(0,c.get('power'));let k=false;
+  for(const o of s.hits){if(o.hold)continue;if(c.st.k||(c.get('auto')&&o.bmp!==c.n.id)){o.vx+=nx*pw;o.vy+=ny*pw;o.x+=nx*2;o.y+=ny*2;o.bmp=c.n.id;k=true;}}
+  for(const o of WLD.objs)if(o.bmp===c.n.id&&!s.hits.has(o))o.bmp=0;c.st.k=0;if(k){c.st.n=(c.st.n|0)+1;c.st.pop=W.now;c.fire('kicked');}},
+ val:{hits:c=>c.st.n|0},
+ ui:{make:()=>mkEl('d-bump','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const w=Math.max(10,c.get('width')),a=(+c.get('angle')||0)-90,[bw,bh]=bbox(w,16,a);sty(e,'width',Math.max(20,bw)+'px');sty(e,'height',Math.max(16,bh)+'px');sty(e,'--bc',c.get('color'));
+  const i=e.firstChild;sty(i,'width',w+'px');sty(i,'marginLeft',-w/2+'px');i.style.transform=`rotate(${-a}deg)`;e.classList.toggle('pop',W.now-(c.st.pop||-1e9)<120);}}});
+for(const k of ['DROPPER','PLATFORM','BIN','PLATE','LASER','MAGNET','TURBINE','BUMPER','CONVEY','PISTON','SERVO','ROBOARM','DOOR'])D[k].cat='world';
 def('UIBAR',{n:'UI Progress Bar',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['h','num',14],['value','num',0.5,{h:'0 is empty, 1 is full.'}],['color','color','#8fe35a'],VIS],outs:[],desc:'A bar that fills from 0 to 1.',
  ui:{make:()=>{const e=document.createElement('div');e.className='u-bar';e.innerHTML='<i></i>';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e.firstChild,'width',clamp(c.get('value'),0,1)*100+'%');sty(e.firstChild,'background',c.get('color'));}}});
 def('UICON',{n:'UI Console',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',300],['h','num',150],['text','text','',{h:'The line to add when Log fires.'}],['log','trig'],['clear','trig'],['color','color','#8fe35a'],['maxLines','num',100,{l:'Max lines'}],VIS],outs:[['lines','num'],['all','text',undefined,{l:'All text'}]],
@@ -625,18 +791,20 @@ function varInit(nm){let v=0;root&&root.each(r=>{if(r.d.id==='VAR'&&get(r,'name'
 function setVar(nm,v){W.vars[nm]=v;bump();root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)fire(r,'changed');});}
 let root=null;
 function rebuild(){const old=root;root=new Inst(P.g,null,old&&old.R);if(old&&W.q.length){const m=new Map();root.each(r=>m.set(r.n.id,r));W.q=W.q.map(q=>({...q,r:m.get(q.r.n.id)})).filter(q=>q.r);}}
-function resetMachine(){envReset();W.vars={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
+function resetMachine(){envReset();worldReset();W.vars={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
 
 /* ======================= DISPLAY ======================= */
 const dscr=$('#dscr'),UIE=new Map();
-function renderUI(){const dh=$('#disp').hidden;bump();const seen=new Set();
+function renderUI(){const dh=$('#disp').hidden;bump();const seen=new Set();const RQ=[];
  for(const r of root.R.values()){const u=r.d.ui;if(!u)continue;const id=r.n.id;
   if(isBoardDev(r.d)){const nd=editing?null:nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(!nd)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
    if(e.parentNode!==nd)nd.appendChild(e);try{u.upd(r.c,e,{board:true});}catch(err){}
+   RQ.push([id,e]);
    const n=byId(id);if(n){const L=layout.get(id),bw=Math.ceil(e.offsetWidth)+20,bh=Math.ceil(e.offsetHeight)+8;const nw=bw>r.d.w?bw:0;if(L&&(Math.abs((n.bw||0)-nw)>3||Math.abs((n.bh||80)-bh)>3)){n.bw=nw;n.bh=bh;rerenderNode(n);renderWires();}}continue;}
   if(dh)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
   const pid=co(get(r,'parent'),'ui');let host=dscr,flow=false;if(pid&&pid!==id){const pe=UIE.get(pid),pr=root.R.get(pid);if(pe&&pr&&pr.d.id==='UIPANEL'&&!e.contains(pe)){host=pe._box;flow=get(pr,'layout')!=='free';}}
   if(e.parentNode!==host)host.appendChild(e);try{u.upd(r.c,e,{flow});}catch(err){}}
+ const RR=new Map();for(const[id,e]of RQ){const n=byId(id);if(!n||n.min)continue;let ox=0,oy=0,el=e;while(el&&!el.classList.contains('node')){ox+=el.offsetLeft;oy+=el.offsetTop;el=el.offsetParent;}if(el)RR.set(id,{x:n.x+ox,y:n.y+oy,w:e.offsetWidth,h:e.offsetHeight});}WLD.rects=RR;
  for(const[id,e]of UIE)if(!seen.has(id)){if(!dh||isBoardDev(RT(id)?.d)){e.remove();UIE.delete(id);}}}
 let keysOn=false;
 const keyName=e=>e.code==='Space'?'Space':e.key.length===1?e.key.toUpperCase():e.key;
@@ -682,6 +850,22 @@ const EX={
   const l2=N('UILBL',920,1100,{size:22,w:260,text:''});L(p2,'ui',l2,'parent');L(f2,'out',l2,'text');
   const bp2=N('BEEP',700,1330,{freq:880,ms:60});L(bp,'pressed',bp2,'play');
   return{v:2,name:'Starter machine',g,chips:{},disp:{bg:'#050809'}};}},
+ world:{name:'Gadget World (v4)',make(){const{g,N,L}=mk();
+  N('NOTE',-700,-60,{text:'GADGET WORLD. Every gadget here has a real body on the board and they all affect each other.\n\nThe Dropper rains balls onto the ramp; they roll onto the Conveyor and into the Collector, which counts them. Flip the MAGNET lever to snatch balls off the ramp.\n\nOn the right, a Fan blows wind into a Wind Turbine. The turbine powers a Lamp, and a Light Sensor reads that light. Flip the FAN lever and watch the whole chain go dark.\n\nGrab any ball with the mouse and throw it. Drag gadgets around and things react.'});
+  const ck=N('CLOCK',-330,-40,{interval:1100},'Ball clock');const dr=N('DROPPER',0,-40,{rainbow:true,size:11,value:1});L(ck,'tick',dr,'drop');
+  const rp=N('PLATFORM',0,230,{width:360,angle:-12},'Ramp');
+  const mg=N('MAGNET',330,40,{radius:160,on:false});const lv1=N('LEVER',600,-40,{label:'MAGNET',color:'#8ab4f8'});L(lv1,'on',mg,'on');
+  const cv=N('CONVEY',390,440,{speed:90,length:300});
+  const bn=N('BIN',640,700,{width:120,height:80});
+  const ts=N('TEXTSCR',900,700,{font:6,size:30,color:'#8fcf6a',prefix:'Collected: ',width:260,align:'center'});L(bn,'count',ts,'text');
+  const lv2=N('LEVER',880,-40,{label:'FAN',color:'#43d9ea',initial:true});
+  const fn=N('FAN',1130,-40,{direction:0,speed:3,reach:380});L(lv2,'on',fn,'power');
+  const tb=N('TURBINE',1450,-40,{});
+  const lp=N('LAMP',1450,330,{color:'#ffd84a',range:420});L(tb,'power',lp,'brightness');
+  const ls=N('LIGHTS',1450,600,{threshold:.3});
+  const t2=N('TEXTSCR',1450,820,{font:5,size:20,color:'#ffd84a',prefix:'Light: ',decimals:2,width:240});L(ls,'level',t2,'text');
+  const ws=N('ENVSET',-330,250,{});
+  return{v:2,name:'Gadget World',g,chips:{},disp:{bg:'#050809'}};}},
  motion:{name:'Motion Lab (v3)',make(){const{g,N,L}=mk();
   N('NOTE',-420,0,{text:'MOTION LAB. Everything here moves on its own.\nOscillators make numbers swing, Animators glide between values with easing, Followers chase targets with springy physics.\nServo, Piston, Robot Arm, Gear Train, Conveyor and Physics Box are real moving parts on the board.\nClick inside the Physics Box to drop balls. Flip the lever to close the conveyor gate.'});
   const st=N('START',-420,330);
@@ -831,7 +1015,7 @@ function paste(at){if(!clipB)return;pushUndo();const m={};const minX=Math.min(..
 function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const r=stage.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  for(const n of G.nodes){const L=layout.get(n.id)||nodeLayout(n);x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+L.w);y1=Math.max(y1,n.y+L.h);}
  const dw=$('#disp').hidden||$('#disp').classList.contains('max')?0:Math.min($('#disp').offsetWidth+20,r.width*.5);
- const z=clamp(Math.min((r.width-dw-60)/(x1-x0||1),(r.height-90)/(y1-y0||1)),.6,1.1);view={z,x:Math.max(20,(r.width-dw-(x1-x0)*z)/2)-x0*z,y:56-y0*z+Math.max(0,(r.height-70-(y1-y0)*z)/2)};setView();}
+ const z=clamp(Math.min((r.width-dw-60)/(x1-x0||1),(r.height-90)/(y1-y0||1)),.3,1.1);view={z,x:Math.max(20,(r.width-dw-(x1-x0)*z)/2)-x0*z,y:56-y0*z+Math.max(0,(r.height-70-(y1-y0)*z)/2)};setView();}
 function zoomAt(f,cx,cy){const r=stage.getBoundingClientRect();cx??=r.left+r.width/2;cy??=r.top+r.height/2;const p=toWorld(cx,cy);view.z=clamp(view.z*f,.2,2.5);view.x=cx-r.left-p.x*view.z;view.y=cy-r.top-p.y*view.z;setView();}
 
 /* ======================= CHIPS ======================= */
@@ -905,6 +1089,11 @@ const STORE={
  ROBOARM:[['Shoulder','num',c=>+(c.st.s??0).toFixed(2),(c,v)=>{c.st.s=v;}],['Elbow','num',c=>+(c.st.e??0).toFixed(2),(c,v)=>{c.st.e=v;}]],
  PHYS:[['Balls','num',c=>(c.st.b||[]).length],['Paddle hits','num',c=>c.st.hits|0,(c,v)=>{c.st.hits=v|0;}]],
  CONVEY:[['Delivered total','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}],['On belt','num',c=>(c.st.it||[]).length]],
+ DROPPER:[['Dropped','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}]],
+ BIN:[['Total','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}],['Sum of values','num',c=>c.st.sum||0,(c,v)=>{c.st.sum=v;}]],
+ THERMO:[['Temperature','num',c=>+(c.st.t??20).toFixed(2),(c,v)=>{c.st.t=v;}]],
+ TURBINE:[['Speed (turns/s)','num',c=>+(c.st.s||0).toFixed(3),(c,v)=>{c.st.s=v;}]],
+ ENVSET:[['Objects in world','num',()=>WLD.objs.length]],
  SEQ:[['Step','num',c=>c.st.i|0,(c,v)=>{c.st.i=clamp(v|0,0,sqN(c)-1);}]],
  COUNTER:[['Value','num',c=>c.st.v??c.get('start'),(c,v)=>{c.st.v=v;}]],
  RANDOM:[['Value','num',c=>c.st.v??0,(c,v)=>{c.st.v=v;}]],
@@ -1152,7 +1341,7 @@ $('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.c
   case'import':modal(`<h2>Import</h2><p>Paste exported project text below. It replaces the current board (Undo brings it back).</p><textarea id="imT" spellcheck="false"></textarea><div class="rw"><button class="hb on" data-pa="doimp">Load it</button><button class="hb" data-close>Cancel</button></div>`);break;
   case'doimp':try{const p=JSON.parse($('#imT').value);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;pushUndo();loadProject(p);closeModal();}catch(err){a.textContent='That text is not a project';}break;}});
 $('#bHelp').onclick=()=>modal(`<h2>How it works</h2>
-<p><b>Wires carry two kinds of thing.</b> White arrow sockets are <b>triggers</b>: moments, like a button press or a clock tick. Coloured sockets carry <b>values</b> that are always there: cyan on/off, orange numbers, green text, pink colours, violet UI panels. Values of different kinds convert automatically; triggers only join triggers.</p>
+<p><b>The board is a world.</b> Gadgets in the World and Devices lists have real bodies where they sit on the board. Droppers make balls and crates that fall, roll and bounce; platforms, pistons, arms, conveyors and doors push them around; collectors, pressure plates and lasers sense them. Lamps light up the area around them, heaters warm it and fans blow wind. Grab any ball with the mouse and throw it. Open <b>Projects → Gadget World</b> to see it all working together.</p><p><b>Wires carry two kinds of thing.</b> White arrow sockets are <b>triggers</b>: moments, like a button press or a clock tick. Coloured sockets carry <b>values</b> that are always there: cyan on/off, orange numbers, green text, pink colours, violet UI panels. Values of different kinds convert automatically; triggers only join triggers.</p>
 <p><b>Every property is a socket.</b> Set it in the Inspector, or wire something into it to drive it live. A button's colour, a clock's interval, a label's text: all wireable.</p>
 <p><b>The Display</b> shows every UI node. Wire UI nodes into a UI Composer's Panel to group them, and set its layout to row, column or grid. Turn on Keys to send the keyboard to On Key nodes.</p>
 <p><b>Chips.</b> Select nodes and press Make chip. Wires crossing the selection become the chip's sockets. Open a chip to edit it; add Chip Input and Chip Output nodes to give it more sockets. Chips can hold chips, so you can build adders, registers, a CPU.</p>
@@ -1167,9 +1356,9 @@ $('#bInsp').onclick=()=>{$('#lib').classList.remove('open');$('#insp').classList
 /* ======================= LOOP & BOOT ======================= */
 let lastT=performance.now(),lastLive=0;
 function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
- if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}envStep(dt);
+ if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}try{worldStep(dt);}catch(e){console.error(e)}
   if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}
- try{renderUI();}catch(e){}
+ try{renderUI();}catch(e){}try{worldRender();}catch(e){console.error(e)}
  if(t-lastLive>90){lastLive=t;try{live();}catch(e){}}
  requestAnimationFrame(loop);}
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
@@ -1178,5 +1367,5 @@ loadProject(init&&init.g?init:EX.starter.make());
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
-window.__sf={get drag(){return drag},D,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G}};
+window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G}};
 }
