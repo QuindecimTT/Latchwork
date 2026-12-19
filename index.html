@@ -503,16 +503,16 @@ html[data-theme=night] .node.c-misc.note-n{background:#3d3824}html[data-theme=ni
 html[data-theme=night] .nsw.push.on{background:#4a2a1d}
 
 /* older palettes ride on the Studio layout */
-html[data-theme]:not([data-theme=night]):not([data-theme=light]):not([data-theme=dark]){--ac:var(--cy);--acink:var(--onink);--trs:var(--wh)}
+html[data-theme]:not([data-theme=night]):not([data-theme=glass]):not([data-theme=light]):not([data-theme=dark]){--ac:var(--cy);--acink:var(--onink);--trs:var(--wh)}
 html[data-theme] #top{background:none!important;border:0!important;box-shadow:none!important}
 html[data-theme=play] .tg,html[data-theme=play] aside,html[data-theme=play] #hud{border-radius:22px}
 html[data-theme=blue] .tg,html[data-theme=blue] aside,html[data-theme=blue] #hud,html[data-theme=blue] #disp{box-shadow:0 0 0 1.5px #fff}
 html[data-theme=term] .tg,html[data-theme=term] aside,html[data-theme=term] #hud,html[data-theme=term] #disp{border-radius:0;box-shadow:0 0 0 1px #1a6b28}
 html[data-theme] .nh{border-bottom-color:var(--ln)}
-html[data-theme]:not([data-theme=night]) .nh::before{display:none}
-html[data-theme]:not([data-theme=night]) #bRun.on{background:var(--ac);color:var(--acink)}
-html[data-theme]:not([data-theme=night]) .logo{background:var(--ac)}
-html[data-theme]:not([data-theme=night]) .li{background:var(--p2)}
+html[data-theme]:not([data-theme=night]):not([data-theme=glass]) .nh::before{display:none}
+html[data-theme]:not([data-theme=night]):not([data-theme=glass]) #bRun.on{background:var(--ac);color:var(--acink)}
+html[data-theme]:not([data-theme=night]):not([data-theme=glass]) .logo{background:var(--ac)}
+html[data-theme]:not([data-theme=night]):not([data-theme=glass]) .li{background:var(--p2)}
 
 /* ---------- smaller screens: panels become drawers ---------- */
 @media (max-width:1180px){:root{--lw:236px;--rw:284px}.cat{grid-template-columns:1fr}.brand h1 b{display:none}}
@@ -544,6 +544,76 @@ html[data-theme]:not([data-theme=night]) .li{background:var(--p2)}
 .thc.on{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 30%,transparent)}
 .offtag{border-radius:6px;padding:1px 6px!important}
 .ref{white-space:pre;overflow-x:auto;font-size:11px}
+
+/* Playground: title sits on a white pill now */
+html[data-theme=play] .brand h1{color:var(--ink);text-shadow:none}
+html[data-theme=play] .crumb{color:var(--dim)}
+html[data-theme=play] .logo{border-radius:12px;background:#1f2a44}
+
+/* ---------- Glass: frosted panes over a glowing aurora ---------- */
+html[data-theme=glass]{color-scheme:dark;--bg:#070a12;--stage:transparent;--dot:#ffffff14;
+ --p1:#ffffff17;--p2:#141b2c8c;--p3:#ffffff1f;--ln:#ffffff1f;--ln2:#ffffff33;--ink:#f3f6ff;--dim:#a7b2c9;
+ --ac:#7cdcff;--acink:#04121c;--cy:#5ab8ff;--tl:#4fe3c1;--rd:#ff6b7d;--or:#ffad5c;--gn:#6ef0a5;--yl:#ffe27a;--vi:#b69cff;--pk:#ff7ac8;--wh:#ffffff;
+ --wire:#ffffff38;--wtrig:#ffffff70;--hdr:transparent;--field:#ffffff12;--pin:#d6def0;--pinv:#8c98b3;--skbg:#0d1322;--trs:#ffffff;--hud:#ffffff17;
+ --psh:0 1px 0 #ffffff40 inset,0 0 0 1px #ffffff26 inset,0 24px 60px -16px #000000b0,0 0 40px -10px #7cdcff26}
+html[data-theme=glass] body{background:#070a12}
+html[data-theme=glass] #mid{background:
+ radial-gradient(40% 50% at 18% 22%,#2a7fff55,transparent 70%),
+ radial-gradient(35% 45% at 82% 18%,#ff5fb84a,transparent 70%),
+ radial-gradient(45% 55% at 70% 85%,#22e0b444,transparent 70%),
+ radial-gradient(30% 40% at 30% 85%,#8f7bff40,transparent 70%),#070a12;
+ background-size:140% 140%;animation:aur 28s ease-in-out infinite alternate}
+@keyframes aur{0%{background-position:0% 0%}50%{background-position:60% 30%}100%{background-position:100% 100%}}
+html[data-theme=glass] #mid::after{background:radial-gradient(ellipse at 50% 40%,transparent 50%,#0000008c 100%)}
+html[data-theme=glass] #stage{background-image:radial-gradient(circle,#ffffff1c 1px,transparent 1.5px)}
+html[data-theme=glass] .tg,html[data-theme=glass] aside,html[data-theme=glass] #hud,html[data-theme=glass] #disp,html[data-theme=glass] #qa,html[data-theme=glass] #ctx,html[data-theme=glass] .card,html[data-theme=glass] #sbanner,html[data-theme=glass] #stat{
+ background:linear-gradient(150deg,#ffffff26,#ffffff0a 45%,#ffffff12);backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);box-shadow:var(--psh)}
+html[data-theme=glass] #modal{background:#05070dcc}
+html[data-theme=glass] .logo{background:linear-gradient(145deg,#7cdcff,#5a7bff);box-shadow:0 0 18px #7cdcff80,0 1px 0 #fff8 inset}
+html[data-theme=glass] .brand h1{text-shadow:0 0 18px #7cdcff55}
+html[data-theme=glass] .hb.on{background:linear-gradient(180deg,#9be6ff,#5ccbff);color:var(--acink);box-shadow:0 0 18px #7cdcff99,0 1px 0 #fff9 inset}
+html[data-theme=glass] #bRun{background:linear-gradient(180deg,#ff9a7a,#ff5b8a);color:#fff;box-shadow:0 0 18px #ff6b8a88}
+html[data-theme=glass] #bRun.on{background:linear-gradient(180deg,#ffffff2e,#ffffff12);color:#fff;box-shadow:0 0 0 1px #6ef0a566 inset,0 0 22px #6ef0a540}
+html[data-theme=glass] #bDisp.on,html[data-theme=glass] #hud .hb.on{background:#ffffff24;color:#fff;box-shadow:0 0 0 1px #ffffff2e inset}
+html[data-theme=glass] .li{background:#ffffff0d;border-color:#ffffff1a;color:var(--ink)}
+html[data-theme=glass] .li:hover{background:#ffffff1a;border-color:color-mix(in srgb,var(--cc) 70%,transparent);box-shadow:0 0 16px -2px color-mix(in srgb,var(--cc) 60%,transparent)}
+html[data-theme=glass] .li i,html[data-theme=glass] .cat>b::before{box-shadow:0 0 8px var(--cc)}
+html[data-theme=glass] .node{background:linear-gradient(160deg,#ffffff1f,#ffffff08 40%,#0b1020a6);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);
+ box-shadow:0 1px 0 #ffffff4d inset,0 0 0 1px #ffffff26 inset,0 18px 40px -14px #000d,0 0 30px -12px color-mix(in srgb,var(--cc) 55%,transparent)}
+html[data-theme=glass] .node.sel{box-shadow:0 1px 0 #ffffff4d inset,0 0 0 1.5px var(--ac),0 0 26px #7cdcff70,0 18px 40px -14px #000d}
+html[data-theme=glass] .nh{background:linear-gradient(90deg,color-mix(in srgb,var(--cc) 22%,transparent),transparent 70%);border-bottom:1px solid #ffffff1c;color:#fff}
+html[data-theme=glass] .nh::before{box-shadow:0 0 10px var(--cc),0 0 2px #fff}
+html[data-theme=glass] .nh .cl{background:#ffffff1a;color:#fff}
+html[data-theme=glass] .sk{background:#0d1322;box-shadow:0 0 8px color-mix(in srgb,var(--wc) 80%,transparent)}
+html[data-theme=glass] .sk.lit{box-shadow:0 0 12px var(--wc)}
+html[data-theme=glass] .sk.ttrig{background:#fff;box-shadow:none;filter:drop-shadow(0 0 4px #fff)}
+html[data-theme=glass] .w .co{stroke-width:2.6}
+html[data-theme=glass] .w.on .gl{opacity:.45;stroke-width:12}
+html[data-theme=glass] .w.on .co{filter:drop-shadow(0 0 3px var(--wc))}
+html[data-theme=glass] .w.fire .gl{opacity:.7}
+html[data-theme=glass] .reg{background:color-mix(in srgb,var(--rc) 9%,transparent);border:1px solid color-mix(in srgb,var(--rc) 40%,transparent);box-shadow:0 0 40px -10px color-mix(in srgb,var(--rc) 50%,transparent) inset}
+html[data-theme=glass] .reg .rh{box-shadow:0 0 18px color-mix(in srgb,var(--rc) 70%,transparent)}
+html[data-theme=glass] .f,html[data-theme=glass] #q,html[data-theme=glass] .tgb,html[data-theme=glass] .ref,html[data-theme=glass] .cpk input[type=color]{background:#ffffff0f;border-color:#ffffff22;color:var(--ink);box-shadow:none}
+html[data-theme=glass] .f:focus,html[data-theme=glass] #q:focus{box-shadow:0 0 0 2px var(--ac),0 0 16px #7cdcff60;outline:0}
+html[data-theme=glass] .sec{border-top-color:#ffffff1c}
+html[data-theme=glass] .ibtns .hb,html[data-theme=glass] .card .rw .hb,html[data-theme=glass] .pmb>.hb{background:#ffffff14;box-shadow:0 0 0 1px #ffffff1f inset}
+html[data-theme=glass] .ibtns .hb.red,html[data-theme=glass] .pmb>.hb.red{background:#ff6b7d2e;color:#ffb3bd}
+html[data-theme=glass] .pulse{background:linear-gradient(180deg,#ffffff30,#ffffff10);color:#fff;box-shadow:0 0 0 1px #ffffff30 inset}
+html[data-theme=glass] .pulse:active{background:var(--ac);color:var(--acink);box-shadow:0 0 16px var(--ac)}
+html[data-theme=glass] .nsw{background:#ffffff0d;border-color:#ffffff22;color:var(--dim)}
+html[data-theme=glass] .nsw.on{border-color:var(--ac);color:#fff;box-shadow:0 0 14px #7cdcff55}
+html[data-theme=glass] .nsw i{background:#ffffff1f}
+html[data-theme=glass] .codep{background:#00000059;color:#dfe6f5}
+html[data-theme=glass] .node.c-misc.note-n{background:linear-gradient(160deg,#ffe27a2e,#ffe27a0d)}
+html[data-theme=glass] .node.c-misc.note-n .nh{background:#ffe27a1f;border-color:#ffe27a33}
+html[data-theme=glass] .note{color:#fff3c4}
+html[data-theme=glass] #dscr{background:#03050acc;box-shadow:0 0 0 1px #ffffff1c,0 0 30px -6px #7cdcff40}
+html[data-theme=glass] #dh::before{box-shadow:0 0 10px var(--vi)}
+html[data-theme=glass] #ptip{background:#0e1424e6;color:#f3f6ff;backdrop-filter:blur(16px);box-shadow:0 0 0 1px #ffffff26,0 10px 30px #000a}
+html[data-theme=glass] #ptip b{color:var(--ac)}
+html[data-theme=glass] #warn.toast{background:#ffffff26;color:#fff;backdrop-filter:blur(20px)}
+html[data-theme=glass] .thc{background:#ffffff0d}
+@media (prefers-reduced-motion:reduce){html[data-theme=glass] #mid{animation:none}}
 
 </style></head><body>
 <div id="app">

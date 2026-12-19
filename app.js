@@ -814,9 +814,11 @@ function keyEv(e,down){const k=keyName(e);let hit=false;root.each(r=>{if(r.d.id!
 const KEY='signal-foundry-sandbox-v2',SLOTS='signal-foundry-slots-v2',PREF='signal-foundry-prefs-v2';
 let P=null,PR={tt:1,disp:{x:null,y:null,w:500,h:360,hidden:false}};
 try{const x=JSON.parse(localStorage.getItem(PREF));if(x)PR=Object.assign(PR,x);}catch(e){}
+if((PR.tv|0)<5){PR.theme='scifi';PR.tv=5;}
 const THEMES=[
  {id:'scifi',n:'Studio',d:'Ivory hardware modules over a dark graphite workbench.',pv:['#1d1c1a','#fbf9f4','#ff5b23','#3d9bff','#44c479']},
  {id:'night',n:'Studio Night',d:'The same studio with the lights down: warm charcoal cards.',pv:['#161513','#312f2a','#ff5b23','#3d9bff','#44c479']},
+ {id:'glass',n:'Glass',d:'Frosted glass panes over a slow, glowing aurora.',pv:['#0b1430','#ffffff26','#7cdcff','#ff7ac8','#6ef0a5']},
  {id:'play',n:'Playground',d:'Bright, bubbly and chunky. Big rounded buttons and candy colours.',pv:['#8fd3ff','#ffffff','#ff3ea5','#ffc61a','#00a8ff']},
  {id:'synth',n:'Synthwave',d:'Neon pink and cyan over a sunset grid.',pv:['#140726','#2a1450','#ff4fd8','#00f0ff','#ffe74c']},
  {id:'blue',n:'Blueprint',d:'White ink on an engineer\'s drafting sheet.',pv:['#0b3d91','#0f4fae','#ffffff','#ffd180','#ccff90']},
