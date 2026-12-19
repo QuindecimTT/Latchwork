@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#1d1c1a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>Signal Foundry</title>
 <meta name="claude:search" content="Signal Foundry, a sandbox node editor game in a Studio look. Ivory rounded node cards and floating panels sit over a dark graphite workbench, with colour-coded glowing cables, a warm orange accent and a bezel-framed display. Players wire nodes like clocks, logic gates AND OR XOR, math, text, memory, UI and physical gadgets such as droppers, conveyors, magnets and lamps to build working machines and computers, and use a game kit (a controllable player, coins, spikes, enemies, checkpoints, goal flags, particles, sound effects, camera) with a Play mode to build and play platformer levels.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -669,6 +669,40 @@ body.play #mid::after{background:radial-gradient(ellipse at 50% 45%,transparent 
 #bPlay{font-weight:600}
 #bPlay.on{background:var(--ac);color:var(--acink)}
 
+/* ---------- v6.1 touch & mobile ---------- */
+body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.libhd,#inspX,#shade{display:none}
+.pin.pend .sk{box-shadow:0 0 0 4px var(--ac),0 0 16px var(--ac);animation:lvp 1s infinite}
+body.wiring .sk{box-shadow:0 0 0 3px color-mix(in srgb,var(--wc) 35%,transparent)}
+body.touch .li{touch-action:pan-y}
+@media (pointer:coarse){.sk::after{inset:-4px -16px}.li{min-height:46px}#hud .hb{height:44px}#ctx button{padding:12px 12px;font-size:15px}#qal button{padding:12px 10px;font-size:15px}}
+#top{top:calc(12px + env(safe-area-inset-top))}
+@media (max-width:900px){
+ #lib{position:fixed;inset:0;top:0!important;bottom:0!important;width:auto!important;border-radius:0;transform:translateY(102%);padding:calc(env(safe-area-inset-top) + 10px) 14px calc(24px + env(safe-area-inset-bottom));z-index:60;transition:transform .28s cubic-bezier(.2,.8,.25,1)}
+ #lib.open{transform:none}
+ .libhd{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-10px;z-index:2;background:var(--p1);padding:8px 2px 10px;margin:-2px 0 4px}
+ .libhd b{font:650 22px var(--tf);letter-spacing:-.01em}
+ .libhd .hb{background:var(--ac);color:var(--acink);min-width:84px}
+ #lib .cat{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+ #insp{position:fixed;left:0!important;right:0!important;top:auto!important;bottom:0!important;height:min(66vh,600px);width:auto!important;border-radius:24px 24px 0 0;transform:translateY(104%);z-index:60;padding:52px 18px calc(24px + env(safe-area-inset-bottom));transition:transform .28s cubic-bezier(.2,.8,.25,1)}
+ #insp::before{content:'';position:absolute;top:12px;left:50%;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--ln2)}
+ #insp.open{transform:none}
+ #insp.open+#inspX{display:inline-flex;position:fixed;right:14px;bottom:calc(min(66vh,600px) - 50px);z-index:61;background:var(--ac);color:var(--acink);height:36px}
+ #shade{position:fixed;inset:0;background:#0007;z-index:55;backdrop-filter:blur(2px)}
+ #app:has(#insp.open) #shade{display:block}
+ #hud{bottom:calc(12px + env(safe-area-inset-bottom))}
+ body.play{--tt:76px}
+ body.play #disp{width:min(340px,calc(100% - 24px))!important;height:150px!important;left:auto!important;right:12px!important;top:calc(var(--tt) + env(safe-area-inset-top))!important}
+}
+#gpad{display:none;position:fixed;left:0;right:0;bottom:0;padding:0 20px calc(22px + env(safe-area-inset-bottom));justify-content:space-between;align-items:flex-end;z-index:45;pointer-events:none}
+body.play.touch #gpad{display:flex}
+#gpad>div{display:flex;gap:14px;pointer-events:auto;align-items:flex-end}
+#gpad button{width:76px;height:76px;border-radius:50%;border:0;background:#ffffff1f;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;box-shadow:0 0 0 1.5px #ffffff40 inset,0 10px 24px #0007;display:grid;place-items:center;touch-action:none;transition:transform .06s,background .06s}
+#gpad .gp-j{width:94px;height:94px;background:color-mix(in srgb,var(--ac) 72%,transparent);box-shadow:0 0 0 1.5px #ffffff55 inset,0 10px 30px color-mix(in srgb,var(--ac) 45%,transparent)}
+#gpad .gp-s{width:50px;height:50px;font:700 15px var(--bf);margin-bottom:24px}
+#gpad button.dn{transform:scale(.9);background:#ffffff3d}
+#gpad .gp-j.dn{background:var(--ac)}
+
 </style></head><body>
 <div id="app">
 <header id="top">
@@ -693,7 +727,7 @@ body.play #mid::after{background:radial-gradient(ellipse at 50% 45%,transparent 
   <button class="hb mob" id="bInsp">Inspect</button>
  </div>
 </header>
-<aside id="lib"><input id="q" type="search" placeholder="Search nodes" aria-label="Search nodes"><div id="libl"></div></aside>
+<aside id="lib"><div class="libhd"><b>Add a node</b><button class="hb" id="libX">Done</button></div><input id="q" type="search" placeholder="Search nodes" aria-label="Search nodes"><div id="libl"></div></aside>
 <div id="mid">
  <div id="stage">
   <div id="world"><div id="regions"></div><svg id="wires"><g id="wg" transform="translate(5000 5000)"></g></svg><div id="nodes"></div><svg id="wires2"><g id="wdots" transform="translate(5000 5000)"></g></svg><svg id="wlayer"><defs></defs><g id="wfx"></g><g id="wobj"></g></svg></div>
@@ -706,7 +740,7 @@ body.play #mid::after{background:radial-gradient(ellipse at 50% 45%,transparent 
  <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="dstop"><b>Machine stopped</b><span>Buttons and gadgets won't respond until it runs.</span><button class="hb on" data-run>▶ Run</button></div><div id="drs"></div></div>
  <div id="ctx"></div><div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
 </div>
-<aside id="insp"></aside>
+<aside id="insp"></aside><button class="hb" id="inspX" aria-label="Close properties">Done</button><div id="shade"></div>
 </div>
 <div id="ptip"></div>
 <div id="modal" hidden><div class="card" id="mc"></div></div>
