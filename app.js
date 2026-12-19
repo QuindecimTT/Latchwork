@@ -70,7 +70,7 @@ function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=
  ex(prog);}
 
 /* ======================= NODE LIBRARY ======================= */
-const CATS={ev:'Events & timing',world:'World',motion:'Motion',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
+const CATS={ev:'Events & timing',game:'Game kit',world:'World',motion:'Motion',logic:'Logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
 const D={};
 const S=(k,t,d,o)=>({k,t,d:d===undefined?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
 const norm=a=>(a||[]).map(x=>Array.isArray(x)?S(...x):x);
@@ -314,7 +314,7 @@ function envStep(dt){const s=dt/1000;ENV.light=ENV._l;ENV.wind=ENV._w;ENV.temp+=
 function envReset(){Object.assign(ENV,{temp:ENV.ambient,light:0,wind:0,_h:0,_c:0,_l:0,_w:0});}
 const DEVC=[...UIC];
 const dv=(id,o)=>{o.cat='dev';o.ins=(o.ins||[]).filter(x=>!['parent','x','y','visible'].includes(Array.isArray(x)?x[0]:x.k));def(id,o);};
-const isBoardDev=d=>d&&(d.cat==='dev'||d.cat==='world')&&d.ui;
+const isBoardDev=d=>d&&(d.cat==='dev'||d.cat==='world'||d.cat==='game')&&d.ui;
 const mkEl=(cls,html)=>{const e=document.createElement('div');e.className='dv '+cls;if(html)e.innerHTML=html;return e;};
 const txt=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t;};
 function dragVal(e,id,fn){e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;ev.preventDefault();ev.stopPropagation();e.setPointerCapture?.(ev.pointerId);fn(r,ev,'down');
@@ -324,11 +324,11 @@ const NOTE_N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 // ================= v4: THE WORLD =================
 // Every gadget on the board has a real body at its spot on the board. Objects (balls and crates)
 // fall, roll, get pushed, carried, blown and collected. Lamps light, heaters warm and fans blow the area around them.
-const WLD={objs:[],rects:new Map(),prev:new Map(),S:new Map(),F:{L:[],H:[],Wd:[],M:[]},g:900,ambient:20,drag:.15,show:true,fh:.016,made:0,floor:4000};
+const WLD={pts:[],ents:[],objs:[],rects:new Map(),prev:new Map(),S:new Map(),F:{L:[],H:[],Wd:[],M:[]},g:900,ambient:20,drag:.15,show:true,fh:.016,made:0,floor:4000};
 const ang=d=>-(+d||0)*Math.PI/180; // gadget angles: degrees, 0 = right, 90 = up
 function wBox(k,cx,cy,hw,hh,a,o){return Object.assign({k,cx,cy,hw:Math.max(1,hw),hh:Math.max(1,hh),a:a||0},o||{});}
 function wDefaultBox(c,B,S,o){S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2,B.h/2,0,o));}
-function wSpawn(x,y,o){if(WLD.objs.length>=260){const z=WLD.objs.shift();z.el&&z.el.remove();}const r=clamp(+o.r||10,3,40);
+function wSpawn(x,y,o){if(WLD.objs.length>=260){const i=WLD.objs.findIndex(q=>q.kind!=='hero');const z=WLD.objs.splice(Math.max(0,i),1)[0];z.el&&z.el.remove();}const r=clamp(+o.r||10,3,40);
  const ob={id:++WLD.made,x:x+(Math.random()-.5)*2,y,vx:(+o.vx||0)+(Math.random()-.5)*30,vy:+o.vy||0,r,kind:o.kind==='crate'?'crate':'ball',color:co(o.color??'#ffd84a','color'),value:o.value??'',rot:0,m:(r/10)**2*(o.kind==='crate'?1.6:1)};WLD.objs.push(ob);return ob;}
 function wFall(t){return t>=1?0:1-t*t;}
 function segBox(x1,y1,x2,y2,s){const c=Math.cos(s.a),sn=Math.sin(s.a);const L=(x,y)=>[c*(x-s.cx)+sn*(y-s.cy),-sn*(x-s.cx)+c*(y-s.cy)];const[a1,b1]=L(x1,y1),[a2,b2]=L(x2,y2);let t0=0,t1=1;
@@ -343,14 +343,14 @@ function wCollide(o,s){const dx=o.x-s.cx,dy=o.y-s.cy,c=s.cos,sn=s.sin,lx=c*dx+sn
  const nx=c*nlx-sn*nly,ny=sn*nlx+c*nly;o.x+=nx*pen;o.y+=ny*pen;
  let bvx=0,bvy=0;if(s.p){const wx=s.cx+c*qx-sn*qy,wy=s.cy+sn*qx+c*qy,pc=Math.cos(s.p.a),ps=Math.sin(s.p.a);bvx=clamp((wx-(s.p.cx+pc*qx-ps*qy))/WLD.fh,-1500,1500);bvy=clamp((wy-(s.p.cy+ps*qx+pc*qy))/WLD.fh,-1500,1500);}
  if(s.sv&&nly<-.5){bvx+=c*s.sv;bvy+=sn*s.sv;}
- let rvx=o.vx-bvx,rvy=o.vy-bvy;const vn=rvx*nx+rvy*ny;if(vn<0){const e=s.e??.25;rvx-=(1+e)*vn*nx;rvy-=(1+e)*vn*ny;if(-vn>(s.imp||0))s.imp=-vn;}
- const vt=rvx*-ny+rvy*nx,fr=(s.fr??.06)*(o.kind==='crate'?.35:.12);rvx-=-ny*vt*fr;rvy-=nx*vt*fr;o.vx=bvx+rvx;o.vy=bvy+rvy;if(ny<-.5)o.ground=1;}
+ let rvx=o.vx-bvx,rvy=o.vy-bvy;const vn=rvx*nx+rvy*ny;if(vn<0){const e=o.kind==='hero'?0:s.e??.25;rvx-=(1+e)*vn*nx;rvy-=(1+e)*vn*ny;if(-vn>(s.imp||0))s.imp=-vn;}
+ const vt=rvx*-ny+rvy*nx,fr=o.kind==='hero'?0:(s.fr??.06)*(o.kind==='crate'?.35:.12);rvx-=-ny*vt*fr;rvy-=nx*vt*fr;o.vx=bvx+rvx;o.vy=bvy+rvy;if(ny<-.5)o.ground=1;}
 function worldStep(dt){const h=Math.min(dt,40)/1000;if(h<=0||!root)return;WLD.fh=h;const S=[],F={L:[],H:[],Wd:[],M:[]};let fl=-1e9;
  root.each(r=>{const d=r.d;if(!isBoardDev(d))return;const B=WLD.rects.get(r.c.n.id);if(!B)return;r.c.B=B;fl=Math.max(fl,B.y+B.h);try{if(d.wb)d.wb(r.c,B,S);else wDefaultBox(r.c,B,S);if(d.wf)d.wf(r.c,B,F);}catch(e){}});
  WLD.floor=fl+1600;for(const s of S){s.hits=new Set();s.imp=0;s.cos=Math.cos(s.a);s.sin=Math.sin(s.a);s.R=Math.hypot(s.hw,s.hh);s.p=WLD.prev.get(s.k)||null;}
  WLD.S=new Map(S.map(s=>[s.k,s]));WLD.F=F;
  const O=WLD.objs,n=4,sh=h/n,wv={x:0,y:0},dr=Math.max(0,1-WLD.drag*h);
- for(const o of O){o.ground=0;if(o.hold||o.drag)continue;windAt(o.x,o.y,wv);o.vx+=wv.x/o.m*h;o.vy+=wv.y/o.m*h;
+ for(const o of O){o.gnd=o.ground;o.ground=0;if(o.kind==='hero'&&!o.hold&&!o.drag)heroCtl(o,h);if(o.hold||o.drag)continue;windAt(o.x,o.y,wv);o.vx+=wv.x/o.m*h;o.vy+=wv.y/o.m*h;
   for(const m of F.M){const dx=m.x-o.x,dy=m.y-o.y,d=Math.hypot(dx,dy);if(d<m.R&&d>1){const a=m.str*(1-d/m.R)/o.m*(m.rep?-1:1);o.vx+=dx/d*a*h;o.vy+=dy/d*a*h;if(!m.rep){const k=Math.max(0,1-4*h*(1-d/m.R));o.vx*=k;o.vy*=k;}if(!m.rep&&d<m.hold+o.r*2){o.vx*=.8;o.vy*=.8;}}}
   o.vx*=dr;o.vy*=dr;}
  for(let it=0;it<n;it++){for(const o of O){
@@ -361,11 +361,11 @@ function worldStep(dt){const h=Math.min(dt,40)/1000;if(h<=0||!root)return;WLD.fh
   for(let i=0;i<O.length;i++){const a=O[i];for(let j=i+1;j<O.length;j++){const b=O[j],dx=b.x-a.x,dy=b.y-a.y,m=a.r+b.r;if(Math.abs(dx)>m||Math.abs(dy)>m)continue;const d=Math.hypot(dx,dy);if(d<=0||d>=m)continue;
    const nx=dx/d,ny=dy/d,o_=(m-d),wa=b.m/(a.m+b.m),wb=a.m/(a.m+b.m);if(!a.hold&&!a.drag){a.x-=nx*o_*wa;a.y-=ny*o_*wa;}if(!b.hold&&!b.drag){b.x+=nx*o_*wb;b.y+=ny*o_*wb;}
    const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const im=-(1.3)*rv/(1/a.m+1/b.m);a.vx-=im*nx/a.m;a.vy-=im*ny/a.m;b.vx+=im*nx/b.m;b.vy+=im*ny/b.m;}if(ny>.5)a.ground=1;}}}
- for(const o of O){if(o.kind==='ball')o.rot+=o.vx*h/o.r;if(o.y>WLD.floor||!isFinite(o.x+o.y))o.dead=1;}
+ for(const o of O){if(o.kind==='ball')o.rot+=o.vx*h/o.r;if(o.y>WLD.floor||!isFinite(o.x+o.y)){if(o.kind==='hero'&&isFinite(o.x+o.y))o.kill=1;else o.dead=1;}if(o.sq)o.sq*=Math.max(0,1-10*h);}
  WLD.prev=new Map(S.map(s=>[s.k,{cx:s.cx,cy:s.cy,a:s.a}]));
- WLD.beams=[];root.each(r=>{if(r.d.ws&&r.c.B&&WLD.rects.has(r.c.n.id)){bump();try{r.d.ws(r.c,r.c.B,h);}catch(e){}}});
- if(O.some(o=>o.dead)){for(const o of O)if(o.dead&&o.el)o.el.remove();WLD.objs=O.filter(o=>!o.dead);}}
-function worldReset(){for(const o of WLD.objs)o.el&&o.el.remove();WLD.objs=[];WLD.prev=new Map();WLD.F={L:[],H:[],Wd:[],M:[]};WLD.S=new Map();}
+ WLD.beams=[];WLD.ents=[];root.each(r=>{if(r.d.ws&&r.c.B&&WLD.rects.has(r.c.n.id)){bump();try{r.d.ws(r.c,r.c.B,h);}catch(e){}}});
+ ptsStep(h);if(O.some(o=>o.dead)){for(const o of O)if(o.dead&&o.el)o.el.remove();WLD.objs=O.filter(o=>!o.dead);}}
+function worldReset(){for(const o of WLD.objs)o.el&&o.el.remove();WLD.objs=[];WLD.pts=[];WLD.ents=[];WLD.prev=new Map();WLD.F={L:[],H:[],Wd:[],M:[]};WLD.S=new Map();}
 const SVGN='http://www.w3.org/2000/svg',svgEl=(t,a)=>{const e=document.createElementNS(SVGN,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
 function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelector('#wfx'),ob=L.querySelector('#wobj'),defs=L.querySelector('defs');
  const grad=col=>{const id='lg'+col.replace(/[^0-9a-z]/gi,'');if(!defs.querySelector('#'+id)){const g=svgEl('radialGradient',{id});g.innerHTML=`<stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset=".35" stop-color="${col}" stop-opacity=".18"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>`;defs.appendChild(g);}return`url(#${id})`;};
@@ -378,9 +378,10 @@ function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelecto
   for(const m of F.M)h+=`<circle cx="${m.x}" cy="${m.y}" r="${m.R}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1.5" stroke-dasharray="4 8" opacity=".5"/><circle cx="${m.x}" cy="${m.y}" r="${m.R*.6}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1" stroke-dasharray="3 9" opacity=".35"/>`;}
  for(const b of WLD.beams||[])h+=`<line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="6" opacity=".25" stroke-linecap="round"/><line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="2" stroke-linecap="round"/>${b.hit?`<circle cx="${b.x2}" cy="${b.y2}" r="5" fill="${b.col}" opacity=".8"/>`:''}`;
  if(fx._h!==h){fx._h=h;fx.innerHTML=h;}
- for(const o of WLD.objs){if(!o.el){const g=svgEl('g',{'data-o':o.id,class:'wo'});g.innerHTML=o.kind==='crate'?`<rect x="${-o.r}" y="${-o.r}" width="${2*o.r}" height="${2*o.r}" rx="${o.r*.2}"/><path d="M${-o.r*.7} ${-o.r*.7}L${o.r*.7} ${o.r*.7}M${o.r*.7} ${-o.r*.7}L${-o.r*.7} ${o.r*.7}" class="x"/><text y="${o.r*.32}" font-size="${Math.max(7,o.r*.9)}"></text>`:`<circle r="${o.r}"/><path d="M${-o.r*.75} 0A${o.r*.75} ${o.r*.75} 0 0 1 ${o.r*.75} 0" class="x"/>`;ob.appendChild(g);o.el=g;}
+ renderEnts(L);
+ for(const o of WLD.objs){if(!o.el){const g=svgEl('g',{'data-o':o.id,class:'wo'+(o.kind==='hero'?' hero':'')});g.innerHTML=o.kind==='hero'?heroSVG(o):o.kind==='crate'?`<rect x="${-o.r}" y="${-o.r}" width="${2*o.r}" height="${2*o.r}" rx="${o.r*.2}"/><path d="M${-o.r*.7} ${-o.r*.7}L${o.r*.7} ${o.r*.7}M${o.r*.7} ${-o.r*.7}L${-o.r*.7} ${o.r*.7}" class="x"/><text y="${o.r*.32}" font-size="${Math.max(7,o.r*.9)}"></text>`:`<circle r="${o.r}"/><path d="M${-o.r*.75} 0A${o.r*.75} ${o.r*.75} 0 0 1 ${o.r*.75} 0" class="x"/>`;ob.appendChild(g);o.el=g;}
   if(o.el._c!==o.color){o.el._c=o.color;o.el.style.setProperty('--oc',o.color);}if(o.kind==='crate'){const tx=o.el.lastChild,v=String(o.value??'');if(tx.textContent!==v.slice(0,4))tx.textContent=v.slice(0,4);}
-  o.el.setAttribute('transform',`translate(${o.x.toFixed(1)} ${o.y.toFixed(1)})${o.kind==='ball'?` rotate(${(o.rot*57.3%360).toFixed(1)})`:''}`);o.el.classList.toggle('held',!!(o.hold||o.drag));}}
+  if(o.kind==='hero'){const sq=o.sq||0,st=clamp(-o.vy/2400,-.12,.12)*(o.gnd?0:1),sx=1+sq-st,sy=1-sq+st;o.el.setAttribute('transform',`translate(${o.x.toFixed(1)} ${(o.y+o.r*(1-sy)).toFixed(1)}) scale(${((o.face||1)*sx).toFixed(3)} ${sy.toFixed(3)})`);if(o.el._r!==o.r){o.el._r=o.r;o.el.innerHTML=heroSVG(o);}}else o.el.setAttribute('transform',`translate(${o.x.toFixed(1)} ${o.y.toFixed(1)})${o.kind==='ball'?` rotate(${(o.rot*57.3%360).toFixed(1)})`:''}`);o.el.classList.toggle('held',!!(o.hold||o.drag));}}
 // grab objects with the mouse
 document.addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.closest('#wlayer [data-o]');if(!g||!W.run||e.button!==0)return;const o=WLD.objs.find(x=>x.id===+g.dataset.o);if(!o)return;e.preventDefault();e.stopPropagation();
  const p=toWorld(e.clientX,e.clientY);o.drag={x:p.x,y:p.y};const mv=m=>{const q=toWorld(m.clientX,m.clientY);o.drag={x:q.x,y:q.y};};const up=()=>{o.drag=null;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
@@ -687,7 +688,7 @@ dv('BIN',{n:'Collector',w:180,ins:[...DEVC,...XY(20,20),['width','num',100],['he
  desc:'An open bin. Whatever falls in is collected, and its value and colour come out of the outputs. Great for scoring, sorting and counting.',
  init:c=>{c.st.n=0;c.st.sum=0;},
  wb:(c,B,S)=>{const id=c.n.id;S.push(wBox(id+':l',B.x+4,B.y+B.h/2,4,B.h/2));S.push(wBox(id+':r',B.x+B.w-4,B.y+B.h/2,4,B.h/2));S.push(wBox(id+':f',B.x+B.w/2,B.y+B.h-4,B.w/2,4));S.push(wBox(id+':in',B.x+B.w/2,B.y+B.h/2+4,B.w/2-9,B.h/2-9,0,{solid:false}));},
- ws:c=>{const z=WLD.S.get(c.n.id+':in');if(!z)return;c.st.in=z.hits.size;for(const o of z.hits){if(o.hold||o.drag||o.inb===c.n.id)continue;o.inb=c.n.id;if(!c.get('keep'))o.dead=1;c.st.lv=o.value;c.st.lc=o.color;c.st.n=(c.st.n|0)+1;c.st.sum=(c.st.sum||0)+co(o.value,'num');c.fire('collected');}},
+ ws:c=>{const z=WLD.S.get(c.n.id+':in');if(!z)return;c.st.in=z.hits.size;for(const o of z.hits){if(o.hold||o.drag||o.inb===c.n.id||o.kind==='hero')continue;o.inb=c.n.id;if(!c.get('keep'))o.dead=1;c.st.lv=o.value;c.st.lc=o.color;c.st.n=(c.st.n|0)+1;c.st.sum=(c.st.sum||0)+co(o.value,'num');c.fire('collected');}},
  val:{value:c=>c.st.lv??'',color:c=>c.st.lc||'#000000',count:c=>c.st.n|0,sum:c=>+(c.st.sum||0).toFixed(4),inside:c=>c.st.in|0},
  ui:{make:()=>mkEl('d-bin','<span></span>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',Math.max(30,c.get('width'))+'px');sty(e,'height',Math.max(24,c.get('height'))+'px');sty(e,'--bc',c.get('color'));txt(e.firstChild,c.st.n|0);}}});
 dv('PLATE',{n:'Pressure Plate',w:170,ins:[...DEVC,...XY(20,20),['width','num',90],['color','color','#e8a65a'],VIS],
@@ -733,6 +734,139 @@ dv('BUMPER',{n:'Bouncer',w:170,ins:[...DEVC,...XY(20,20),['kick','trig',undefine
  ui:{make:()=>mkEl('d-bump','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const w=Math.max(10,c.get('width')),a=(+c.get('angle')||0)-90,[bw,bh]=bbox(w,16,a);sty(e,'width',Math.max(20,bw)+'px');sty(e,'height',Math.max(16,bh)+'px');sty(e,'--bc',c.get('color'));
   const i=e.firstChild;sty(i,'width',w+'px');sty(i,'marginLeft',-w/2+'px');i.style.transform=`rotate(${-a}deg)`;e.classList.toggle('pop',W.now-(c.st.pop||-1e9)<120);}}});
 for(const k of ['DROPPER','PLATFORM','BIN','PLATE','LASER','MAGNET','TURBINE','BUMPER','CONVEY','PISTON','SERVO','ROBOARM','DOOR'])D[k].cat='world';
+// ================= v6: GAME KIT =================
+// A controllable Player that lives in the world, pickups, hazards, enemies, checkpoints, goals,
+// trigger zones, particles, sound effects and a camera. Together with Play mode they turn the board into a playable level.
+const KH=new Set();const GAMEKEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Space']);
+window.addEventListener('keydown',e=>{KH.add(e.code);},true);window.addEventListener('keyup',e=>{KH.delete(e.code);},true);window.addEventListener('blur',()=>KH.clear());
+const kh=(...c)=>keysOn&&c.some(x=>KH.has(x));
+const heroes=()=>WLD.objs.filter(o=>o.kind==='hero'&&!o.dead);
+function heroCtl(o,h){const k=o.ctl||{};const tgt=(k.dir||0)*(k.speed||280),ac=(o.gnd?4200:2400)*h;o.vx+=clamp(tgt-o.vx,-ac,ac);
+ o.coy=o.gnd?.1:(o.coy||0)-h;if(k.jp){o.jb=.13;k.jp=0;}o.jb=(o.jb||0)-h;
+ if(o.jb>0&&o.coy>0){o.vy=-(k.jv||560);o.jb=0;o.coy=0;o.jumped=1;o.jmp=1;o.sq=-.25;}
+ if(o.vy>=0)o.jmp=0;if(o.jmp&&!k.jh&&o.vy<-120)o.vy+=2600*h;if(o.vy>0)o.vy+=500*h;if(k.dir)o.face=k.dir;}
+// particles
+function puff(x,y,o){const n=clamp(o.n|0,1,200),sp=o.sp??260,col=o.col||'#ffd84a',mode=o.mode||'sparks';for(let i=0;i<n;i++){if(WLD.pts.length>1400)WLD.pts.shift();
+ const a=o.ang!=null?o.ang+(Math.random()-.5)*(o.spread??6.3):Math.random()*Math.PI*2,v=sp*(.35+Math.random()*.75),life=(o.life||.8)*(.6+Math.random()*.6);
+ WLD.pts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:0,L:life,g:o.g??600,s:(o.size||4)*(.6+Math.random()*.8),col:o.rainbow?hsl2hex(Math.random()*360,90,62):col,m:mode,r:Math.random()*6,vr:(Math.random()-.5)*14});}}
+function ring(x,y,col,R){WLD.pts.push({x,y,vx:0,vy:0,t:0,L:.5,g:0,s:R||60,col,m:'ring',r:0,vr:0});}
+function ptsStep(h){const P_=WLD.pts;for(const p of P_){p.t+=h;p.vy+=p.g*h;const dr=p.m==='smoke'?1-2.5*h:p.m==='confetti'?1-1.8*h:1-.6*h;p.vx*=dr;p.vy*=dr;p.x+=p.vx*h;p.y+=p.vy*h;p.r+=p.vr*h;}WLD.pts=P_.filter(p=>p.t<p.L);}
+// sound effects
+const SFXL=['coin','jump','hit','explode','powerup','laser','blip','win','lose','stomp'];
+function sfx(name,vol=.3,pitch=1){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const t=AC.currentTime,out=AC.createGain();out.gain.value=clamp(vol,0,1);out.connect(AC.destination);pitch=clamp(+pitch||1,.25,4);
+ const tone=(type,f0,f1,t0,d,g=1)=>{const o=AC.createOscillator(),gg=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0*pitch,t+t0);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1*pitch),t+t0+d);gg.gain.setValueAtTime(.0001,t+t0);gg.gain.exponentialRampToValueAtTime(g,t+t0+.01);gg.gain.exponentialRampToValueAtTime(.0001,t+t0+d);o.connect(gg).connect(out);o.start(t+t0);o.stop(t+t0+d+.02);};
+ const noise=(t0,d,f,g=1)=>{const b=AC.createBuffer(1,Math.ceil(AC.sampleRate*d),AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;const s=AC.createBufferSource(),fl=AC.createBiquadFilter(),gg=AC.createGain();s.buffer=b;fl.type='lowpass';fl.frequency.setValueAtTime(f*pitch,t+t0);fl.frequency.exponentialRampToValueAtTime(80,t+t0+d);gg.gain.setValueAtTime(g,t+t0);gg.gain.exponentialRampToValueAtTime(.0001,t+t0+d);s.connect(fl).connect(gg).connect(out);s.start(t+t0);};
+ switch(name){case'coin':tone('square',988,988,0,.08,.5);tone('square',1319,1319,.07,.25,.5);break;case'jump':tone('square',300,720,0,.16,.45);break;case'hit':tone('sawtooth',420,90,0,.25,.6);noise(0,.15,3000,.5);break;
+  case'explode':noise(0,.7,2500,1);tone('sine',120,40,0,.6,.8);break;case'powerup':[523,659,784,1047].forEach((f,i)=>tone('square',f,f*1.02,i*.07,.12,.4));break;case'laser':tone('sawtooth',1600,200,0,.2,.45);break;
+  case'win':[523,659,784,1047,784,1047].forEach((f,i)=>tone('triangle',f,f,i*.11,.2,.6));break;case'lose':[392,330,262,196].forEach((f,i)=>tone('triangle',f,f*.97,i*.16,.24,.6));break;case'stomp':tone('square',220,70,0,.12,.6);noise(0,.08,1500,.4);break;default:tone('square',880,880,0,.06,.4);}}catch(e){}}
+const GK=[...DEVC,...XY(20,20)];
+dv('PLAYER',{n:'Player',w:200,ins:[...GK,['controls','text','keys + wires',opt('keys + wires','keys','wires'),{h:'Keys: arrows or WASD to move, Space / W / Up to jump (in Play mode, or with the display\'s Keys turned on). Wires: the Left, Right and Jump inputs.'}],['left','bool',false],['right','bool',false],['jump','bool',false],['speed','num',280],['jumpPower','num',580,{l:'Jump power'}],['size','num',14],['color','color','#ff5b23'],['respawn','trig'],['kill','trig'],['autoRespawn','bool',true,{l:'Auto respawn'}],['fallLimit','num',900,{l:'Fall limit',h:'Dies after falling this far below where it spawned.'}],['effects','bool',true,{h:'Dust puffs, squash and sounds.'}],VIS],
+ outs:[['x','num'],['y','num'],['vx','num',undefined,{l:'Speed X'}],['vy','num',undefined,{l:'Speed Y'}],['grounded','bool',undefined,{l:'On ground'}],['alive','bool'],['facing','num'],['deaths','num'],['jumped','trig'],['landed','trig'],['died','trig'],['respawned','trig']],
+ desc:'A character you control, living in the world. It runs and jumps on platforms, pushes balls and crates, rides lifts and gets launched by bouncers. Coins, spikes, enemies, checkpoints and goals all react to it. Press Play to control it with the keyboard.',
+ init:c=>{c.st.d=0;},wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2,B.h/2,0,{solid:false}));},on:{respawn:c=>{c.st.rs=1;},kill:c=>{const o=c.st.o;if(o&&!o.dead)o.kill=1;}},
+ ws:(c,B,h)=>{const st=c.st,id=c.n.id,sp=st.cp||{x:B.x+B.w/2,y:B.y+B.h/2-4};let o=st.o&&!st.o.dead&&WLD.objs.includes(st.o)?st.o:null;const fx=c.get('effects');
+  if(st.rs){st.rs=0;if(o){o.dead=1;o.el&&o.el.remove();}o=null;st.cp=null;st.rt=0;st.force=1;}
+  if(!o&&(!st.was||st.force||(c.get('autoRespawn')&&W.now>=(st.rt||0)))){st.force=0;const p=st.cp||{x:B.x+B.w/2,y:B.y+B.h/2-4};o=wSpawn(p.x,p.y,{r:c.get('size'),color:c.get('color'),value:'player'});o.kind='hero';o.vx=0;o.vy=0;o.m=3;o.owner=id;o.face=1;o.sy=p.y;st.o=o;if(st.was){c.fire('respawned');if(fx)ring(o.x,o.y,co(c.get('color'),'color'),50);}st.was=1;}
+  if(!o)return;o.r=clamp(c.get('size'),6,40);o.color=co(c.get('color'),'color');o.fx=fx;
+  const m=c.get('controls'),K=m!=='wires',Wr=m!=='keys',L=(Wr&&c.get('left'))||(K&&kh('ArrowLeft','KeyA')),R=(Wr&&c.get('right'))||(K&&kh('ArrowRight','KeyD')),J=(Wr&&c.get('jump'))||(K&&kh('Space','ArrowUp','KeyW'));
+  o.ctl=o.ctl||{};o.ctl.dir=(R?1:0)-(L?1:0);o.ctl.speed=Math.max(0,c.get('speed'));o.ctl.jv=Math.max(0,c.get('jumpPower'));if(J&&!st.jh)o.ctl.jp=1;o.ctl.jh=J;st.jh=J;
+  if(o.jumped){o.jumped=0;c.fire('jumped');if(fx){puff(o.x,o.y+o.r,{n:6,sp:90,col:'#d8d2c6',mode:'smoke',g:-40,life:.45,size:5});}}
+  if(o.gnd&&!st.g&&(st.fv||0)>260){c.fire('landed');if(fx){o.sq=.28;puff(o.x,o.y+o.r,{n:8,sp:110,col:'#d8d2c6',mode:'smoke',g:-30,life:.4,size:5});}}
+  st.fv=o.vy>0?o.vy:st.fv*.5;st.g=!!o.gnd;
+  if(o.y>(o.sy??sp.y)+Math.max(100,c.get('fallLimit')))o.kill=1;
+  if(o.kill){o.dead=1;st.d=(st.d|0)+1;st.dd=1;st.rt=W.now+900;if(fx){puff(o.x,o.y,{n:28,sp:320,col:o.color,size:5,life:.7});ring(o.x,o.y,o.color,70);sfx('hit',.25);}st.lx=o.x;st.ly=o.y;st.o=null;c.fire('died');}},
+ val:{x:c=>Math.round(c.st.o?c.st.o.x:c.st.lx||0),y:c=>Math.round(c.st.o?c.st.o.y:c.st.ly||0),vx:c=>Math.round(c.st.o?c.st.o.vx:0),vy:c=>Math.round(c.st.o?c.st.o.vy:0),grounded:c=>!!(c.st.o&&c.st.o.gnd),alive:c=>!!c.st.o,facing:c=>c.st.o?c.st.o.face||1:1,deaths:c=>c.st.d|0},
+ ui:{make:()=>mkEl('d-spawn','<i></i><span>START</span>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--hc',c.get('color'));}}});
+dv('COIN',{n:'Coin',w:150,ins:[...GK,['value','any',1],['color','color','#ffc531'],['respawnAfter','num',0,{l:'Respawn (s)',h:'Comes back after this many seconds. 0 means never, until Reset.'}],['reset','trig',undefined,{h:'Puts the coin back.'}],['sound','bool',true],VIS],
+ outs:[['collected','trig'],['taken','bool'],['value','any'],['count','num',undefined,{l:'Times taken'}]],
+ desc:'A pickup. When the Player touches it, it vanishes with a sparkle and fires Collected, carrying its value. Wire it to a Counter to keep score.',
+ on:{reset:c=>{c.st.tk=0;}},
+ wb:(c,B,S)=>{if(!c.st.tk)S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2+2,B.h/2+2,0,{solid:false}));},
+ ws:c=>{const st=c.st,B=c.B;if(st.tk&&+c.get('respawnAfter')>0&&W.now>st.ra){st.tk=0;ring(B.x+B.w/2,B.y+B.h/2,co(c.get('color'),'color'),30);}
+  const s=WLD.S.get(c.n.id);if(!s||st.tk)return;for(const o of s.hits)if(o.kind==='hero'){st.tk=1;st.n=(st.n|0)+1;st.ra=W.now+c.get('respawnAfter')*1000;const col=co(c.get('color'),'color');puff(B.x+B.w/2,B.y+B.h/2,{n:16,sp:220,col,mode:'stars',g:200,life:.6,size:4});ring(B.x+B.w/2,B.y+B.h/2,col,40);if(c.get('sound'))sfx('coin',.22);c.fire('collected');break;}},
+ val:{taken:c=>!!c.st.tk,value:c=>c.get('value'),count:c=>c.st.n|0},
+ ui:{make:()=>mkEl('d-coin','<i></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--cc2',c.get('color'));e.classList.toggle('tk',!!c.st.tk);}}});
+dv('SPIKES',{n:'Spikes',w:170,ins:[...GK,['width','num',120],['on','bool',true],['color','color','#d8d2c6'],['popObjects','bool',false,{l:'Pop balls',h:'Also destroys balls and crates that land on it.'}],VIS],
+ outs:[['hit','trig'],['hits','num']],
+ desc:'A row of spikes. The Player dies on touch (and balls pop too if you want). Turn On off to retract them.',
+ wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2+2,B.w/2,B.h/2-1,0,{fr:.2}));},
+ ws:c=>{if(!c.get('on'))return;const s=WLD.S.get(c.n.id);if(!s)return;for(const o of s.hits){if(o.kind==='hero'){if(!o.kill){o.kill=1;c.st.n=(c.st.n|0)+1;c.fire('hit');}}else if(c.get('popObjects')){o.dead=1;puff(o.x,o.y,{n:8,sp:160,col:o.color,size:3,life:.4});}}},
+ val:{hits:c=>c.st.n|0},
+ ui:{make:()=>mkEl('d-spk','<i></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',Math.max(20,c.get('width'))+'px');sty(e,'--sc',c.get('color'));e.classList.toggle('off',!c.get('on'));}}});
+dv('ENEMY',{n:'Patroller',w:190,ins:[...GK,['active','bool',true],['range','num',220,{h:'How far it walks back and forth.'}],['speed','num',80],['color','color','#9b7bff'],['stompable','bool',true,{h:'The Player can defeat it by landing on top.'}],['respawn','trig'],VIS],
+ outs:[['stomped','trig'],['hitPlayer','trig',undefined,{l:'Hit player'}],['alive','bool'],['x','num']],
+ desc:'A little enemy that walks back and forth. Touching it from the side kills the Player; landing on top squashes it.',
+ on:{respawn:c=>{c.st.dead=0;c.st.off=0;}},
+ wb:(c,B,S)=>{if(c.st.dead)return;const x=B.x+B.w/2+(c.st.off||0),y=B.y+B.h-15;S.push(wBox(c.n.id,x,y,19,15,0,{solid:false}));},
+ ws:(c,B,h)=>{const st=c.st;if(st.dead)return;const R=Math.max(0,c.get('range'))/2;st.dir=st.dir||1;if(c.get('active')){st.off=(st.off||0)+st.dir*c.get('speed')*h;if(st.off>R){st.off=R;st.dir=-1;}if(st.off<-R){st.off=-R;st.dir=1;}}
+  const x=B.x+B.w/2+st.off,y=B.y+B.h-15;(WLD.ents||(WLD.ents=[])).push({k:'enemy',x,y,col:co(c.get('color'),'color'),f:st.dir,t:W.now});
+  const s=WLD.S.get(c.n.id);if(!s)return;for(const o of s.hits){if(o.kind!=='hero'||o.kill)continue;
+   if(c.get('stompable')&&o.y+o.r*.3<y-8&&o.vy>-60){st.dead=1;o.vy=-430;puff(x,y,{n:20,sp:220,col:co(c.get('color'),'color'),size:4,life:.55});ring(x,y,'#ffffff',45);if(o.fx!==false)sfx('stomp',.3);c.fire('stomped');break;}
+   o.kill=1;c.fire('hitPlayer');}},
+ val:{alive:c=>!c.st.dead,x:c=>Math.round(c.st.off||0)},
+ ui:{make:()=>mkEl('d-rail','<i></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',Math.max(40,c.get('range')+40)+'px');sty(e,'--ec',c.get('color'));}}});
+dv('GOAL',{n:'Goal Flag',w:160,ins:[...GK,['color','color','#44c479'],['reset','trig'],['celebrate','bool',true,{h:'Confetti and a fanfare when reached.'}],VIS],
+ outs:[['reached','trig'],['done','bool']],
+ desc:'The finish line. When the Player touches the pole, the flag shoots up and Reached fires.',
+ on:{reset:c=>{c.st.done=0;}},
+ wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2,B.h/2,0,{solid:false}));},
+ ws:c=>{if(c.st.done)return;const s=WLD.S.get(c.n.id);if(!s)return;for(const o of s.hits)if(o.kind==='hero'){c.st.done=1;c.st.t=W.now;if(c.get('celebrate')){const B=c.B;for(let i=0;i<3;i++)puff(B.x+B.w/2,B.y+10,{n:40,sp:420,mode:'confetti',rainbow:true,g:520,life:1.6,size:6,ang:-Math.PI/2,spread:2.2});sfx('win',.3);}c.fire('reached');break;}},
+ val:{done:c=>!!c.st.done},
+ ui:{make:()=>mkEl('d-goal','<i></i><b></b>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--gc',c.get('color'));e.classList.toggle('done',!!c.st.done);}}});
+dv('CHECKPT',{n:'Checkpoint',w:160,ins:[...GK,['color','color','#3d9bff'],['reset','trig'],VIS],
+ outs:[['reached','trig'],['active','bool']],
+ desc:'Touch it and the Player respawns here from now on.',
+ on:{reset:c=>{c.st.on=0;}},
+ wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2,B.h/2,0,{solid:false}));},
+ ws:c=>{const s=WLD.S.get(c.n.id);if(!s)return;for(const o of s.hits)if(o.kind==='hero'){const pr=root&&(()=>{let f=null;root.each(r=>{if(r.n.id===o.owner)f=r;});return f;})();const B=c.B,p={x:B.x+B.w/2,y:B.y+B.h/2-10};
+   if(pr&&(!pr.st.cp||pr.st.cp.x!==p.x||pr.st.cp.y!==p.y)){pr.st.cp=p;if(o.fx!==false){ring(p.x,p.y,co(c.get('color'),'color'),50);sfx('powerup',.2);}}if(!c.st.on){c.st.on=1;c.fire('reached');}}},
+ val:{active:c=>!!c.st.on},
+ ui:{make:()=>mkEl('d-chk','<i></i><b></b>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--kc',c.get('color'));e.classList.toggle('on',!!c.st.on);}}});
+dv('ZONE',{n:'Trigger Zone',w:170,ins:[...GK,['width','num',160],['height','num',120],['detect','text','player',opt('player','objects','anything')],['color','color','#24bfa0'],['showZone','bool',true,{l:'Show zone'}],VIS],
+ outs:[['inside','bool'],['entered','trig'],['left','trig'],['count','num']],
+ desc:'An invisible area. It tells you when the Player (or any ball and crate) walks in or out. Use it for doors, traps, music and cutscenes.',
+ wb:(c,B,S)=>{S.push(wBox(c.n.id,B.x+B.w/2,B.y+B.h/2,B.w/2,B.h/2,0,{solid:false}));},
+ ws:c=>{const s=WLD.S.get(c.n.id);const m=c.get('detect');const n=s?[...s.hits].filter(o=>m==='anything'||(m==='player')===(o.kind==='hero')).length:0;if(n&&!c.st.n)c.fire('entered');if(!n&&c.st.n)c.fire('left');c.st.n=n;},
+ val:{inside:c=>(c.st.n|0)>0,count:c=>c.st.n|0},
+ ui:{make:()=>mkEl('d-zone','<span></span>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'width',Math.max(30,c.get('width'))+'px');sty(e,'height',Math.max(30,c.get('height'))+'px');sty(e,'--zc',c.get('color'));e.classList.toggle('hid',!c.get('showZone'));e.classList.toggle('in',(c.st.n|0)>0);txt(e.firstChild,(c.st.n|0)>0?'inside':'zone');}}});
+dv('EMITTER',{n:'Particle Emitter',w:200,ins:[...GK,['burst','trig',undefined,{h:'Throws out one burst.'}],['count','num',24],['rate','num',0,{l:'Stream (per s)',h:'Particles per second, all the time. 0 means bursts only.'}],['mode','text','sparks',opt('sparks','confetti','smoke','stars','ring')],['color','color','#ffd84a'],['rainbow','bool',false],['speed','num',300],['gravity','num',500],['life','num',0.8,{l:'Life (s)'}],['size','num',4],['angle','num',90,{l:'Aim (°)',h:'90 is up.'}],['spread','num',360,{l:'Spread (°)'}],['atX','num',0,{l:'At X',h:'Wire a position here (for example a Player\'s X and Y) to emit there instead of at the emitter.'}],['atY','num',0,{l:'At Y'}],VIS],
+ outs:[['emitted','trig']],
+ desc:'Fireworks, sparks, smoke, confetti and shockwave rings, live on the board. Wire At X / At Y to make effects follow the Player.',
+ on:{burst:c=>{emit(c,Math.max(1,c.get('count')));c.fire('emitted');}},
+ ws:(c,B,h)=>{const r=Math.max(0,c.get('rate'));if(!r)return;c.st.acc=(c.st.acc||0)+r*h;const n=Math.floor(c.st.acc);if(n>0){c.st.acc-=n;emit(c,n);}},
+ ui:{make:()=>mkEl('d-emit','<i></i>'),upd:(c,e,P)=>{place(c,e,P);sty(e,'--mc',c.get('rainbow')?'#ff5fa8':c.get('color'));}}});
+function emit(c,n){const B=c.B||WLD.rects.get(c.n.id);if(!B)return;const wx=c.wired('atX')||c.wired('atY');const x=wx?c.get('atX'):B.x+B.w/2,y=wx?c.get('atY'):B.y+B.h/2,col=co(c.get('color'),'color'),m=c.get('mode');
+ if(m==='ring'){ring(x,y,col,Math.max(10,c.get('speed')/3));return;}const sp=+c.get('spread');puff(x,y,{n,sp:c.get('speed'),col,mode:m,g:c.get('gravity'),life:Math.max(.05,c.get('life')),size:c.get('size'),rainbow:c.get('rainbow'),ang:sp>=360?null:ang(c.get('angle')),spread:clamp(sp,0,360)*Math.PI/180});}
+def('SFX',{n:'Sound FX',cat:'game',w:170,ins:[['play','trig'],['preset','text','coin',opt(...SFXL)],['volume','num',0.3],['pitch','num',1]],outs:[['played','trig']],
+ desc:'Retro game sounds made on the spot: coin, jump, hit, explode, power-up, laser, blip, win, lose and stomp.',on:{play:c=>{sfx(c.get('preset'),c.get('volume'),c.get('pitch'));c.fire('played');}}});
+def('CAMERA',{n:'Camera',cat:'game',w:170,ins:[['follow','bool',true,{h:'Keeps the target in the middle of the screen while the machine runs.'}],['x','num',0,{l:'Target X',h:'Leave unwired to follow the first Player.'}],['y','num',0,{l:'Target Y'}],['zoom','num',1],['smooth','num',6,{h:'Higher snaps faster.'}],['shake','trig'],['shakeAmount','num',14,{l:'Shake amount'}],['onlyInPlay','bool',true,{l:'Only in Play',h:'Only takes over the view in Play mode, so you can still edit freely.'}]],outs:[],
+ desc:'Moves the view: follows the Player (or any X and Y) and shakes the screen on command.',on:{shake:c=>{CAM.sh=Math.max(CAM.sh,c.get('shakeAmount'));}}});
+function heroSVG(o){const r=o.r;return`<rect class="bd" x="${-r}" y="${-r*1.1}" width="${2*r}" height="${2.1*r}" rx="${r*.55}"/><rect class="vz" x="${-r*.15}" y="${-r*.62}" width="${r*1.05}" height="${r*.62}" rx="${r*.3}"/><circle class="ey" cx="${r*.42}" cy="${-r*.32}" r="${r*.16}"/><rect class="ft" x="${-r*.8}" y="${r*.86}" width="${r*.6}" height="${r*.3}" rx="${r*.12}"/><rect class="ft" x="${r*.2}" y="${r*.86}" width="${r*.6}" height="${r*.3}" rx="${r*.12}"/>`;}
+function renderEnts(L){let ge=L.querySelector('#went'),gp=L.querySelector('#wpt');const ob=L.querySelector('#wobj');
+ if(!ge){ge=svgEl('g',{id:'went'});L.insertBefore(ge,ob);}if(!gp){gp=svgEl('g',{id:'wpt'});L.appendChild(gp);}
+ let h='';for(const e of WLD.ents||[]){if(e.k==='enemy'){const b=Math.sin(e.t/90)*1.5,f=e.f>0?1:-1,st=Math.abs(Math.sin(e.t/110));
+  h+=`<g transform="translate(${e.x.toFixed(1)} ${e.y.toFixed(1)})"><ellipse cx="0" cy="15" rx="18" ry="3.5" fill="#000" opacity=".28"/><rect x="${-15+st*3}" y="9" width="9" height="6" rx="3" fill="#2a2440"/><rect x="${6-st*3}" y="9" width="9" height="6" rx="3" fill="#2a2440"/>
+  <path d="M-18 8 C-18 ${-14+b} 18 ${-14+b} 18 8 Z" fill="${e.col}" stroke="#00000055" stroke-width="1.5"/><g transform="scale(${f} 1)"><circle cx="3" cy="-2" r="4.2" fill="#fff"/><circle cx="11" cy="-2" r="4.2" fill="#fff"/><circle cx="4.5" cy="-1.5" r="2" fill="#16131f"/><circle cx="12.5" cy="-1.5" r="2" fill="#16131f"/><path d="M-1 -8 L7 -5 M15 -8 L8 -5" stroke="#16131f" stroke-width="2" stroke-linecap="round"/></g></g>`;}}
+ if(ge._h!==h){ge._h=h;ge.innerHTML=h;}
+ let q='';for(const p of WLD.pts){const k=p.t/p.L,a=(1-k).toFixed(2),x=p.x.toFixed(1),y=p.y.toFixed(1);
+  if(p.m==='ring')q+=`<circle cx="${x}" cy="${y}" r="${(p.s*(.2+k)).toFixed(1)}" fill="none" stroke="${p.col}" stroke-width="${(5*(1-k)+.5).toFixed(1)}" opacity="${a}"/>`;
+  else if(p.m==='smoke')q+=`<circle cx="${x}" cy="${y}" r="${(p.s*(1+k*2)).toFixed(1)}" fill="${p.col}" opacity="${(.5*(1-k)).toFixed(2)}"/>`;
+  else if(p.m==='confetti')q+=`<rect x="${-p.s/2}" y="${-p.s/4}" width="${p.s}" height="${p.s/2}" fill="${p.col}" opacity="${Math.min(1,(1-k)*2).toFixed(2)}" transform="translate(${x} ${y}) rotate(${(p.r*57.3%360).toFixed(0)}) scale(1 ${Math.cos(p.r*1.7).toFixed(2)})"/>`;
+  else if(p.m==='stars'){const s=p.s*(1-k*.5);q+=`<path d="M0 ${-s*1.6}L${s*.4} ${-s*.4}L${s*1.6} 0L${s*.4} ${s*.4}L0 ${s*1.6}L${-s*.4} ${s*.4}L${-s*1.6} 0L${-s*.4} ${-s*.4}Z" fill="${p.col}" opacity="${a}" transform="translate(${x} ${y}) rotate(${(p.r*20%90).toFixed(0)})"/>`;}
+  else{const s=(p.s*(1-k*.7)).toFixed(1);q+=`<circle cx="${x}" cy="${y}" r="${(s*2.6)}" fill="${p.col}" opacity="${(.18*(1-k)).toFixed(2)}"/><circle cx="${x}" cy="${y}" r="${s}" fill="${p.col}" opacity="${a}"/>`;}}
+ gp.innerHTML=q;}
+const CAM={sh:0,saved:null};let playing=false;
+function camStep(dt){if(!root||editing)return;let cam=null;root.each(r=>{if(!cam&&r.d.id==='CAMERA')cam=r;});
+ if(cam&&!get(cam,'follow'))cam=null;if(cam&&get(cam,'onlyInPlay')&&!playing)cam=null;if(!cam&&!playing){CAM.sh=0;return;}
+ let tx,ty;if(cam&&(cam.iw.x||cam.iw.y)){tx=get(cam,'x');ty=get(cam,'y');}else{const h=heroes()[0];if(!h)return;tx=h.x;ty=h.y-40;}
+ const z=cam?clamp(get(cam,'zoom'),.3,2.5):(PR.pz||1),k=1-Math.exp(-(cam?Math.max(.5,get(cam,'smooth')):6)*dt/1000),r=stage.getBoundingClientRect();
+ view.z+=(z-view.z)*k;const gx=r.width/2-tx*view.z,gy=r.height/2-ty*view.z;view.x+=(gx-view.x)*k;view.y+=(gy-view.y)*k;
+ if(CAM.sh>.2){view.x+=(Math.random()-.5)*CAM.sh;view.y+=(Math.random()-.5)*CAM.sh;CAM.sh*=Math.exp(-dt/90);}setView();}
+function setPlay(v){if(v===playing)return;playing=v;document.body.classList.toggle('play',v);const b=$('#bPlay');if(b){b.textContent=v?'Exit play':'Play';b.classList.toggle('on',v);}
+ if(v){CAM.saved={...view};sel.clear();selW=null;selR=null;renderNodes();renderWires();renderInsp();closeQA&&closeQA();setRun(true);keysOn=true;$('#dFocus').classList.toggle('on',true);toast(heroes().length||G.nodes.some(n=>n.type==='PLAYER')?'Play mode: arrows or A/D to move, Space to jump. Esc leaves.':'Play mode. Add a Player from Game kit to run around. Esc leaves.');}
+ else{keysOn=false;$('#dFocus').classList.toggle('on',false);KH.clear();if(CAM.saved){view=CAM.saved;setView();}}}
+for(const k of ['PLAYER','COIN','SPIKES','ENEMY','GOAL','CHECKPT','ZONE','EMITTER'])D[k].cat='game';
+
 def('UIBAR',{n:'UI Progress Bar',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['h','num',14],['value','num',0.5,{h:'0 is empty, 1 is full.'}],['color','color','#8fe35a'],VIS],outs:[],desc:'A bar that fills from 0 to 1.',
  ui:{make:()=>{const e=document.createElement('div');e.className='u-bar';e.innerHTML='<i></i>';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e.firstChild,'width',clamp(c.get('value'),0,1)*100+'%');sty(e.firstChild,'background',c.get('color'));}}});
 def('UICON',{n:'UI Console',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',300],['h','num',150],['text','text','',{h:'The line to add when Log fires.'}],['log','trig'],['clear','trig'],['color','color','#8fe35a'],['maxLines','num',100,{l:'Max lines'}],VIS],outs:[['lines','num'],['all','text',undefined,{l:'All text'}]],
@@ -808,7 +942,7 @@ function renderUI(){const dh=$('#disp').hidden;bump();const seen=new Set();const
  for(const[id,e]of UIE)if(!seen.has(id)){if(!dh||isBoardDev(RT(id)?.d)){e.remove();UIE.delete(id);}}}
 let keysOn=false;
 const keyName=e=>e.code==='Space'?'Space':e.key.length===1?e.key.toUpperCase():e.key;
-function keyEv(e,down){const k=keyName(e);let hit=false;root.each(r=>{if(r.d.id!=='KEY')return;const want=String(get(r,'key')).trim();if(want.toUpperCase()!==k.toUpperCase()&&want!==e.code)return;hit=true;if(down&&r.st.h)return;r.st.h=down?1:0;bump();fire(r,down?'pressed':'released');});return hit;}
+function keyEv(e,down){const k=keyName(e);let hit=GAMEKEYS.has(e.code)&&root&&(()=>{let f=false;root.each(r=>{if(r.d.id==='PLAYER')f=true;});return f;})();root.each(r=>{if(r.d.id!=='KEY')return;const want=String(get(r,'key')).trim();if(want.toUpperCase()!==k.toUpperCase()&&want!==e.code)return;hit=true;if(down&&r.st.h)return;r.st.h=down?1:0;bump();fire(r,down?'pressed':'released');});return hit;}
 
 /* ======================= PROJECT & SAVE ======================= */
 const KEY='signal-foundry-sandbox-v2',SLOTS='signal-foundry-slots-v2',PREF='signal-foundry-prefs-v2';
@@ -888,6 +1022,58 @@ const EX={
   const pb=N('UIBAR',1960,1600,{w:320,h:16,color:'#44c479'});L(pn,'ui',pb,'parent');L(dv,'out',pb,'value');
   const nb=N('UIBTN',1720,1200,{text:'New batch',w:140,h:36,color:'#ff5b23',textColor:'#ffffff'});L(pn,'ui',nb,'parent');L(nb,'pressed',ny,'b');
   return{v:2,name:'Ball Sorting Factory',g,chips:{},disp:{bg:'#0c0c0b'}};}},
+ runner:{name:'Coin Runner (v6 game)',make(){const{g,N,L}=mk();g.regions=[];const R=(title,color,x,y,w,h)=>g.regions.push({id:uid(),title,color,x,y,w,h});
+  const O={PLAYER:[68,278],COIN:[60,138],SPIKES:[10,118],ENEMY:[10,118],GOAL:[57,98],CHECKPT:[65,78],ZONE:[10,138],EMITTER:[82,58],BUMPER:[40,78],TEXTSCR:[20,58]};
+  const A=(t,x,y,p,l)=>N(t,x-O[t][0],y-O[t][1],p||{},l);const PL=(x,y,w,l,p)=>N('PLATFORM',x-(w>200?10:(220-w)/2),y-98,Object.assign({width:w,thick:16,color:'#8d877c'},p||{}),l);
+  R('Level: press Play to run it','#ff6f61',-60,-40,2720,860);
+  // level geometry (platforms first so pickups draw on top)
+  const p1=PL(0,600,640,'Start ground'),p2=PL(820,600,420,'Enemy ledge'),lift=PL(1290,600,150,'Lift',{color:'#3d9bff'}),p4=PL(1480,380,460,'High ledge'),p5=PL(2000,600,500,'Bounce yard'),p6=PL(2250,250,300,'Summit',{color:'#44c479'});
+  const pl=A('PLAYER',60,480,{color:'#ff5b23'},'Player');
+  A('TEXTSCR',230,300,{text:'Arrows or A / D to run  ·  Space to jump',font:1,size:15,bold:true,color:'#f3f0e9',bg:'#24221ecc',width:320,align:'center'},'Sign');
+  const coins=[[200,550],[360,550],[520,550],[1015,470],[1560,330],[1720,330],[1880,330]].map(([x,y],i)=>A('COIN',x,y,{},'Coin '+(i+1)));
+  const pit=A('SPIKES',630,742,{width:200},'Pit spikes');
+  const en=A('ENEMY',880,566,{range:260,speed:90,color:'#9b7bff'},'Patroller');
+  const osc=N('OSC',1290,700,{freq:.22,amp:110,offset:-110},'Lift motion');L(osc,'value',lift,'moveY');
+  const zn=A('ZONE',1250,330,{width:220,height:270,showZone:false},'Lift zone');
+  const hint=A('TEXTSCR',1020,250,{font:1,size:14,bold:true,color:'#7cc0ff',bg:'#24221ecc',width:220,align:'center'},'Lift hint');
+  const hc=N('CHOOSE',1010,700,{ifOff:'Lift ahead',ifOn:'Ride the lift up!'},'Show hint?');L(zn,'inside',hc,'cond');L(hc,'out',hint,'text');
+  const cp=A('CHECKPT',1500,310,{},'Checkpoint');
+  const bmp=A('BUMPER',2060,584,{auto:true,power:980,width:90,color:'#ff6f61'},'Bouncer');
+  const sp2=A('SPIKES',2190,582,{width:200},'Yard spikes');
+  const gl=A('GOAL',2480,130,{},'Goal');
+  const fw=A('EMITTER',2600,190,{mode:'sparks',rainbow:true,speed:650,gravity:520,angle:90,spread:50,life:1.2,size:4},'Fireworks');
+  // logic
+  R('Score: coins and stomps','#f0c43c',-60,1000,860,640);
+  N('NOTE',-30,1060,{text:'SCORE\nEvery coin fires Collected into one Counter. Stomping the Patroller counts too.\n\nMath nodes turn those counts into points: coins x 100 plus stomps x 250.'});
+  const cc=N('COUNTER',240,1060,{max:999},'Coins');coins.forEach(k=>L(k,'collected',cc,'inc'));
+  const sc=N('COUNTER',240,1340,{max:999},'Stomps');L(en,'stomped',sc,'inc');
+  const m1=N('MATH',500,1060,{op:'×',b:100},'Coin points');L(cc,'value',m1,'a');const m2=N('MATH',500,1220,{op:'×',b:250},'Stomp points');L(sc,'value',m2,'a');
+  const sum=N('MATH',500,1380,{op:'+'},'Score');L(m1,'out',sum,'a');L(m2,'out',sum,'b');
+  R('Lives and game over','#ef4a3e',840,1000,860,640);
+  N('NOTE',870,1060,{text:'LIVES\nThe Player\'s Died output takes a life. At zero, the Counter fires Hit min, which sets the Game over latch.\n\nThe latch\'s Not Q feeds the Player\'s Auto respawn, so it stays down once the game is over. A Camera shakes on every death.'});
+  const lv=N('COUNTER',1130,1060,{start:3,max:3,min:0},'Lives');L(pl,'died',lv,'dec');
+  const go=N('SRL',1380,1060,{},'Game over');L(lv,'hitMin',go,'set');L(go,'nq',pl,'autoRespawn');
+  const cam=N('CAMERA',1130,1340,{zoom:1.1,shakeAmount:16},'Camera');L(pl,'died',cam,'shake');
+  const ls=N('SFX',1380,1340,{preset:'lose'},'Lose sound');L(lv,'hitMin',ls,'play');
+  R('Winning and the clock','#44c479',1740,1000,920,640);
+  N('NOTE',1770,1060,{text:'WINNING\nTouching the Goal Flag sets the Win latch, starts the fireworks stream and stops the Stopwatch.\n\nThe clock starts with On Start and on every restart.'});
+  const st=N('START',2040,1060,{},'On Start');const tm=N('TIMER',2040,1220,{},'Run clock');L(st,'go',tm,'start');
+  const wn=N('SRL',2290,1060,{},'Win');L(gl,'reached',wn,'set');L(gl,'reached',tm,'stop');L(lv,'hitMin',tm,'stop');
+  const fr=N('CHOOSE',2290,1240,{ifOff:0,ifOn:40},'Fireworks rate');L(wn,'q',fr,'cond');L(fr,'out',fw,'rate');
+  R('Restart','#3d9bff',-60,1680,1100,620);
+  N('NOTE',-30,1740,{text:'RESTART\nThe Restart button on the Display and the R key both fire one Any Trigger. It puts every coin back, revives the Patroller, resets the checkpoint, goal, counters and latches, and respawns the Player at the start.'});
+  const kr=N('KEY',240,1740,{key:'R'},'R key');const any=N('ANY',480,1740,{},'Restart');L(kr,'pressed',any,'a');
+  [[pl,'respawn'],[en,'respawn'],[gl,'reset'],[cp,'reset'],[cc,'reset'],[sc,'reset'],[lv,'reset'],[go,'reset'],[wn,'reset'],[tm,'reset'],[tm,'start']].forEach(([n,k])=>L(any,'out',n,k));coins.forEach(k=>L(any,'out',k,'reset'));
+  R('HUD on the Display','#9b7bff',1080,1680,1580,620);
+  N('NOTE',1110,1740,{text:'HUD\nThese UI nodes draw the score bar in the Display window. Select chains pick the status line: game over, you win, or the goal.'});
+  const pn=N('UIPANEL',1380,1740,{title:'COIN RUNNER',x:12,y:12,w:380,h:150,layout:'column',gap:8});
+  const s1=N('CHOOSE',1640,1740,{ifOff:'Grab the coins and reach the flag',ifOn:'You win!'},'Won?');L(wn,'q',s1,'cond');
+  const s2=N('CHOOSE',1640,1900,{ifOn:'Game over: press R'},'Game over?');L(go,'q',s2,'cond');L(s1,'out',s2,'ifOff');
+  const l1=N('UILBL',2140,1740,{size:18,bold:true,color:'#f3f0e9'},'Status');L(pn,'ui',l1,'parent');L(s2,'out',l1,'text');
+  const fm=N('FORMAT',1900,1900,{template:'Score {a}   ·   Lives {b}   ·   {c}s'},'HUD text');L(sum,'out',fm,'a');L(lv,'value',fm,'b');L(tm,'seconds',fm,'c');
+  const l2=N('UILBL',2140,1900,{size:14,color:'#d3cdc2'},'Stats');L(pn,'ui',l2,'parent');L(fm,'out',l2,'text');
+  const rb=N('UIBTN',2140,2060,{text:'Restart (R)',w:130,h:32,color:'#ff5b23',textColor:'#ffffff'},'Restart button');L(pn,'ui',rb,'parent');L(rb,'pressed',any,'b');
+  return{v:2,name:'Coin Runner',g,chips:{},disp:{bg:'#0c0c0b'}};}},
  world:{name:'Gadget World (v4)',make(){const{g,N,L}=mk();
   N('NOTE',-700,-60,{text:'GADGET WORLD. Every gadget here has a real body on the board and they all affect each other.\n\nThe Dropper rains balls onto the ramp; they roll onto the Conveyor and into the Collector, which counts them. Flip the MAGNET lever to snatch balls off the ramp.\n\nOn the right, a Fan blows wind into a Wind Turbine. The turbine powers a Lamp, and a Light Sensor reads that light. Flip the FAN lever and watch the whole chain go dark.\n\nGrab any ball with the mouse and throw it. Drag gadgets around and things react.'});
   const ck=N('CLOCK',-330,-40,{interval:1100},'Ball clock');const dr=N('DROPPER',0,-40,{rainbow:true,size:11,value:1});L(ck,'tick',dr,'drop');
@@ -1296,13 +1482,14 @@ nodesEl.addEventListener('pointerout',e=>{const pin=e.target.closest('.pin');if(
 function setRun(v){W.run=v;const b=$('#bRun');b.classList.toggle('on',v);b.textContent=v?'Running':'▶ Run machine';document.body.classList.toggle('stopped',!v);}
 document.addEventListener('click',e=>{if(e.target.closest('[data-run]'))setRun(true);});
 $('#bRun').onclick=()=>setRun(!W.run);
+$('#bPlay').onclick=()=>setPlay(!playing);
 $('#bReset').onclick=()=>{resetMachine();toast('Machine reset: state cleared and On Start fired.');};
 const disp=$('#disp');
 function placeDisp(){const D_=PR.disp;disp.hidden=!!D_.hidden;$('#bDisp').classList.toggle('on',!D_.hidden);if(D_.x!=null){disp.style.left=D_.x+'px';disp.style.top=D_.y+'px';disp.style.right='auto';}disp.style.width=D_.w+'px';disp.style.height=D_.h+'px';}
 $('#bDisp').onclick=()=>{PR.disp.hidden=!PR.disp.hidden;placeDisp();save();};
 $('#dHide').onclick=()=>{PR.disp.hidden=true;placeDisp();save();};
 $('#dMax').onclick=()=>{disp.classList.toggle('max');$('#dMax').textContent=disp.classList.contains('max')?'Shrink':'Expand';};
-function setKeys(v){keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}
+function setKeys(v){if(!v&&playing){setPlay(false);return;}keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}
 $('#dFocus').onclick=()=>setKeys(!keysOn);
 let arrange=false,ad=null;const coordEl=document.createElement('div');coordEl.className='dcoord';
 $('#dArr').onclick=()=>{arrange=!arrange;$('#dArr').classList.toggle('on',arrange);dscr.classList.toggle('arr',arrange);if(arrange)toast('Arrange mode: drag anything on the display to move it. Click Arrange again to use it normally.');};
@@ -1380,7 +1567,7 @@ $('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.c
   case'import':modal(`<h2>Import</h2><p>Paste exported project text below. It replaces the current board (Undo brings it back).</p><textarea id="imT" spellcheck="false"></textarea><div class="rw"><button class="hb on" data-pa="doimp">Load it</button><button class="hb" data-close>Cancel</button></div>`);break;
   case'doimp':try{const p=JSON.parse($('#imT').value);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;pushUndo();loadProject(p);closeModal();}catch(err){a.textContent='That text is not a project';}break;}});
 $('#bHelp').onclick=()=>modal(`<h2>How it works</h2>
-<p><b>The board is a world.</b> Gadgets in the World and Devices lists have real bodies where they sit on the board. Droppers make balls and crates that fall, roll and bounce; platforms, pistons, arms, conveyors and doors push them around; collectors, pressure plates and lasers sense them. Lamps light up the area around them, heaters warm it and fans blow wind. Grab any ball with the mouse and throw it. Open <b>Projects → Gadget World</b> to see it all working together.</p><p><b>Wires carry two kinds of thing.</b> White arrow sockets are <b>triggers</b>: moments, like a button press or a clock tick. Coloured sockets carry <b>values</b> that are always there: cyan on/off, orange numbers, green text, pink colours, violet UI panels. Values of different kinds convert automatically; triggers only join triggers.</p>
+<p><b>The board is a world.</b> Gadgets in the World and Devices lists have real bodies where they sit on the board. Droppers make balls and crates that fall, roll and bounce; platforms, pistons, arms, conveyors and doors push them around; collectors, pressure plates and lasers sense them. Lamps light up the area around them, heaters warm it and fans blow wind. Grab any ball with the mouse and throw it. Open <b>Projects → Gadget World</b> to see it all working together.</p><p><b>Make games.</b> The Game kit adds a Player you control, plus Coins, Spikes, Patrollers, Checkpoints, Goal Flags, Trigger Zones, a Particle Emitter, Sound FX and a Camera. Press <b>Play</b> in the top bar: the editor hides, only the gadgets stay on screen, the camera follows the Player and the keyboard drives it (arrows or A / D to run, Space to jump, Esc to leave). Open <b>Projects → Coin Runner</b> for a complete level with score, lives, a clock and a restart button.</p><p><b>Wires carry two kinds of thing.</b> White arrow sockets are <b>triggers</b>: moments, like a button press or a clock tick. Coloured sockets carry <b>values</b> that are always there: cyan on/off, orange numbers, green text, pink colours, violet UI panels. Values of different kinds convert automatically; triggers only join triggers.</p>
 <p><b>Every property is a socket.</b> Set it in the Inspector, or wire something into it to drive it live. A button's colour, a clock's interval, a label's text: all wireable.</p>
 <p><b>The Display</b> shows every UI node. Wire UI nodes into a UI Composer's Panel to group them, and set its layout to row, column or grid. Turn on Keys to send the keyboard to On Key nodes.</p>
 <p><b>Chips.</b> Select nodes and press Make chip. Wires crossing the selection become the chip's sockets. Open a chip to edit it; add Chip Input and Chip Output nodes to give it more sockets. Chips can hold chips, so you can build adders, registers, a CPU.</p>
@@ -1395,7 +1582,7 @@ $('#bInsp').onclick=()=>{$('#lib').classList.remove('open');$('#insp').classList
 /* ======================= LOOP & BOOT ======================= */
 let lastT=performance.now(),lastLive=0;
 function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
- if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}try{worldStep(dt);}catch(e){console.error(e)}
+ if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}try{worldStep(dt);}catch(e){console.error(e)}try{camStep(dt);}catch(e){}
   if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}
  try{renderUI();}catch(e){}try{worldRender();}catch(e){console.error(e)}
  if(t-lastLive>90){lastLive=t;try{live();}catch(e){}}

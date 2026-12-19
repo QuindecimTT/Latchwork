@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Signal Foundry</title>
-<meta name="claude:search" content="Signal Foundry, a sandbox node editor game in a Studio look. Ivory rounded node cards and floating panels sit over a dark graphite workbench, with colour-coded glowing cables, a warm orange accent and a bezel-framed display. Players wire nodes like clocks, logic gates AND OR XOR, math, text, memory, UI and physical gadgets such as droppers, conveyors, magnets and lamps to build working machines and computers.">
+<meta name="claude:search" content="Signal Foundry, a sandbox node editor game in a Studio look. Ivory rounded node cards and floating panels sit over a dark graphite workbench, with colour-coded glowing cables, a warm orange accent and a bezel-framed display. Players wire nodes like clocks, logic gates AND OR XOR, math, text, memory, UI and physical gadgets such as droppers, conveyors, magnets and lamps to build working machines and computers, and use a game kit (a controllable player, coins, spikes, enemies, checkpoints, goal flags, particles, sound effects, camera) with a Play mode to build and play platformer levels.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Rajdhani:wght@500;600;700&family=Fredoka:wght@400;500;600;700&family=VT323&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -615,6 +615,60 @@ html[data-theme=glass] #warn.toast{background:#ffffff26;color:#fff;backdrop-filt
 html[data-theme=glass] .thc{background:#ffffff0d}
 @media (prefers-reduced-motion:reduce){html[data-theme=glass] #mid{animation:none}}
 
+/* ---------- v6 Game kit ---------- */
+.c-game{--cc:#ff6f61}
+.node.c-game{clip-path:none}
+html[data-theme=term] .c-game{--cc:#ffb000}
+#wobj .wo.hero .bd{fill:var(--oc);stroke:color-mix(in srgb,var(--oc) 50%,#000);stroke-width:2}
+#wobj .wo.hero .vz{fill:#fff;stroke:none;opacity:.92}
+#wobj .wo.hero .ey{fill:#16131f;stroke:none}
+#wobj .wo.hero .ft{fill:color-mix(in srgb,var(--oc) 45%,#000);stroke:none}
+#wobj .wo.hero{filter:drop-shadow(0 3px 3px #0007)}
+#wpt{mix-blend-mode:normal}
+.d-spawn{width:64px;height:40px;position:relative;display:flex;align-items:flex-end;justify-content:center}
+.d-spawn i{position:absolute;left:4px;right:4px;bottom:0;height:8px;border-radius:4px;background:var(--hc);box-shadow:0 0 14px var(--hc)}
+.d-spawn span{font:700 9px var(--mf);color:var(--hc);margin-bottom:12px;opacity:.85}
+.d-coin{width:30px;height:30px;display:grid;place-items:center}
+.d-coin i{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7d0,var(--cc2) 45%,color-mix(in srgb,var(--cc2) 60%,#000));box-shadow:0 0 12px color-mix(in srgb,var(--cc2) 70%,transparent),inset 0 0 0 2.5px color-mix(in srgb,var(--cc2) 70%,#000);animation:cspin 1.6s ease-in-out infinite}
+.d-coin.tk i{animation:none;opacity:.18;box-shadow:none;background:none;border:2px dashed var(--cc2)}
+@keyframes cspin{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.18)}}
+.d-spk{height:18px;position:relative}
+.d-spk i{position:absolute;inset:0;filter:drop-shadow(0 0 2px #0008)}
+.d-spk i::before{content:'';position:absolute;inset:0;background:var(--sc);clip-path:polygon(0 100%,6% 0,12% 100%,18% 0,24% 100%,30% 0,36% 100%,42% 0,48% 100%,54% 0,60% 100%,66% 0,72% 100%,78% 0,84% 100%,90% 0,96% 100%,100% 40%,100% 100%)}
+.d-spk::after{content:'';position:absolute;left:0;right:0;bottom:-3px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--sc) 55%,#000)}
+.d-spk.off i{transform:scaleY(.2);transform-origin:bottom}
+.d-rail{height:34px;position:relative}
+.d-rail i{position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--ec) 0 8px,transparent 8px 14px);opacity:.55}
+.d-goal{width:46px;height:120px;position:relative}
+.d-goal i{position:absolute;left:8px;top:0;bottom:0;width:5px;border-radius:3px;background:linear-gradient(90deg,#f3f0e9,#a39b8e)}
+.d-goal i::after{content:'';position:absolute;left:-4px;top:-8px;width:13px;height:13px;border-radius:50%;background:#ffc531;box-shadow:0 0 10px #ffc531}
+.d-goal b{position:absolute;left:13px;bottom:6px;width:32px;height:22px;background:var(--gc);clip-path:polygon(0 0,100% 50%,0 100%);transition:bottom .6s cubic-bezier(.3,1.6,.5,1);filter:drop-shadow(0 0 6px var(--gc))}
+.d-goal.done b{bottom:calc(100% - 30px)}
+.d-chk{width:30px;height:70px;position:relative}
+.d-chk i{position:absolute;left:12px;top:6px;bottom:0;width:4px;border-radius:2px;background:#a39b8e}
+.d-chk b{position:absolute;left:4px;top:0;width:20px;height:20px;border-radius:50%;background:#2a2824;border:3px solid var(--kc);transition:background .2s,box-shadow .2s}
+.d-chk.on b{background:var(--kc);box-shadow:0 0 16px var(--kc)}
+.d-zone{border:2px dashed color-mix(in srgb,var(--zc) 70%,transparent);background:color-mix(in srgb,var(--zc) 10%,transparent);border-radius:10px;display:grid;place-items:center;transition:background .15s}
+.d-zone span{font:600 11px var(--mf);color:var(--zc);opacity:.8}
+.d-zone.in{background:color-mix(in srgb,var(--zc) 26%,transparent)}
+.d-zone.hid{border-color:transparent;background:none}.d-zone.hid span{display:none}
+.d-emit{width:36px;height:30px;position:relative}
+.d-emit i{position:absolute;left:6px;right:6px;bottom:0;height:22px;border-radius:6px 6px 3px 3px;background:linear-gradient(#5d5951,#2a2824);box-shadow:inset 0 0 0 2px #00000040}
+.d-emit i::after{content:'';position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--mc);box-shadow:0 0 12px var(--mc)}
+
+/* ---------- Play mode: the board becomes the game ---------- */
+body.play #lib,body.play #insp,body.play #hud,body.play #stat,body.play .tg-l,body.play .tg-r,body.play #sbanner{display:none!important}
+body.play #wires,body.play #wires2,body.play #regions,body.play #selbox{display:none}
+body.play .node{background:transparent!important;box-shadow:none!important;pointer-events:none}
+body.play .node>.nh,body.play .node .pin,body.play .node:not(.c-dev):not(.c-world):not(.c-game){visibility:hidden}
+body.play .node.c-game .devhost>.d-zone.hid{visibility:hidden}
+body.play .devhost{pointer-events:auto}
+body.play #top{justify-content:center}
+body.play #disp{right:16px;top:80px}
+body.play #mid::after{background:radial-gradient(ellipse at 50% 45%,transparent 45%,#00000080 100%)}
+#bPlay{font-weight:600}
+#bPlay.on{background:var(--ac);color:var(--acink)}
+
 </style></head><body>
 <div id="app">
 <header id="top">
@@ -626,6 +680,7 @@ html[data-theme=glass] .thc{background:#ffffff0d}
  <div class="tg tg-c">
   <button class="hb on" id="bRun" title="Start or stop the machine">Running</button>
   <button class="hb" id="bReset" title="Clear all state and fire On Start">Reset</button>
+  <button class="hb" id="bPlay" title="Play mode: hide the editor, follow the Player and use the keyboard (Esc leaves)">Play</button>
   <i class="sep"></i>
   <button class="hb on" id="bDisp" title="Show or hide the display">Display</button>
  </div>
