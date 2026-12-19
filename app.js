@@ -1244,7 +1244,7 @@ function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const
 function zoomAt(f,cx,cy){const r=stage.getBoundingClientRect();cx??=r.left+r.width/2;cy??=r.top+r.height/2;const p=toWorld(cx,cy);view.z=clamp(view.z*f,.2,2.5);view.x=cx-r.left-p.x*view.z;view.y=cy-r.top-p.y*view.z;setView();}
 
 /* ======================= CHIPS ======================= */
-function makeChip(){if(!sel.size){toast('Select the nodes to package first (Shift+drag to box-select).');return;}const ids=new Set(sel);const ns=G.nodes.filter(n=>ids.has(n.id));
+function makeChip(){if(!sel.size){toast(isTouchUI()?'Tap Select in the bottom bar, then tap each node you want (or drag a box around them), then tap Make chip.':'Select the nodes to package first: Shift+click them, or Shift+drag a box around them.');return;}setSelMode(false);const ids=new Set(sel);const ns=G.nodes.filter(n=>ids.has(n.id));
  if(ns.some(n=>n.type==='CIN'||n.type==='COUT')){toast('Chip Input and Output nodes stay outside a new chip.');return;}
  if(ns.some(n=>getDef(n)&&getDef(n).ui)){toast('UI nodes and devices can\'t go inside a chip. Leave them out of the selection.');return;}
  pushUndo();const inner=G.wires.filter(w=>ids.has(w.f[0])&&ids.has(w.t[0])),inc=G.wires.filter(w=>!ids.has(w.f[0])&&ids.has(w.t[0])),outg=G.wires.filter(w=>ids.has(w.f[0])&&!ids.has(w.t[0]));
@@ -1392,7 +1392,7 @@ setInterval(()=>{if(sel.size!==1||editing||!root)return;const r=root.R.get([...s
 function nodeTargets(nid){if(nid&&!sel.has(nid))selectOnly(nid);return G.nodes.filter(n=>sel.has(n.id));}
 function openCtx(cx,cy,nid){closeCtx();const el=$('#ctx'),r=$('#mid').getBoundingClientRect();let h='';
  if(nid&&byId(nid)){const ns=nodeTargets(nid),many=ns.length>1,allOff=ns.every(n=>n.off),allMin=ns.every(n=>n.min);const sfx=many?` (${ns.length})`:'';
-  h=`<b>${many?ns.length+' nodes':esc(ns[0].label||getDef(ns[0])?.n||'Node')}</b>${isTouchUI()&&!many?'<button data-cx="edit">Edit properties</button>':''}<button data-cx="dup">Duplicate${sfx}<small>Ctrl D</small></button><button data-cx="min">${allMin?'Expand':'Collapse'}${sfx}<small>dbl-click title</small></button><button data-cx="off">${allOff?'Enable':'Disable'}${sfx}</button>${many?`<button data-cx="chip">Make chip<small>Ctrl G</small></button>`:''}<button data-cx="del" class="dz">Delete${sfx}<small>Del</small></button>`;}
+  h=`<b>${many?ns.length+' nodes':esc(ns[0].label||getDef(ns[0])?.n||'Node')}</b>${isTouchUI()&&!many?'<button data-cx="edit">Edit properties</button>':''}${isTouchUI()?'<button data-cx="selm">Select more…</button>':''}<button data-cx="dup">Duplicate${sfx}<small>Ctrl D</small></button><button data-cx="min">${allMin?'Expand':'Collapse'}${sfx}<small>dbl-click title</small></button><button data-cx="off">${allOff?'Enable':'Disable'}${sfx}</button>${many?`<button data-cx="chip">Make chip<small>Ctrl G</small></button>`:''}<button data-cx="del" class="dz">Delete${sfx}<small>Del</small></button>`;}
  else{const p=toWorld(cx,cy);el._p=p;h=`<b>Board</b><button data-cx="add">Add node…<small>Space</small></button>${clipB?'<button data-cx="paste">Paste<small>Ctrl V</small></button>':''}<button data-cx="region">Add region</button><button data-cx="fit">Fit view<small>F</small></button>`;}
  el.innerHTML=h;el.classList.add('on');el.style.left=clamp(cx-r.left,4,r.width-210)+'px';el.style.top=clamp(cy-r.top,4,r.height-el.offsetHeight-6)+'px';el._c=[cx,cy];}
 function closeCtx(){const el=$('#ctx');if(el)el.classList.remove('on');}
@@ -1412,7 +1412,7 @@ stage.addEventListener('pointerdown',e=>{const t=e.target;
   else{const ex=G.wires.find(w=>w.t[0]===n.id&&w.t[1]===key);if(ex&&e.pointerType==='touch'){const a=byId(ex.f[0]);drag={k:'wgrab',w:ex,near:'t',sx:e.clientX,sy:e.clientY,pa:sockPos(a,'o',ex.f[1]),pz:sockPos(n,'i',key),ta:layout.get(a.id).io.om[ex.f[1]]?.t||'any',tz:s.t};renderWires();return;}if(ex){const before=snap();G.wires=G.wires.filter(w=>w!==ex);const a=byId(ex.f[0]);const sa=layout.get(a.id).io.om[ex.f[1]];drag={k:'wire',from:ex.f,t:sa?sa.t:s.t,anchor:sockPos(a,'o',ex.f[1]),pt:p,before};changed();}
    else drag={k:'wire',to:[n.id,key],t:s.t,anchor:sockPos(n,'i',key),pt:p,sx:e.clientX,sy:e.clientY};}
   renderWires();return;}
- const nd=t.closest('.node');if(nd){const id=nd.dataset.id;if(e.shiftKey||e.ctrlKey||e.metaKey){selectOnly(id,true);return;}if(!sel.has(id))selectOnly(id);
+ const nd=t.closest('.node');if(nd){const id=nd.dataset.id;if(e.shiftKey||e.ctrlKey||e.metaKey||selMode){selectOnly(id,true);return;}if(!sel.has(id))selectOnly(id);
   drag={k:'node',ids:[...sel],o:[...sel].map(i=>{const n=byId(i);return{n,x0:n.x,y0:n.y,dx:p.x-n.x,dy:p.y-n.y,el:nodesEl.querySelector(`[data-id="${i}"]`)};}),wp:inWires(sel),before:snap(),moved:false};return;}
  const wpd=t.closest('[data-wp]');if(wpd){const[wid,i]=wpd.dataset.wp.split(':');const w=G.wires.find(x=>x.id===wid);if(w){drag={k:'wpt',w,i:+i,before:snap(),moved:false};}return;}
  const wgp=t.closest('[data-w]');if(wgp){const w=G.wires.find(x=>x.id===wgp.dataset.w);if(w){const a=byId(w.f[0]),z=byId(w.t[0]),pa=sockPos(a,'o',w.f[1]),pz=sockPos(z,'i',w.t[1]);
@@ -1422,8 +1422,8 @@ stage.addEventListener('pointerdown',e=>{const t=e.target;
  const rg=t.closest('.reg');if(rg&&(t.closest('.rh')||t.closest('.rrs'))){const r=G.regions.find(x=>x.id===rg.dataset.r);if(r){sel.clear();selW=null;nodesEl.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));selR=r.id;renderRegions();renderWires();renderInsp();updStat();
    if(t.closest('.rrs'))drag={k:'rres',r,sx:e.clientX,sy:e.clientY,w:r.w,h:r.h,before:snap()};
    else{const inside=G.nodes.filter(n=>{const L=layout.get(n.id);return L&&n.x>=r.x&&n.y>=r.y&&n.x+L.w<=r.x+r.w&&n.y+L.h<=r.y+r.h;});drag={k:'reg',r,p0:p,rx:r.x,ry:r.y,wp:inWires(new Set(inside.map(n=>n.id))),o:inside.map(n=>({n,x:n.x,y:n.y,el:nodesEl.querySelector(`[data-id="${n.id}"]`)})),before:snap(),moved:false};}}return;}
- if(e.pointerType==='touch'&&!e.shiftKey){selectOnly(null);drag={k:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return;}
- drag={k:'box',sx:e.clientX,sy:e.clientY,p0:p,add:e.shiftKey||e.ctrlKey||e.metaKey};});
+ if(e.pointerType==='touch'&&!e.shiftKey&&!selMode){selectOnly(null);drag={k:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return;}
+ drag={k:'box',sx:e.clientX,sy:e.clientY,p0:p,add:e.shiftKey||e.ctrlKey||e.metaKey||selMode};});
 window.addEventListener('pointermove',e=>{if(!drag)return;
  if(drag.k==='pan'){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;setView();}
  else if(drag.k==='node'){const p=toWorld(e.clientX,e.clientY);drag.moved=true;for(const o of drag.o){o.n.x=p.x-o.dx;o.n.y=p.y-o.dy;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}if(drag.wp.length){const o=drag.o[0];shiftPts(drag.wp,o.n.x-o.x0,o.n.y-o.y0);}renderWires();}
@@ -1551,7 +1551,7 @@ ${DESK?'<p style="margin-bottom:4px">Saved files</p><div class="plist" id="pfile
 $('#bProj').onclick=()=>projModal();
 const _pm0=projModal;projModal=function(msg){_pm0(msg);if(DESK)DESK.listProjects().then(l=>{const e=$('#pfiles');if(e)e.innerHTML=l.map(f=>`<div><span>${esc(f.name)}</span><button data-pa="file" data-k="${esc(f.file)}">Load</button></div>`).join('')||'<div><span style="color:var(--dim)">No files yet. Save from the pause menu (Esc).</span></div>';}).catch(()=>{});};
 $('#bMenu').onclick=()=>pauseMenu();
-$('#ctx').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;const k=b.dataset.cx,el=$('#ctx');closeCtx();if(k==='edit'){openSheet('insp');return;}const ns=G.nodes.filter(n=>sel.has(n.id));
+$('#ctx').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;const k=b.dataset.cx,el=$('#ctx');closeCtx();if(k==='edit'){openSheet('insp');return;}if(k==='selm'){setSelMode(true);return;}const ns=G.nodes.filter(n=>sel.has(n.id));
  if(k==='dup'){copySel();paste();}else if(k==='del')delSel();else if(k==='min')toggleNodes(ns,'min');else if(k==='off')toggleNodes(ns,'off');else if(k==='chip')makeChip();
  else if(k==='add')openQA(el._c[0],el._c[1]);else if(k==='paste')paste(el._p);else if(k==='region')addNode('REGION',el._p.x,el._p.y);else if(k==='fit')fit();});
 nodesEl.addEventListener('dblclick',e=>{const h=e.target.closest('.nh');if(!h||e.target.closest('button'))return;const n=byId(h.closest('.node').dataset.id);if(n)toggleNodes([n],'min');});
@@ -1622,6 +1622,11 @@ $('#libl').addEventListener('click',e=>{if(!isTouchUI())return;const b=e.target.
  const press=(b,down)=>{const k=b.dataset.k;b.classList.toggle('dn',down);if(down)KH.add(k);else KH.delete(k);if(k==='KeyR'||k==='Space'){const ev={code:k,key:k==='Space'?' ':'r',ctrlKey:false,metaKey:false};try{if(keysOn&&root)keyEv(ev,down);}catch(_){}}};
  pad.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);press(b,true);try{navigator.vibrate&&navigator.vibrate(6);}catch(_){}});
  const up=e=>{const b=e.target.closest('button');if(b)press(b,false);};pad.addEventListener('pointerup',up);pad.addEventListener('pointercancel',up);pad.addEventListener('contextmenu',e=>e.preventDefault());})();
+let selMode=false;function setSelMode(v){selMode=!!v;const b=$('#hS');if(b){b.classList.toggle('on',selMode);b.textContent=selMode?'Done selecting':'Select';}document.body.classList.toggle('selmode',selMode);if(selMode)toast(isTouchUI()?'Select mode: tap nodes to add or remove them, or drag a box around several. Tap Done selecting when finished.':'Select mode: click nodes to add or remove them, or drag a box. Click Done selecting when finished.');}
+$('#hS').onclick=()=>setSelMode(!selMode);
+// keep the page itself from zooming or scrolling: only the board zooms, the menus stay put
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1){e.preventDefault();return;}if(!e.target.closest('aside,#qal,#modal,#ctx,#hud,textarea,.u-con,.d-txs'))e.preventDefault();},{passive:false});
 $('#libX').onclick=closeDrawers;$('#inspX').onclick=closeDrawers;$('#shade').onclick=closeDrawers;
 
 /* ======================= LOOP & BOOT ======================= */
