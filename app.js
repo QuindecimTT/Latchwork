@@ -815,7 +815,8 @@ const KEY='signal-foundry-sandbox-v2',SLOTS='signal-foundry-slots-v2',PREF='sign
 let P=null,PR={tt:1,disp:{x:null,y:null,w:500,h:360,hidden:false}};
 try{const x=JSON.parse(localStorage.getItem(PREF));if(x)PR=Object.assign(PR,x);}catch(e){}
 const THEMES=[
- {id:'scifi',n:'Sci-Fi',d:'The original: a starship machine shop with glowing cables.',pv:['#0d1214','#182024','#43d9ea','#ff9442','#8fe35a']},
+ {id:'scifi',n:'Studio',d:'Ivory hardware modules over a dark graphite workbench.',pv:['#1d1c1a','#fbf9f4','#ff5b23','#3d9bff','#44c479']},
+ {id:'night',n:'Studio Night',d:'The same studio with the lights down: warm charcoal cards.',pv:['#161513','#312f2a','#ff5b23','#3d9bff','#44c479']},
  {id:'play',n:'Playground',d:'Bright, bubbly and chunky. Big rounded buttons and candy colours.',pv:['#8fd3ff','#ffffff','#ff3ea5','#ffc61a','#00a8ff']},
  {id:'synth',n:'Synthwave',d:'Neon pink and cyan over a sunset grid.',pv:['#140726','#2a1450','#ff4fd8','#00f0ff','#ffe74c']},
  {id:'blue',n:'Blueprint',d:'White ink on an engineer\'s drafting sheet.',pv:['#0b3d91','#0f4fae','#ffffff','#ffd180','#ccff90']},
@@ -828,28 +829,63 @@ const slots=()=>{try{return JSON.parse(localStorage.getItem(SLOTS))||{};}catch(e
 const setSlots=s=>{try{localStorage.setItem(SLOTS,JSON.stringify(s));}catch(e){}};
 function mk(){const g={nodes:[],wires:[]};const N=(type,x,y,p={},label)=>{const n={id:uid(),type,x,y,p};if(label)n.label=label;g.nodes.push(n);return n;};const L=(a,ak,z,zk)=>g.wires.push({id:uid(),f:[a.id,ak],t:[z.id,zk]});return{g,N,L};}
 const EX={
- starter:{name:'Starter machine',make(){const{g,N,L}=mk();
-  N('NOTE',-300,0,{text:'Welcome to the sandbox. This machine is running: look at the Display.\nThree small circuits: a Hello button, a light whose colour follows a Sequencer (a Switch pulses its glow), and a counter.\nDrag from the node list, wire sockets of the same colour, and select a node to edit every property in the Inspector.'});
-  const pan=N('UIPANEL',-40,10,{title:'HELLO',x:16,y:16,w:300,h:130});
-  const btn=N('UIBTN',220,10,{text:'Say hello',x:12,y:12,w:140,h:34});L(pan,'ui',btn,'parent');
-  const vw=N('VARW',460,10,{name:'msg',value:'Hello World!',mode:'set'});L(btn,'pressed',vw,'write');
-  const vr=N('VAR',460,170,{name:'msg',initial:'Press the button',type:'text'});
-  const c3=N('COLOR3',220,330,{r:143,g:227,b:90});
-  const lb=N('UILBL',700,10,{x:12,y:58,size:20,text:'Label'});L(pan,'ui',lb,'parent');L(vr,'value',lb,'text');L(c3,'color',lb,'color');
-  const ck=N('CLOCK',-40,540,{interval:600});
-  const sw=N('SWITCH',200,540);L(ck,'tick',sw,'toggle');
-  const sq=N('SEQ',200,760,{values:'red,orange,yellow,green',steps:4});L(ck,'tick',sq,'next');
-  const sh=N('UIRECT',660,540,{x:340,y:24,w:56,h:56,radius:28,glow:true});L(sq,'value',sh,'color');L(sw,'on',sh,'glow');
-  const fm=N('FORMAT',430,760,{template:'Step {a}: {b}'});L(sq,'step',fm,'a');L(sq,'value',fm,'b');
-  const sl=N('UILBL',660,800,{x:332,y:92,size:14});L(fm,'out',sl,'text');
-  const p2=N('UIPANEL',-40,1060,{title:'COUNTER',x:16,y:160,w:300,h:120,layout:'row',gap:8});
-  const bp=N('UIBTN',220,1060,{text:'+',w:50,h:34});const bm=N('UIBTN',220,1270,{text:'−',w:50,h:34,color:'#ff9442'});const br=N('UIBTN',220,1480,{text:'Reset',w:80,h:34,color:'#3a4950',textColor:'#d6e4e8'});
-  [bp,bm,br].forEach(b=>L(p2,'ui',b,'parent'));
-  const ct=N('COUNTER',460,1100,{min:0,max:99});L(bp,'pressed',ct,'inc');L(bm,'pressed',ct,'dec');L(br,'pressed',ct,'reset');
-  const f2=N('FORMAT',700,1100,{template:'Count: {a}'});L(ct,'value',f2,'a');
-  const l2=N('UILBL',920,1100,{size:22,w:260,text:''});L(p2,'ui',l2,'parent');L(f2,'out',l2,'text');
-  const bp2=N('BEEP',700,1330,{freq:880,ms:60});L(bp,'pressed',bp2,'play');
-  return{v:2,name:'Starter machine',g,chips:{},disp:{bg:'#050809'}};}},
+ starter:{name:'Ball Sorting Factory',make(){const{g,N,L}=mk();g.regions=[];const R=(title,color,x,y,w,h)=>g.regions.push({id:uid(),title,color,x,y,w,h});
+  R('1  Control room','#ff9431',-780,-40,680,1120);
+  R('2  Ball factory','#3d9bff',-60,-40,920,1120);
+  R('3  Sorting and counting','#44c479',900,-40,780,1120);
+  R('4  Batch control','#f0c43c',-780,1140,1140,760);
+  R('5  Status lights','#e0559b',400,1140,760,760);
+  R('6  Dashboard (the Display)','#9b7bff',1200,1140,1000,760);
+  // 1 control room
+  N('NOTE',-750,20,{text:'CONTROL ROOM\nThe POWER lever and SPEED knob run the whole factory.\n\nThe AND gate lets the Clock tick only while power is on AND the batch is not finished yet (region 4 sends "Not Q" back here).\n\nEvery Clock tick makes one ball in region 2.'});
+  const pw=N('LEVER',-750,380,{label:'POWER',color:'#44c479',initial:true});
+  const kn=N('KNOB',-520,380,{label:'SPEED',min:1,max:10,step:1,color:'#ff9431',initial:4});
+  const mp=N('MAP',-750,700,{inMin:1,inMax:10,outMin:1600,outMax:250},'Speed to interval');L(kn,'value',mp,'x');
+  const an=N('AND',-520,700,{},'Allowed to run?');L(pw,'on',an,'a');
+  const ck=N('CLOCK',-330,700,{},'Factory clock');L(mp,'out',ck,'interval');L(an,'out',ck,'enabled');
+  // 2 ball factory
+  N('NOTE',-30,20,{text:'BALL FACTORY\nEach tick rolls a Random 0 or 1. A 1 makes an orange ball (good), a 0 makes a blue one (reject).\n\nThe Dropper carries that number as the ball\'s value, so region 3 can read it when the ball lands.\n\nBalls roll down the ramp onto the conveyor.'});
+  const rn=N('RANDOM',-30,380,{min:0,max:1,whole:true},'Good or reject?');L(ck,'tick',rn,'roll');
+  const c1=N('COMPARE',-30,620,{op:'=',b:1},'Is it good?');L(rn,'value',c1,'a');
+  const ch=N('CHOOSE',-30,780,{ifOff:'#3d9bff',ifOn:'#ff9431'},'Ball colour');L(c1,'out',ch,'cond');
+  const dr=N('DROPPER',300,20,{size:12});L(rn,'rolled',dr,'drop');L(rn,'value',dr,'value');L(ch,'out',dr,'color');
+  const rp=N('PLATFORM',300,290,{width:360,angle:-12},'Ramp');
+  const cv=N('CONVEY',690,500,{speed:110,length:300},'Main belt');
+  // 3 sorting
+  N('NOTE',930,20,{text:'SORTING AND COUNTING\nThe Collector swallows every ball and reports its value.\n\nA Branch checks the value: good balls go to the Good counter, rejects to the Reject counter.\n\nBoth counts feed region 4 (is the batch done?) and region 6 (the dashboard).'});
+  const bn=N('BIN',940,760,{width:130,height:80});
+  const c2=N('COMPARE',1200,300,{op:'=',b:1},'Good ball?');L(bn,'value',c2,'a');
+  const br=N('BRANCH',1200,480,{},'Sort');L(bn,'collected',br,'in');L(c2,'out',br,'cond');
+  const gd=N('COUNTER',1420,300,{max:999},'Good');L(br,'yes',gd,'inc');
+  const rj=N('COUNTER',1420,640,{max:999},'Rejects');L(br,'no',rj,'inc');
+  // 4 batch control
+  N('NOTE',-750,1200,{text:'BATCH CONTROL\nA batch is done when the Good count reaches the goal.\n\nEdge Detect turns that moment into one pulse, which sets the SR Latch (the factory\'s memory). The latch stops the clock in region 1 and lights region 5.\n\nNEW BATCH (here or on the Display) resets everything.'});
+  const gl=N('NUM',-500,1200,{value:12},'Goal');
+  const c3=N('COMPARE',-500,1340,{op:'≥'},'Reached goal?');L(gd,'value',c3,'a');L(gl,'out',c3,'b');L(gl,'out',gd,'max');
+  const ed=N('EDGE',-260,1340,{},'Just finished');L(c3,'out',ed,'in');
+  const la=N('SRL',-40,1340,{},'Batch done');L(ed,'rise',la,'set');L(la,'nq',an,'b');
+  const bp=N('BEEP',-40,1540,{freq:660,ms:250},'Done chime');L(ed,'rise',bp,'play');
+  const ab=N('ARCADE',-500,1560,{label:'NEW',color:'#f0c43c'},'New batch');
+  const ny=N('ANY',-260,1560,{},'Any reset');L(ab,'pressed',ny,'a');L(ny,'out',la,'reset');L(ny,'out',gd,'reset');L(ny,'out',rj,'reset');
+  // 5 status lights
+  N('NOTE',430,1200,{text:'STATUS LIGHTS\nTwo Select nodes pick the traffic light state: red when power is off, green while running, amber when the batch is done.\n\nThe lamp glows when the latch is set, and the big display shows the Good count.'});
+  const s1=N('CHOOSE',690,1200,{ifOff:2,ifOn:3},'Done? amber : green');L(la,'q',s1,'cond');
+  const s2=N('CHOOSE',690,1400,{ifOff:0},'Powered? : red');L(pw,'on',s2,'cond');L(s1,'out',s2,'ifOn');
+  const tl=N('TRAFFIC',930,1200,{size:30});L(s2,'out',tl,'state');
+  const lp=N('LAMP',690,1600,{color:'#44c479',range:260},'Batch lamp');L(la,'q',lp,'on');
+  const sg=N('SEG7',430,1620,{digits:3,size:44,color:'#ff9431'},'Good count');L(gd,'value',sg,'value');
+  // 6 dashboard
+  N('NOTE',1230,1200,{text:'DASHBOARD\nThese UI nodes build the panel you see in the Display window: a status line, the counts, a progress bar toward the goal and a NEW BATCH button.\n\nThe button feeds the same Any Trigger as the arcade button in region 4.'});
+  const pn=N('UIPANEL',1480,1200,{title:'FACTORY',x:16,y:16,w:360,h:210,layout:'column',gap:10});
+  const t1=N('CHOOSE',1480,1420,{ifOff:'Running',ifOn:'Batch complete!'},'Status text');L(la,'q',t1,'cond');
+  const t2=N('CHOOSE',1480,1580,{ifOff:'Paused'},'Paused?');L(pw,'on',t2,'cond');L(t1,'out',t2,'ifOn');
+  const l1=N('UILBL',1960,1200,{size:22,bold:true,color:'#f3f0e9'},'Status');L(pn,'ui',l1,'parent');L(t2,'out',l1,'text');
+  const fm=N('FORMAT',1720,1420,{template:'Good {a} of {b}   ·   Rejects {c}'},'Counts');L(gd,'value',fm,'a');L(gl,'out',fm,'b');L(rj,'value',fm,'c');
+  const l2=N('UILBL',1960,1420,{size:15,color:'#d3cdc2'},'Counts');L(pn,'ui',l2,'parent');L(fm,'out',l2,'text');
+  const dv=N('MATH',1720,1620,{op:'÷'},'Progress');L(gd,'value',dv,'a');L(gl,'out',dv,'b');
+  const pb=N('UIBAR',1960,1600,{w:320,h:16,color:'#44c479'});L(pn,'ui',pb,'parent');L(dv,'out',pb,'value');
+  const nb=N('UIBTN',1720,1200,{text:'New batch',w:140,h:36,color:'#ff5b23',textColor:'#ffffff'});L(pn,'ui',nb,'parent');L(nb,'pressed',ny,'b');
+  return{v:2,name:'Ball Sorting Factory',g,chips:{},disp:{bg:'#0c0c0b'}};}},
  world:{name:'Gadget World (v4)',make(){const{g,N,L}=mk();
   N('NOTE',-700,-60,{text:'GADGET WORLD. Every gadget here has a real body on the board and they all affect each other.\n\nThe Dropper rains balls onto the ramp; they roll onto the Conveyor and into the Collector, which counts them. Flip the MAGNET lever to snatch balls off the ramp.\n\nOn the right, a Fan blows wind into a Wind Turbine. The turbine powers a Lamp, and a Light Sensor reads that light. Flip the FAN lever and watch the whole chain go dark.\n\nGrab any ball with the mouse and throw it. Drag gadgets around and things react.'});
   const ck=N('CLOCK',-330,-40,{interval:1100},'Ball clock');const dr=N('DROPPER',0,-40,{rainbow:true,size:11,value:1});L(ck,'tick',dr,'drop');
@@ -915,7 +951,7 @@ function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#0
 let selR=null;
 let G=null,editing=null,sel=new Set(),selW=null,drag=null,undoS=[],redoS=[],view={x:60,y:60,z:.85},layout=new Map(),clipB=null;
 const stage=$('#stage'),world=$('#world'),wg=$('#wg'),nodesEl=$('#nodes');
-const HH=24,PAD=5,RH=20;
+const HH=28,PAD=5,RH=20;
 const snap=()=>JSON.stringify(P);
 function pushUndo(s){undoS.push(s||snap());if(undoS.length>80)undoS.shift();redoS=[];}
 function changed(struct=true){if(struct){for(const k in chipCache)delete chipCache[k];}rebuild();save();updStat();}
@@ -1012,10 +1048,11 @@ function copySel(){if(!sel.size)return;const ns=G.nodes.filter(n=>sel.has(n.id))
 function paste(at){if(!clipB)return;pushUndo();const m={};const minX=Math.min(...clipB.nodes.map(n=>n.x)),minY=Math.min(...clipB.nodes.map(n=>n.y));const o=at||{x:minX+40,y:minY+40};sel.clear();
  for(const n of clone(clipB.nodes)){m[n.id]=n.id=uid();n.x=n.x-minX+o.x;n.y=n.y-minY+o.y;G.nodes.push(n);sel.add(n.id);}
  for(const w of clone(clipB.wires)){w.id=uid();w.f[0]=m[w.f[0]];w.t[0]=m[w.t[0]];if(w.pts)w.pts=w.pts.map(q=>({x:q.x-minX+o.x,y:q.y-minY+o.y}));G.wires.push(w);}renderNodes();renderWires();changed();renderInsp();}
-function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const r=stage.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const r0=stage.getBoundingClientRect();const pr=el=>{const b=el.getBoundingClientRect();return b.width&&b.right>r0.left+4&&b.left<r0.right-4?b:null;};const bl=pr($('#lib')),bi=pr($('#insp')),bt=$('#top').getBoundingClientRect();const lx=bl&&bl.left<r0.left+r0.width/2?bl.right-r0.left+12:0,rx=bi&&bi.right>r0.left+r0.width/2?r0.right-bi.left+12:0,ty=Math.max(0,bt.bottom-r0.top-40);
+ const r={left:r0.left+lx,top:r0.top+ty,width:r0.width-lx-rx,height:r0.height-ty-56};let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  for(const n of G.nodes){const L=layout.get(n.id)||nodeLayout(n);x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+L.w);y1=Math.max(y1,n.y+L.h);}
  const dw=$('#disp').hidden||$('#disp').classList.contains('max')?0:Math.min($('#disp').offsetWidth+20,r.width*.5);
- const z=clamp(Math.min((r.width-dw-60)/(x1-x0||1),(r.height-90)/(y1-y0||1)),.3,1.1);view={z,x:Math.max(20,(r.width-dw-(x1-x0)*z)/2)-x0*z,y:56-y0*z+Math.max(0,(r.height-70-(y1-y0)*z)/2)};setView();}
+ const z=clamp(Math.min((r.width-dw-60)/(x1-x0||1),(r.height-90)/(y1-y0||1)),.3,1.1);view={z,x:lx+Math.max(20,(r.width-dw-(x1-x0)*z)/2)-x0*z,y:ty+56-y0*z+Math.max(0,(r.height-70-(y1-y0)*z)/2)};setView();}
 function zoomAt(f,cx,cy){const r=stage.getBoundingClientRect();cx??=r.left+r.width/2;cy??=r.top+r.height/2;const p=toWorld(cx,cy);view.z=clamp(view.z*f,.2,2.5);view.x=cx-r.left-p.x*view.z;view.y=cy-r.top-p.y*view.z;setView();}
 
 /* ======================= CHIPS ======================= */
@@ -1229,7 +1266,7 @@ window.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;s
  if(d.k==='new'){d.g.remove();const r=stage.getBoundingClientRect();let p;if(d.moved&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom)p=toWorld(e.clientX-20,e.clientY-10);else if(!d.moved){const k=G.nodes.length%6;p=toWorld(r.left+r.width*.35+k*16,r.top+r.height*.4+k*16);}if(p)addNode(d.type,p.x,p.y);closeDrawers();}});
 stage.addEventListener('dblclick',e=>{const wpd=e.target.closest('[data-wp]');if(wpd){const[wid,i]=wpd.dataset.wp.split(':');const w=G.wires.find(x=>x.id===wid);if(w&&w.pts){pushUndo();w.pts.splice(+i,1);if(!w.pts.length)delete w.pts;renderWires();save();}return;}if(e.target.closest('.node,[data-w],.reg .rh')){return;}openQA(e.clientX,e.clientY);});
 stage.addEventListener('wheel',e=>{e.preventDefault();{let dy=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);dy=clamp(dy,-120,120);zoomAt(Math.exp(-dy*.0012),e.clientX,e.clientY);};},{passive:false});
-$('#libl').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-type]');if(!b||e.button>0)return;e.preventDefault();const g=b.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',zIndex:90,pointerEvents:'none',background:'var(--p2)',width:'180px',left:e.clientX+8+'px',top:e.clientY+8+'px',boxShadow:'0 0 0 1px var(--cy)'});document.body.appendChild(g);drag={k:'new',type:b.dataset.type,g,sx:e.clientX,sy:e.clientY,moved:false};});
+$('#libl').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-type]');if(!b||e.button>0)return;e.preventDefault();const g=b.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',zIndex:90,pointerEvents:'none',background:'var(--p2)',width:'180px',left:e.clientX+8+'px',top:e.clientY+8+'px',boxShadow:'0 0 0 2px var(--ac),0 12px 24px #0006',borderRadius:'10px'});document.body.appendChild(g);drag={k:'new',type:b.dataset.type,g,sx:e.clientX,sy:e.clientY,moved:false};});
 document.addEventListener('dragstart',e=>e.preventDefault());
 let mouse={x:0,y:0};window.addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};},{passive:true});
 window.addEventListener('keydown',e=>{const inField=e.target.closest&&e.target.closest('input,textarea,select');
@@ -1254,7 +1291,7 @@ nodesEl.addEventListener('pointerover',e=>{const pin=e.target.closest('.pin');if
 nodesEl.addEventListener('pointerout',e=>{const pin=e.target.closest('.pin');if(pin&&!pin.contains(e.relatedTarget))tipEl.classList.remove('on');});
 
 /* ======================= TOP BAR, DISPLAY WINDOW, MODALS ======================= */
-function setRun(v){W.run=v;const b=$('#bRun');b.classList.toggle('on',v);b.textContent=v?'■ Running':'▶ Stopped';document.body.classList.toggle('stopped',!v);}
+function setRun(v){W.run=v;const b=$('#bRun');b.classList.toggle('on',v);b.textContent=v?'Running':'▶ Run machine';document.body.classList.toggle('stopped',!v);}
 document.addEventListener('click',e=>{if(e.target.closest('[data-run]'))setRun(true);});
 $('#bRun').onclick=()=>setRun(!W.run);
 $('#bReset').onclick=()=>{resetMachine();toast('Machine reset: state cleared and On Start fired.');};
@@ -1315,7 +1352,7 @@ function settingsModal(){modal(`<h2>Settings</h2><p>Theme</p><div class="thl">${
 <div class="rw"><button class="hb on" data-close>Done</button></div>`);}
 function modal(h){$('#mc').innerHTML=h;$('#modal').hidden=false;}
 function closeModal(){$('#modal').hidden=true;if(pm){const w=pm.wasRun;pm=null;setRun(w);}}
-let toastT=0;function toast(t){const w=$('#warn');w.textContent=t;w.classList.add('on');w.style.background='#1f292e';w.style.boxShadow='0 0 0 1px var(--cy)';clearTimeout(toastT);toastT=setTimeout(()=>{w.classList.remove('on');w.style.background='';w.style.boxShadow='';},3200);}
+let toastT=0;function toast(t){const w=$('#warn');w.textContent=t;w.classList.add('on','toast');clearTimeout(toastT);toastT=setTimeout(()=>{w.classList.remove('on','toast');},3200);}
 function projModal(msg){const s=slots();modal(`<h2>Projects</h2><p>${msg?esc(msg):'Your board saves automatically in this browser. Keep named copies here, start from an example, or move a project between computers with Export and Import.'}</p>
 <div class="row"><label>Save as</label><div style="display:flex;gap:6px"><input class="f" id="pnm" value="${esc(P.name||'My machine')}"><button class="hb on" data-pa="save">Save</button></div></div>
 <div class="plist">${Object.keys(s).map(k=>`<div><span>${esc(k)}</span><button data-pa="load" data-k="${esc(k)}">Load</button><button data-pa="delslot" data-k="${esc(k)}">Delete</button></div>`).join('')||'<div><span style="color:var(--dim)">No saved projects yet</span></div>'}</div>
