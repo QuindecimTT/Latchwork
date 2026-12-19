@@ -2,7 +2,7 @@ const {app,BrowserWindow,Menu,ipcMain,shell,net}=require('electron');
 const path=require('path'),fs=require('fs');
 const crypto=require('crypto');
 const REPO='QuindecimTT/Signal-Foundry';
-const SHELL='2.4.0'; // version of this desktop wrapper's features; game updates that need a newer wrapper ask for a new .exe
+const SHELL='2.5.0'; // version of this desktop wrapper's features; game updates that need a newer wrapper ask for a new .exe
 const gameRoot=()=>path.join(app.getPath('userData'),'game');
 const curFile=()=>path.join(gameRoot(),'current.json');
 function installed(){try{const c=JSON.parse(fs.readFileSync(curFile(),'utf8'));const dir=path.join(gameRoot(),path.basename(String(c.version)));if(newer(c.version,app.getVersion())&&fs.existsSync(path.join(dir,'index.html'))&&fs.existsSync(path.join(dir,'app.js')))return{version:String(c.version),index:path.join(dir,'index.html')};}catch(e){}return null;}
@@ -40,9 +40,10 @@ ipcMain.handle('sf:apply',async()=>{try{const j=await latestRelease();if(!j)retu
 ipcMain.handle('sf:open',(e,url)=>{url=String(url);if(url.startsWith(`https://github.com/${REPO}/`))shell.openExternal(url);});
 ipcMain.handle('sf:quit',()=>app.quit());
 
-function win(){const w=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:560,backgroundColor:'#0b0f11',title:'Signal Foundry',autoHideMenuBar:true,
+function win(){const w=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:560,backgroundColor:'#1d1c1a',title:'Signal Foundry',autoHideMenuBar:true,
   webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
  mainWin=w;Menu.setApplicationMenu(null);w.loadFile(gameIndex());
  w.webContents.on('did-fail-load',()=>{const b=path.join(__dirname,'index.html');if(gameIndex()!==b){try{fs.unlinkSync(curFile());}catch(e){}w.loadFile(b);}});
  w.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
+if(process.platform==='win32')app.setAppUserModelId('com.signalfoundry.game');
 app.whenReady().then(win);app.on('window-all-closed',()=>app.quit());

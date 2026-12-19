@@ -1,7 +1,7 @@
 {
   "name": "signal-foundry",
   "productName": "Signal Foundry",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "A sandbox node editor: wire logic gates, clocks, variables and UI into working machines.",
   "main": "main.js",
   "author": "QuindecimTT",
@@ -16,7 +16,7 @@
           ]
         }
       ],
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "portable": {
       "artifactName": "SignalFoundry.exe"
@@ -28,8 +28,10 @@
       "preload.js"
     ],
     "directories": {
-      "output": "dist"
-    }
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "copyright": "QuindecimTT"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -39,5 +41,5 @@
     "start": "electron .",
     "dist": "electron-builder --win portable --publish never"
   },
-  "sfShell": "2.4.0"
+  "sfShell": "2.5.0"
 }
