@@ -716,7 +716,8 @@ dv('SELECT',{n:'Selector Switch',w:200,ins:[['labels','text','OFF, LOW, MED, HIG
   upd:(c,e,P)=>{place(c,e,P);sty(e,'--sc',c.get('color'));const L=selL(c),k=L.join('\u0001');if(e._k!==k){e._k=k;e.innerHTML=L.map((l,i)=>`<button data-i="${i}">${esc(l)}</button>`).join('');}const i=c.st.i|0;if(e._i!==i){e._i=i;[...e.children].forEach((b,j)=>b.classList.toggle('on',j===i));}}}});
 
 // ---- Wireless: named nodes, the Property Editor and Property Reader
-function sfId(n){return(String(n.type).replace(/[^A-Za-z0-9]/g,'').slice(0,8)+'-'+String(n.id).replace(/[^A-Za-z0-9]/g,'').slice(0,4)).toUpperCase();}
+function sfId(n){return n.wid&&String(n.wid).trim()?String(n.wid).trim():sfIdDef(n);}
+function sfIdDef(n){return(String(n.type).replace(/[^A-Za-z0-9]/g,'').slice(0,8)+'-'+String(n.id).replace(/[^A-Za-z0-9]/g,'').slice(0,4)).toUpperCase();}
 function findTargets(name,self){const nm=String(name??'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),out=[];if(!nm.length||!root)return out;
  root.each(r=>{if(self&&r===self)return;const a=(r.n.label||'').trim().toLowerCase(),b=sfId(r.n).toLowerCase();if(nm.some(x=>x===b||(a&&x===a)))out.push(r);});return out;}
 const pNorm=s=>String(s??'').trim().toLowerCase().replace(/[\s_]+/g,' ');
@@ -780,6 +781,28 @@ dv('CHOUT',{n:'Test Output',w:170,cfg:[['name','text','Lamp'],['type','text','bo
    else if(t==='trig'){e.classList.toggle('on',performance.now()-(c.st.fl||0)<200);txt(e.lastChild,'fired '+(c.st.n|0)+'×');}
    else{const v=c.get('in');e.classList.remove('on');txt(e.lastChild,v===undefined||v===''?'—':t==='num'?fmtN(co(v,'num')):String(v));}}}});
 D.CHIN.hide=D.CHOUT.hide=true;
+
+// ================= v6.4: WEB REQUEST =================
+function webHeaders(c){const h={};String(c.n.p.headers??'').split('\n').forEach(l=>{const i=l.indexOf(':');if(i>0){const k=l.slice(0,i).trim(),v=l.slice(i+1).trim();if(k)h[k]=v;}});return h;}
+async function webSend(r){const c=r.c,st=r.st,mode=c.n.p.mode||'custom';let url=String(c.get('url')||'').trim(),method=c.get('method')||'POST',body=c.get('body'),headers=webHeaders(c);const key=String(c.get('apiKey')||'');
+ if(mode==='roblox'){const u=String(c.n.p.universe||'').trim(),tp=String(c.n.p.topic||'').trim();if(!u||!tp){st.err='Set Universe ID and Topic in Settings.';bump();fire(r,'failed');return;}
+  url=`https://apis.roblox.com/messaging-service/v1/universes/${encodeURIComponent(u)}/topics/${encodeURIComponent(tp)}`;method='POST';const msg=typeof body==='string'?body:JSON.stringify(body??'');body=JSON.stringify({message:msg});headers['Content-Type']='application/json';if(key)headers['x-api-key']=key;}
+ else{if(key)headers[String(c.n.p.keyHeader||'x-api-key').trim()||'x-api-key']=key;
+  if(method==='GET'||method==='DELETE')body=undefined;else if((c.n.p.bodyType||'json')==='json'){body=JSON.stringify(body??null);if(!Object.keys(headers).some(k=>k.toLowerCase()==='content-type'))headers['Content-Type']='application/json';}else body=co(body,'text');}
+ if(!/^https?:\/\//i.test(url)){st.err='The URL must start with http:// or https://';bump();fire(r,'failed');return;}
+ st.busy=1;st.err='';bump();const tmo=clamp(+(c.n.p.timeout??15)||15,1,120)*1000;
+ try{let res;if(DESK&&DESK.http)res=await DESK.http({url,method,headers,body,timeout:tmo});
+  else{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),tmo);try{const f=await fetch(url,{method,headers,body,signal:ac.signal});res={status:f.status,ok:f.ok,text:(await f.text()).slice(0,1e6)};}finally{clearTimeout(to);}}
+  if(res.error)throw new Error(res.error);st.status=res.status;st.ok=!!res.ok;st.text=res.text||'';try{st.json=JSON.parse(st.text);}catch(e){st.json=undefined;}st.busy=0;
+  if(!res.ok)st.err='The server answered '+res.status;bump();fire(r,res.ok?'done':'failed');}
+ catch(e){st.busy=0;st.ok=false;st.status=0;st.err=e.name==='AbortError'?'Timed out':(DESK&&DESK.http)?String(e.message||e):'The browser blocked or could not reach it. Many servers (Roblox included) only accept requests from the desktop app or another server.';bump();fire(r,'failed');}}
+def('WEBREQ',{n:'Web Request',cat:'comp',w:200,ins:[['send','trig'],['url','text','https://',{l:'URL'}],['method','text','POST',opt('GET','POST','PUT','PATCH','DELETE')],['body','any','Hello from Signal Foundry',{h:'What to send. Text, numbers, on/off or lists. Sent as JSON unless Body type is text.'}],['apiKey','text','',{l:'API key',h:'Sent as a header (x-api-key by default). Keep your project private if it holds a real key: keys are saved inside the project.'}]],
+ cfg:[['mode','text','custom',opt('custom','roblox'),{l:'Preset',h:'custom sends to any URL. roblox sends Body to a Roblox game through the Open Cloud Messaging Service (needs Universe ID, Topic and an API key).'}],['universe','text','',{l:'Universe ID',h:'Roblox preset: your experience\'s Universe ID.'}],['topic','text','SignalFoundry',{h:'Roblox preset: the topic your game subscribes to with MessagingService:SubscribeAsync.'}],
+  ['bodyType','text','json',opt('json','text'),{l:'Body type'}],['keyHeader','text','x-api-key',{l:'Key header',h:'The header name the API key is sent in. Some services use Authorization (then type "Bearer yourkey" as the key).'}],['headers','text','',{a:1,h:'Extra headers, one per line, like  Name: value'}],['timeout','num',15,{l:'Timeout (s)'}]],
+ outs:[['done','trig',undefined,{l:'Success'}],['failed','trig'],['response','text'],['json','any',undefined,{l:'Response data',h:'The response read as JSON, if it is JSON.'}],['status','num'],['busy','bool',undefined,{l:'Sending'}],['error','text']],
+ desc:'Sends data out to the internet when Send fires: to a web server, a webhook, an API, or a Roblox game (pick the roblox preset). Response, Status and Success tell you how it went. The desktop app can reach any server; in a web browser, many servers block requests from web pages.',
+ on:{send:c=>{webSend(c.r);}},
+ val:{response:c=>c.st.text||'',json:c=>c.st.json,status:c=>c.st.status|0,busy:c=>!!c.st.busy,error:c=>c.st.err||''}});
 
 dv('DICE',{n:'Dice',w:170,ins:[...DEVC,...XY(20,20),['roll','trig'],['sides','num',6],['size','num',56],['color','color','#f2f7f8'],VIS],outs:[['value','num'],['rolled','trig'],['rolling','bool']],
  desc:'Roll it with a trigger, or click it on the display. It tumbles for a moment, then lands.',
@@ -1093,8 +1116,8 @@ function rebuild(){const old=root;root=new Inst(P.g,null,old&&old.R);if(old&&W.q
 function resetMachine(){envReset();worldReset();W.vars={};W.radio={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
 
 /* ======================= DISPLAY ======================= */
-const dscr=$('#dscr'),UIE=new Map();
-function renderUI(){const dh=$('#disp').hidden;bump();const seen=new Set();const RQ=[];
+const dscr=$('#dscr'),UIE=new Map();let popWin=null;
+function renderUI(){const dh=$('#disp').hidden&&!popWin;bump();const seen=new Set();const RQ=[];
  for(const r of root.R.values()){const u=r.d.ui;if(!u)continue;const id=r.n.id;
   if(isBoardDev(r.d)){const nd=editing?null:nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(!nd)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
    if(e.parentNode!==nd)nd.appendChild(e);try{u.upd(r.c,e,{board:true});}catch(err){}
@@ -1333,7 +1356,7 @@ const stage=$('#stage'),world=$('#world'),wg=$('#wg'),nodesEl=$('#nodes');
 const HH=28,PAD=5,RH=20;
 const snap=()=>JSON.stringify(P);
 function pushUndo(s){undoS.push(s||snap());if(undoS.length>80)undoS.shift();redoS=[];}
-function changed(struct=true){if(struct){for(const k in chipCache)delete chipCache[k];}rebuild();save();updStat();}
+function changed(struct=true){if(struct){for(const k in chipCache)delete chipCache[k];}rebuild();save();updStat();liveNow();}
 const isCl=(n,io)=>n.cl===undefined||n.cl===null?io.ins.length>5&&!(getDef(n)||{}).io:!!n.cl;
 const byId=id=>G.nodes.find(n=>n.id===id);
 const curDef=n=>getDef(n);
@@ -1351,8 +1374,9 @@ function nodeHTML(n){const L=nodeLayout(n);layout.set(n.id,L);const d=L.d;if(!d)
 <div class="nh"><span>${L.min?'▸ ':''}${esc(title)}</span>${n.off?'<em class="offtag">OFF</em>':''}${!L.min&&L.io.ins.length>3?`<button class="cl" data-cl title="${isCl(n,L.io)?'Show all inputs':'Hide unwired inputs'}">${isCl(n,L.io)?'▸':'▾'}</button>`:''}</div>
 <div class="nb" style="height:${L.h-HH}px">${L.ins.map((s,j)=>`<div class="pin pi t${s.t}${j>=L.outs.length?' full':''}" style="top:${PAD+j*RH}px" data-k="i" data-p="${esc(s.k)}"><span class="sk t${s.t}"></span><em>${esc(lbl(s))}</em>${L.wired.has(s.k)||s.t==='trig'||s.t==='ui'?'':`<u>${esc(show(n.p&&s.k in n.p?n.p[s.k]:s.d,s.t))}</u>`}</div>`).join('')}${L.outs.map((s,j)=>`<div class="pin po t${s.t}${j>=L.ins.length?' full':''}" style="top:${PAD+j*RH}px" data-k="o" data-p="${esc(s.k)}"><u data-v></u><em>${esc(lbl(s))}</em><span class="sk t${s.t}"></span></div>`).join('')}${L.min?'':isBoardDev(d)?`<div class="xtra devhost" style="top:${top+3}px;height:${L.xh}px"></div>`:d.x?`<div class="xtra" style="top:${top+3}px;height:${L.xh}px">${d.x.html(n)}</div>`:''}</div></div>`;}
 function renderRegions(){G.regions=G.regions||[];$('#regions').innerHTML=G.regions.map(r=>`<div class="reg${selR===r.id?' sel':''}" data-r="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;--rc:${esc(co(r.color,'color'))}"><div class="rh"><span>${esc(r.title||'Region')}</span></div><div class="rrs" title="Drag to resize"></div></div>`).join('');}
-function renderNodes(){renderRegions();layout.clear();nodesEl.innerHTML=G.nodes.map(nodeHTML).join('');liveEls=null;}
-function rerenderNode(n){const el=nodesEl.querySelector(`[data-id="${n.id}"]`);if(!el){renderNodes();return;}const t=document.createElement('div');t.innerHTML=nodeHTML(n);el.replaceWith(t.firstElementChild);liveEls=null;}
+function renderNodes(){renderRegions();layout.clear();nodesEl.innerHTML=G.nodes.map(nodeHTML).join('');liveEls=null;liveNow();}
+function liveNow(){try{if(root&&!editing){live();renderUI();}}catch(e){}}
+function rerenderNode(n){const el=nodesEl.querySelector(`[data-id="${n.id}"]`);if(!el){renderNodes();return;}const t=document.createElement('div');t.innerHTML=nodeHTML(n);el.replaceWith(t.firstElementChild);liveEls=null;liveNow();}
 function wpathP(a,pts,z){if(!pts||!pts.length)return wpath(a,z);const L=[a,...pts,z];let d=`M${a.x} ${a.y}`;
  for(let i=1;i<L.length-1;i++){const P0=L[i-1],P1=L[i],P2=L[i+1];const l1=Math.hypot(P1.x-P0.x,P1.y-P0.y)||1,l2=Math.hypot(P2.x-P1.x,P2.y-P1.y)||1;const r=Math.min(14,l1/2,l2/2);
   const ax=P1.x-(P1.x-P0.x)/l1*r,ay=P1.y-(P1.y-P0.y)/l1*r,bx=P1.x+(P2.x-P1.x)/l2*r,by=P1.y+(P2.y-P1.y)/l2*r;d+=`L${ax} ${ay}Q${P1.x} ${P1.y} ${bx} ${by}`;}
@@ -1468,7 +1492,7 @@ function renderInsp(){const el=$('#insp');
  if(sel.size>1){el.innerHTML=`<div class="ik">Selection</div><div class="ih">${sel.size} nodes</div><p class="idesc">Package them into a reusable chip: wires that cross the edge become the chip's inputs and outputs.</p><div class="ibtns"><button class="hb on" data-act="chip">Make chip</button><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;return;}
  if(sel.size===1){const n=byId([...sel][0]);if(!n){sel.clear();return renderInsp();}const d=getDef(n);if(!d){el.innerHTML='<div class="ih">Missing chip</div><div class="ibtns"><button class="hb red" data-act="del">Delete</button></div>';return;}
   const io=ioOf(n,d),wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));const r=!editing&&root&&root.R.get(n.id);
-  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><div class="wid"><span title="Property Editors, Property Readers and other wireless nodes can find this node by its name above or by this ID.">Wireless ID</span><code>${esc(sfId(n))}</code><button class="hb" data-act="cpid" title="Copy the ID">Copy</button></div><p class="idesc">${esc(d.desc||'')}</p>`;
+  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><div class="ntype">Node type: <b>${esc(d.n)}</b></div><div class="wid"><span title="Property Editors, Property Readers and other wireless nodes can find this node by its name above or by this ID.">Wireless ID</span><input class="f" data-wid value="${esc(sfId(n))}" placeholder="${esc(sfIdDef(n))}" aria-label="Wireless ID" spellcheck="false"><button class="hb" data-act="cpid" title="Copy the ID">Copy</button>${n.wid?`<button class="hb" data-act="widdef" title="Go back to ${esc(sfIdDef(n))}">Set to default</button>`:''}</div><p class="idesc">${esc(d.desc||'')}</p>`;
   if(d.chip)h+=`<div class="row"><label>Chip name</label><input class="f" data-chipname value="${esc(d.chip.name)}"></div><div class="ibtns"><button class="hb on" data-act="open">Open chip</button></div>`;
   h+=storeHTML(n,r);
   if(d.cfg.length)h+=`<div class="sec">Settings</div>`+d.cfg.map(s=>`<div class="row"><label title="${esc(s.o.h||'')}">${esc(lbl(s))}</label>${fieldHTML(n,s,1)}</div>`).join('');
@@ -1564,7 +1588,7 @@ $('#insp').addEventListener('keydown',e=>{const t=e.target;if(t.dataset.sd===und
 $('#insp').addEventListener('click',e=>{const b=e.target.closest('[data-sdb]');if(b)storeSet(+b.dataset.sdb,!b.classList.contains('on'));});
 setInterval(()=>{if(sel.size===1&&!editing&&root)storeSync(0);},200);
 let editSnap=null;
-$('#insp').addEventListener('focusin',e=>{if(e.target.matches('[data-f],[data-label],[data-chipname],[data-pname],[data-rt],[data-rc]'))editSnap=snap();});
+$('#insp').addEventListener('focusin',e=>{if(e.target.matches('[data-f],[data-label],[data-wid],[data-chipname],[data-pname],[data-rt],[data-rc]'))editSnap=snap();});
 function setProp(n,k,v){if(editSnap){pushUndo(editSnap);editSnap=null;}n.p=n.p||{};n.p[k]=v;const d=getDef(n);const struct=d&&(d.io||d.cfg.some(s=>s.k===k));
  if(struct){const io=ioOf(n,d);G.wires=G.wires.filter(w=>!(w.t[0]===n.id&&!io.im[w.t[1]])&&!(w.f[0]===n.id&&!io.om[w.f[1]]));}
  rerenderNode(n);renderWires();changed(struct||editing);if(n.type==='CIN'||n.type==='COUT')for(const k in chipCache)delete chipCache[k];}
@@ -1573,13 +1597,14 @@ $('#insp').addEventListener('input',e=>{const t=e.target;
  if(t.matches('[data-pname]')){if(editing){P.chips[editing].name=t.value||'Chip';for(const k in chipCache)delete chipCache[k];}else P.name=t.value;renderCrumb();save();return;}
  if(t.matches('[data-dbg]')){P.disp.bg=t.value;$('#dscr').style.background=t.value;save();return;}
  if(!n)return;
+ if(t.matches('[data-wid]')){const v=t.value.trim();if(editSnap){pushUndo(editSnap);editSnap=null;}if(!v||v===sfIdDef(n))delete n.wid;else n.wid=v;save();const db=$('#insp [data-act="widdef"]');if(!!n.wid!==!!db){const pos=t.selectionStart;renderInsp();const ni=$('#insp [data-wid]');if(ni){ni.focus();try{ni.setSelectionRange(pos,pos);}catch(e){}}}return;}
  if(t.matches('[data-label]')){if(editSnap){pushUndo(editSnap);editSnap=null;}n.label=t.value;rerenderNode(n);save();return;}
  if(t.matches('[data-chipname]')){const d=getDef(n);d.chip.name=t.value||'Chip';delete chipCache[d.chip.id];rerenderNode(n);renderLib();save();return;}
  if(!t.matches('[data-f]')||t.matches('[data-bool]'))return;const k=t.dataset.f,d=getDef(n),s=[...d.cfg,...ioOf(n,d).ins].find(x=>x.k===k);if(!s)return;
  let v=t.value;if(s.t==='num'){if(v===''||isNaN(+v))return;v=+v;}if(s.t==='color'){if(!/^#[0-9a-f]{6}$/i.test(v))return;const o=t.parentNode.querySelectorAll('input');o.forEach(x=>{if(x!==t)x.value=v;});}
  setProp(n,k,v);});
 $('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&byId([...sel][0]);const a=t.closest('[data-act]');
- if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();if(act==='cpid'&&n){const id=sfId(n);(navigator.clipboard?navigator.clipboard.writeText(id):Promise.reject()).then(()=>toast('Copied '+id),()=>toast('Wireless ID: '+id));}return;}
+ if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();if(act==='widdef'&&n){pushUndo();delete n.wid;save();renderInsp();toast('Wireless ID is back to '+sfIdDef(n));}if(act==='cpid'&&n){const id=sfId(n);(navigator.clipboard?navigator.clipboard.writeText(id):Promise.reject()).then(()=>toast('Copied '+id),()=>toast('Wireless ID: '+id));}return;}
  if(!n)return;
  if(t.matches('[data-bool]')){editSnap=snap();const v=!t.classList.contains('on');setProp(n,t.dataset.f,v);t.classList.toggle('on',v);t.textContent=v?'On':'Off';}
  if(t.matches('[data-fire]')){const r=!editing&&root.R.get(n.id);if(r){bump();const h=r.d.on[t.dataset.fire];h&&h(r.c);}}});
@@ -1684,9 +1709,26 @@ $('#bRun').onclick=()=>setRun(!W.run);
 $('#bPlay').onclick=()=>setPlay(!playing);
 $('#bReset').onclick=()=>{resetMachine();toast('Machine reset: state cleared and On Start fired.');};
 const disp=$('#disp');
-function placeDisp(){const D_=PR.disp;disp.hidden=!!D_.hidden;$('#bDisp').classList.toggle('on',!D_.hidden);if(D_.x!=null){disp.style.left=D_.x+'px';disp.style.top=D_.y+'px';disp.style.right='auto';}disp.style.width=D_.w+'px';disp.style.height=D_.h+'px';}
-$('#bDisp').onclick=()=>{PR.disp.hidden=!PR.disp.hidden;placeDisp();save();};
+function placeDisp(){const D_=PR.disp;disp.hidden=!!D_.hidden||!!popWin;$('#bDisp').classList.toggle('on',!D_.hidden||!!popWin);if(D_.x!=null){disp.style.left=D_.x+'px';disp.style.top=D_.y+'px';disp.style.right='auto';}disp.style.width=D_.w+'px';disp.style.height=D_.h+'px';}
+$('#bDisp').onclick=()=>{if(popWin&&!popWin.closed){popWin.close();popBack();return;}PR.disp.hidden=!PR.disp.hidden;placeDisp();save();};
 $('#dHide').onclick=()=>{PR.disp.hidden=true;placeDisp();save();};
+// ---- Pop the Display out into its own window
+function popBack(){if(!popWin)return;popWin=null;if(dscr.ownerDocument!==document||!dscr.isConnected||dscr.parentNode!==disp){$('#dh').after(dscr);}placeDisp();}
+function popOut(){if(popWin&&!popWin.closed){popWin.focus();return;}let w=null;try{w=window.open('','sfdisplay','width='+Math.max(320,dscr.clientWidth||600)+',height='+Math.max(240,dscr.clientHeight||380));}catch(e){}
+ if(!w){toast('The pop-out window was blocked. Allow pop-ups for this page, or use the desktop app.');return;}
+ let d;try{d=w.document;d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Signal Foundry · Display</title></head><body></body></html>');d.close();}catch(e){try{w.close();}catch(x){}toast('This page is not allowed to open its own windows here. The desktop app supports pop-out.');return;}
+ const th=document.documentElement.dataset.theme;if(th)d.documentElement.dataset.theme=th;
+ for(const st of document.querySelectorAll('style,link[rel=stylesheet]'))d.head.appendChild(d.importNode(st,true));
+ const css=d.createElement('style');css.textContent='html,body{margin:0;height:100%;overflow:hidden;background:#000}body>#dscr{position:fixed!important;inset:0!important;border-radius:0!important;width:auto!important;height:auto!important;box-shadow:none!important}';d.head.appendChild(css);
+ popWin=w;d.body.appendChild(dscr);disp.hidden=true;$('#bDisp').classList.add('on');
+ const kd=e=>{if(e.target.closest&&e.target.closest('input,textarea,select'))return;KH.add(e.code);if(keyEv(e,true))e.preventDefault();},ku=e=>{KH.delete(e.code);keyEv(e,false);};
+ w.addEventListener('keydown',kd);w.addEventListener('keyup',ku);w.addEventListener('blur',()=>KH.clear());
+ w.addEventListener('pagehide',()=>{if(popWin===w)popBack();});
+ const chk=setInterval(()=>{if(w.closed){clearInterval(chk);if(popWin===w)popBack();}},500);
+ toast('The Display is in its own window now. Close that window to bring it back.');}
+window.addEventListener('beforeunload',()=>{try{popWin&&popWin.close();}catch(e){}});
+$('#dPop').onclick=popOut;
+
 $('#dMax').onclick=()=>{disp.classList.toggle('max');$('#dMax').textContent=disp.classList.contains('max')?'Shrink':'Expand';};
 function setKeys(v){if(!v&&playing){setPlay(false);return;}keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}
 $('#dFocus').onclick=()=>setKeys(!keysOn);

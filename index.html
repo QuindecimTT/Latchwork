@@ -825,6 +825,9 @@ body.selmode #stage{box-shadow:inset 0 0 0 3px var(--ac)}
 .d-dd .dd-b{font-weight:700;opacity:.55}.d-dd .dd-b.on{opacity:1;color:#8fe35a}
 html[data-theme=glass] .d-dd{background:linear-gradient(160deg,#2a3350f2,#161d31f0 40%,#0d1222f2);box-shadow:0 0 0 1px #ffffff26 inset,0 18px 40px -14px #000d}
 html[data-theme=glass] .d-dd .dd-h{color:#fff}html[data-theme=glass] .d-dd .dd-h::before{box-shadow:0 0 10px var(--vi)}
+.ntype{font-size:12px;opacity:.75;margin:-2px 0 6px}.ntype b{font-weight:700}
+.wid input.f{flex:1;min-width:0;height:28px;font:600 12px 'JetBrains Mono',monospace;padding:0 8px}
+.wid{flex-wrap:wrap}
 
 </style></head><body>
 <div id="app">
@@ -861,7 +864,7 @@ html[data-theme=glass] .d-dd .dd-h{color:#fff}html[data-theme=glass] .d-dd .dd-h
  <div id="hud"><button class="hb" id="hU" title="Undo (Ctrl+Z)">Undo</button><button class="hb" id="hR" title="Redo (Ctrl+Y)">Redo</button><button class="hb" id="hD" title="Delete selection (Del)">Delete</button><button class="hb" id="hS" title="Select several nodes: tap or click them, or drag a box">Select</button><i class="sep"></i><button class="hb" id="hZo" aria-label="Zoom out">−</button><button class="hb" id="hF" title="Fit view (F)">Fit</button><button class="hb" id="hZi" aria-label="Zoom in">+</button><i class="sep"></i><button class="hb" id="hC" title="Package selected nodes as a chip (Ctrl+G)">Make chip</button><button class="hb on" id="hT" title="Show or hide socket tooltips">Tooltips on</button></div>
  <div id="warn"></div>
  <div id="stat"></div>
- <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="dstop"><b>Machine stopped</b><span>Buttons and gadgets won't respond until it runs.</span><button class="hb on" data-run>▶ Run</button></div><div id="drs"></div></div>
+ <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dPop" title="Open the display in its own window">Pop out</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="dstop"><b>Machine stopped</b><span>Buttons and gadgets won't respond until it runs.</span><button class="hb on" data-run>▶ Run</button></div><div id="drs"></div></div>
  <div id="chal" hidden></div><div id="ctx"></div><div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
 </div>
 <aside id="insp"></aside><button class="hb" id="inspX" aria-label="Close properties">Done</button><div id="shade"></div>

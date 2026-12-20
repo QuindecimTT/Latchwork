@@ -9,4 +9,5 @@ contextBridge.exposeInMainWorld('sfDesktop',{
  checkUpdates:()=>call('sf:update'),
  applyUpdate:()=>call('sf:apply'),
  openLink:url=>call('sf:open',url),
+ http:req=>call('sf:http',req),
  quit:()=>call('sf:quit')});

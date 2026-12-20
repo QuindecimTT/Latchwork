@@ -2,7 +2,7 @@ const {app,BrowserWindow,Menu,ipcMain,shell,net}=require('electron');
 const path=require('path'),fs=require('fs');
 const crypto=require('crypto');
 const REPO='QuindecimTT/Signal-Foundry';
-const SHELL='2.5.0'; // version of this desktop wrapper's features; game updates that need a newer wrapper ask for a new .exe
+const SHELL='2.6.0'; // version of this desktop wrapper's features; game updates that need a newer wrapper ask for a new .exe
 const gameRoot=()=>path.join(app.getPath('userData'),'game');
 const curFile=()=>path.join(gameRoot(),'current.json');
 function installed(){try{const c=JSON.parse(fs.readFileSync(curFile(),'utf8'));const dir=path.join(gameRoot(),path.basename(String(c.version)));if(newer(c.version,app.getVersion())&&fs.existsSync(path.join(dir,'index.html'))&&fs.existsSync(path.join(dir,'app.js')))return{version:String(c.version),index:path.join(dir,'index.html')};}catch(e){}return null;}
@@ -39,11 +39,16 @@ ipcMain.handle('sf:apply',async()=>{try{const j=await latestRelease();if(!j)retu
  catch(err){return{error:'Update failed: '+(err&&err.message||err)};}});
 ipcMain.handle('sf:open',(e,url)=>{url=String(url);if(url.startsWith(`https://github.com/${REPO}/`))shell.openExternal(url);});
 ipcMain.handle('sf:quit',()=>app.quit());
+ipcMain.handle('sf:http',async(e,q)=>{try{const url=String(q&&q.url||'');if(!/^https?:\/\//i.test(url))return{error:'The URL must start with http:// or https://'};
+  const method=['GET','POST','PUT','PATCH','DELETE'].includes(q.method)?q.method:'POST';const headers={};for(const[k,v]of Object.entries(q.headers||{}))headers[String(k)]=String(v);
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),Math.min(120000,Math.max(1000,+q.timeout||15000)));
+  try{const r=await net.fetch(url,{method,headers,body:method==='GET'||method==='DELETE'||q.body==null?undefined:String(q.body),signal:ac.signal});const text=(await r.text()).slice(0,1000000);return{status:r.status,ok:r.ok,text};}finally{clearTimeout(to);}}
+ catch(err){return{error:err&&err.name==='AbortError'?'Timed out':'Could not reach it: '+(err&&err.message||err)};}});
 
 function win(){const w=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:560,backgroundColor:'#1d1c1a',title:'Signal Foundry',autoHideMenuBar:true,
   webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
  mainWin=w;Menu.setApplicationMenu(null);w.loadFile(gameIndex());
  w.webContents.on('did-fail-load',()=>{const b=path.join(__dirname,'index.html');if(gameIndex()!==b){try{fs.unlinkSync(curFile());}catch(e){}w.loadFile(b);}});
- w.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
+ w.webContents.setWindowOpenHandler(({url,frameName})=>{if(frameName==='sfdisplay'&&(url===''||url==='about:blank'))return{action:'allow',overrideBrowserWindowOptions:{title:'Signal Foundry · Display',autoHideMenuBar:true,backgroundColor:'#000000',minWidth:240,minHeight:160}};if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
 if(process.platform==='win32')app.setAppUserModelId('com.signalfoundry.game');
 app.whenReady().then(win);app.on('window-all-closed',()=>app.quit());
