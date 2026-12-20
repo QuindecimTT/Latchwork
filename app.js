@@ -754,6 +754,33 @@ def('RADIORX',{n:'Receiver',cat:'data',w:180,ins:[['channel','text','A']],outs:[
  desc:'Listens on a named channel. Received fires whenever a Transmitter on that channel sends, and Value holds what it sent.',
  val:{value:c=>{const ch=String(c.get('channel')),l=radioLive(ch);if(l)return l.v;return W.radio&&ch in W.radio?W.radio[ch]:undefined;}}});
 
+// ================= v6.3: CHALLENGE TEST NODES =================
+const chT=n=>['bool','num','text','trig'].includes(n.p.type)?n.p.type:'bool';
+dv('CHIN',{n:'Test Input',w:170,cfg:[['name','text','A'],['type','text','bool',opt('bool','num','text','trig')]],
+ io:n=>({ins:[],outs:norm([['out',chT(n),undefined,{l:n.p.name||'A'}]])}),
+ desc:'A challenge input. The checker drives it during a test. Between tests you can click it yourself to try your circuit.',
+ init:c=>{const t=chT(c.n);c.st.v=t==='num'?0:t==='text'?'':false;},
+ val:{out:c=>c.st.v},
+ ui:{make:id=>{const e=mkEl('d-chin','<button class="ci-b"></button><div class="ci-n"><button data-d="-1">−</button><b></b><button data-d="1">+</button></div><input class="ci-t" spellcheck="false">');
+   e.addEventListener('pointerdown',ev=>{const r=RT(id);if(!r||!W.run)return;const t=chT(r.n);if(ev.target.matches('input'))return ev.stopPropagation();const b=ev.target.closest('button');if(!b)return;ev.preventDefault();ev.stopPropagation();
+    if(t==='bool'){r.st.v=!r.st.v;bump();}else if(t==='trig'){r.st.fl=performance.now();bump();fire(r,'out');}else if(t==='num'&&b.dataset.d){r.st.v=(+r.st.v||0)+(+b.dataset.d);bump();}});
+   const i=e.querySelector('input');i.addEventListener('input',()=>{const r=RT(id);if(r){r.st.v=i.value;bump();}});i.addEventListener('keydown',ev=>ev.stopPropagation());return e;},
+  upd:(c,e,P)=>{place(c,e,P);const t=chT(c.n);if(e._t!==t){e._t=t;e.dataset.t=t;}const b=e.firstChild;
+   if(t==='bool'){e.classList.toggle('on',!!c.st.v);txt(b,c.st.v?'ON':'OFF');}
+   else if(t==='trig'){txt(b,'PRESS');e.classList.toggle('on',performance.now()-(c.st.fl||0)<180);}
+   else if(t==='num')txt(e.children[1].children[1],fmtN(+c.st.v||0));
+   else{const i=e.lastChild;if(document.activeElement!==i&&i.value!==String(c.st.v??''))i.value=String(c.st.v??'');}}}});
+dv('CHOUT',{n:'Test Output',w:170,cfg:[['name','text','Lamp'],['type','text','bool',opt('bool','num','text','trig')],['look','text','lamp',opt('lamp','value')]],
+ io:n=>({ins:norm([['in',chT(n),undefined,{l:n.p.name||'Out'}]]),outs:[]}),
+ desc:'A challenge output. The checker reads what you wire into it and compares it with the goal.',
+ on:{in:c=>{c.st.n=(c.st.n|0)+1;c.st.fl=performance.now();}},
+ frame:c=>{if(chT(c.n)==='trig')return;const v=JSON.stringify(c.get('in')??null);if(c.st.pv!==undefined&&v!==c.st.pv)c.st.ch=(c.st.ch|0)+1;c.st.pv=v;},
+ ui:{make:()=>mkEl('d-chout','<i></i><span></span>'),upd:(c,e,P)=>{place(c,e,P);const t=chT(c.n),look=t==='bool'&&c.n.p.look!=='value'?'lamp':t==='trig'?'lamp':'value';e.dataset.look=look;
+   if(t==='bool'){const v=!!c.get('in');e.classList.toggle('on',v);txt(e.lastChild,v?'ON':'OFF');}
+   else if(t==='trig'){e.classList.toggle('on',performance.now()-(c.st.fl||0)<200);txt(e.lastChild,'fired '+(c.st.n|0)+'×');}
+   else{const v=c.get('in');e.classList.remove('on');txt(e.lastChild,v===undefined||v===''?'—':t==='num'?fmtN(co(v,'num')):String(v));}}}});
+D.CHIN.hide=D.CHOUT.hide=true;
+
 dv('DICE',{n:'Dice',w:170,ins:[...DEVC,...XY(20,20),['roll','trig'],['sides','num',6],['size','num',56],['color','color','#f2f7f8'],VIS],outs:[['value','num'],['rolled','trig'],['rolling','bool']],
  desc:'Roll it with a trigger, or click it on the display. It tumbles for a moment, then lands.',
  init:c=>{c.st.v=1;},on:{roll:c=>{c.st.r=600;}},val:{value:c=>c.st.v|0,rolling:c=>c.st.r>0},
@@ -1272,7 +1299,9 @@ const EX={
   return{v:2,name:'Motion Lab',g,chips:{},disp:{bg:'#050809'}};}},
  hello:{name:'Hello World',make(){const{g,N,L}=mk();
   const b=N('UIBTN',0,0,{text:'Run',x:20,y:20});const s=N('SCRIPT',260,0,{code:'clear\nprint "Hello World!"\nprint "Pressed " + runs + " times"'});L(b,'pressed',s,'run');
-  const l=N('UILBL',600,0,{x:20,y:70,size:20,color:'#8fe35a'});L(s,'out',l,'text');return{v:2,name:'Hello World',g,chips:{},disp:{bg:'#050809'}};}},
+  const l=N('UILBL',600,0,{x:20,y:70,size:20,color:'#8fe35a'});L(s,'out',l,'text');
+  N('NOTE',0,-250,{text:'Welcome to Signal Foundry! This tiny machine has three nodes: a Button on the Display, a Script that writes text, and a Label that shows it. Press Run on the Display to try it.\n\nNew here? Open Challenges at the top to learn circuits step by step, from your first wire to a working adder. Projects has bigger examples.'},'Start here');
+  return{v:2,name:'Hello World',g,chips:{},disp:{bg:'#050809'}};}},
  paint:{name:'Paint pad',make(){const{g,N,L}=mk();
   const cv=N('UICV',300,0,{x:20,y:20,cols:24,rows:16,scale:12});const rep=N('UIREP',-20,0,{count:6,labels:'',columns:6,x:20,y:226,cellW:40,cellH:28});
   const hs=N('HSV',-20,420,{});const mt=N('MATH',-260,420,{op:'×',b:60});L(rep,'index',mt,'a');L(mt,'out',hs,'h');L(hs,'color',cv,'color');
@@ -1295,7 +1324,7 @@ const EX={
   return{v:2,name:'Devices lab',g,chips:{},disp:{bg:'#050809'}};}},
  blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
 function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#050809'};for(const k in chipCache)delete chipCache[k];editing=null;G=P.g;undoS=[];redoS=[];sel.clear();selW=null;
- resetMachine();renderAll();requestAnimationFrame(fit);save();}
+ resetMachine();renderAll();requestAnimationFrame(fit);save();if(typeof chRes!=='undefined'){chRes=null;renderChal();}}
 
 /* ======================= EDITOR STATE ======================= */
 let selR=null;
@@ -1362,7 +1391,7 @@ function renderCrumb(){$('#crumb').innerHTML=editing?`<button id="cBack">◂ Mai
 function renderAll(){renderCrumb();renderLib();renderNodes();renderWires();setView();renderInsp();updStat();$('#dscr').style.background=P.disp.bg||'#050809';}
 
 /* ======================= LIBRARY & QUICK ADD ======================= */
-function allDefs(){const a=Object.values(D).filter(d=>editing||(d.id!=='CIN'&&d.id!=='COUT'));for(const id in P.chips){if(editing===id)continue;a.push(chipDef(P.chips[id]));}return a;}
+function allDefs(){const a=Object.values(D).filter(d=>!d.hide&&(editing||(d.id!=='CIN'&&d.id!=='COUT')));for(const id in P.chips){if(editing===id)continue;a.push(chipDef(P.chips[id]));}return a;}
 function renderLib(){const q=$('#q').value.trim().toLowerCase();const ds=allDefs().filter(d=>!q||(d.n+' '+d.desc+' '+CATS[d.cat]).toLowerCase().includes(q));
  const g={};ds.forEach(d=>(g[d.cat]=g[d.cat]||[]).push(d));
  $('#libl').innerHTML=Object.keys(CATS).filter(c=>g[c]).map(c=>`<div class="cat c-${c}"><b>${CATS[c]}</b>${g[c].map(d=>`<button class="li c-${c}" data-type="${esc(d.id)}" title="${esc(d.desc)}"><i></i>${esc(d.n)}</button>`).join('')}</div>`).join('')||'<p style="color:var(--dim);font-size:13px">No nodes match.</p>';}
@@ -1398,8 +1427,9 @@ function copySel(){if(!sel.size)return;const ns=G.nodes.filter(n=>sel.has(n.id))
 function paste(at){if(!clipB)return;pushUndo();const m={};const minX=Math.min(...clipB.nodes.map(n=>n.x)),minY=Math.min(...clipB.nodes.map(n=>n.y));const o=at||{x:minX+40,y:minY+40};sel.clear();
  for(const n of clone(clipB.nodes)){m[n.id]=n.id=uid();n.x=n.x-minX+o.x;n.y=n.y-minY+o.y;G.nodes.push(n);sel.add(n.id);}
  for(const w of clone(clipB.wires)){w.id=uid();w.f[0]=m[w.f[0]];w.t[0]=m[w.t[0]];if(w.pts)w.pts=w.pts.map(q=>({x:q.x-minX+o.x,y:q.y-minY+o.y}));G.wires.push(w);}renderNodes();renderWires();changed();renderInsp();}
-function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const r0=stage.getBoundingClientRect();const pr=el=>{const b=el.getBoundingClientRect();return b.width&&b.right>r0.left+4&&b.left<r0.right-4&&b.bottom>r0.top+4&&b.top<r0.bottom-4&&getComputedStyle(el).position!=='fixed'?b:null;};const bl=pr($('#lib')),bi=pr($('#insp')),bt=$('#top').getBoundingClientRect();const lx=bl&&bl.left<r0.left+r0.width/2?bl.right-r0.left+12:0,rx=bi&&bi.right>r0.left+r0.width/2?r0.right-bi.left+12:0,ty=Math.max(0,bt.bottom-r0.top-40);
- const r={left:r0.left+lx,top:r0.top+ty,width:r0.width-lx-rx,height:r0.height-ty-56};let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+function fit(){if(!G.nodes.length){view={x:80,y:80,z:.9};setView();return;}const r0=stage.getBoundingClientRect();const pr=el=>{const b=el.getBoundingClientRect();return b.width&&b.right>r0.left+4&&b.left<r0.right-4&&b.bottom>r0.top+4&&b.top<r0.bottom-4&&getComputedStyle(el).position!=='fixed'?b:null;};const bl=pr($('#lib')),bi=pr($('#insp')),bt=$('#top').getBoundingClientRect();let lx=bl&&bl.left<r0.left+r0.width/2?bl.right-r0.left+12:0,rx=bi&&bi.right>r0.left+r0.width/2?r0.right-bi.left+12:0,ty=Math.max(0,bt.bottom-r0.top-40),by=56;
+ const ce=$('#chal'),bc=!ce.hidden?pr(ce):null;if(bc){if(bc.width<r0.width*.6)lx=Math.max(lx,bc.right-r0.left+12);else by=Math.max(by,r0.bottom-bc.top+12);}
+ const r={left:r0.left+lx,top:r0.top+ty,width:r0.width-lx-rx,height:r0.height-ty-by};let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
  for(const n of G.nodes){const L=layout.get(n.id)||nodeLayout(n);x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+L.w);y1=Math.max(y1,n.y+L.h);}
  const dw=$('#disp').hidden||$('#disp').classList.contains('max')?0:Math.min($('#disp').offsetWidth+20,r.width*.5);
  const z=clamp(Math.min((r.width-dw-60)/(x1-x0||1),(r.height-90)/(y1-y0||1)),.3,1.1);view={z,x:lx+Math.max(20,(r.width-dw-(x1-x0)*z)/2)-x0*z,y:ty+56-y0*z+Math.max(0,(r.height-70-(y1-y0)*z)/2)};setView();}
@@ -1804,11 +1834,231 @@ function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
  try{renderUI();}catch(e){}try{worldRender();}catch(e){console.error(e)}
  if(t-lastLive>90){lastLive=t;try{live();}catch(e){}}
  requestAnimationFrame(loop);}
+/* ======================= CHALLENGE MODE ======================= */
+const TIERS=['Beginner','Easy','Intermediate','Advanced','Expert'];
+const NOCALC=['SCRIPT','FUNC','COND','COMPARE','MATH','BITW','TOBITS','FROMBITS','CHOOSE','TEQ','PASSFAIL','XOR','XNOR'];
+const CHAL=[
+ // ---- Beginner
+ {id:'light',tier:0,t:'Let there be light',ins:[['A','bool']],outs:[['Lamp','bool']],f:i=>({Lamp:i.A}),
+  goal:'Make the Lamp turn on when Switch A is on, and off when Switch A is off.',
+  how:'A wire carries a signal from an output (right side of a node) to an input (left side). An on/off signal is called a boolean. Whatever the switch says, the lamp will copy.',
+  hint:'Drag from the A socket on the Test Input to the Lamp socket on the Test Output. No other nodes needed.'},
+ {id:'inv',tier:0,t:'Lights out',ins:[['A','bool']],outs:[['Lamp','bool']],f:i=>({Lamp:!i.A}),
+  goal:'The Lamp should be on when Switch A is OFF, and off when Switch A is ON.',
+  how:'A NOT gate (also called an inverter) flips a signal: on becomes off and off becomes on. Night lights work this way: light sensor on (daytime) means lamp off.',
+  hint:'Add a NOT node from Logic. Wire A → NOT → Lamp.'},
+ {id:'signal',tier:0,t:'Railway signal',ins:[['Clear','bool']],outs:[['Green','bool'],['Red','bool']],f:i=>({Green:i.Clear,Red:!i.Clear}),
+  goal:'When Clear is on, show Green. When Clear is off, show Red. Exactly one lamp should be lit at a time.',
+  how:'One output can feed many inputs. Here the same signal goes straight to Green and, through a NOT, to Red, so they are always opposites.',
+  hint:'Wire Clear to Green directly, and Clear → NOT → Red.'},
+ {id:'and',tier:0,t:'Two keys',ins:[['A','bool'],['B','bool']],outs:[['Vault','bool']],f:i=>({Vault:i.A&&i.B}),
+  goal:'A bank vault opens only when both Key A and Key B are turned. Light Vault only when A and B are both on.',
+  how:'An AND gate is on only when every input is on. Two people must agree before anything happens. Truth table: off+off=off, on+off=off, off+on=off, on+on=on.',
+  hint:'Use one AND node. A goes into its first input, B into its second.'},
+ {id:'or',tier:0,t:'Either door',ins:[['Front','bool'],['Back','bool']],outs:[['Chime','bool']],f:i=>({Chime:i.Front||i.Back}),
+  goal:'Sound the Chime when the Front door OR the Back door is open (or both).',
+  how:'An OR gate is on when at least one input is on. It is how many sensors can share a single alarm.',
+  hint:'One OR node does it.'},
+ // ---- Easy
+ {id:'nand',tier:1,t:'Safety interlock',ins:[['A','bool'],['B','bool']],outs:[['Power','bool']],f:i=>({Power:!(i.A&&i.B)}),
+  goal:'A machine keeps its Power on unless BOTH guard sensors A and B trip at the same time.',
+  how:'NAND means NOT-AND: it is the AND gate flipped. It is off only when every input is on. Computer chips are often built entirely from NAND gates.',
+  hint:'Use a NAND node, or an AND followed by a NOT.'},
+ {id:'nor',tier:1,t:'All clear',ins:[['Smoke','bool'],['Heat','bool']],outs:[['AllClear','bool']],f:i=>({AllClear:!(i.Smoke||i.Heat)}),
+  goal:'Light All clear only when NEITHER Smoke NOR Heat is detected.',
+  how:'NOR means NOT-OR: it is on only when every input is off. Think of it as "nothing is happening".',
+  hint:'A NOR node, or an OR followed by a NOT.'},
+ {id:'xor',tier:1,t:'Hallway light',ins:[['Top','bool'],['Bottom','bool']],outs:[['Light','bool']],f:i=>({Light:i.Top!==i.Bottom}),
+  goal:'A staircase light has a switch at the top and the bottom. Flipping EITHER switch must change the light. Light is on when exactly one switch is on.',
+  how:'XOR (exclusive OR) is on when the inputs are different. That is why flipping either switch always changes the result.',
+  hint:'Try the XOR node.'},
+ {id:'xnor',tier:1,t:'Matching pair',ins:[['A','bool'],['B','bool']],outs:[['Match','bool']],f:i=>({Match:i.A===i.B}),
+  goal:'Light Match when A and B are the same: both on or both off.',
+  how:'XNOR is XOR flipped: on when the inputs agree. It is a one-bit equality checker; computers chain them to compare whole numbers.',
+  hint:'XNOR, or XOR followed by NOT.'},
+ {id:'alarm',tier:1,t:'Burglar alarm',ins:[['Armed','bool'],['Door','bool'],['Window','bool']],outs:[['Siren','bool']],f:i=>({Siren:i.Armed&&(i.Door||i.Window)}),
+  goal:'The Siren goes off when the system is Armed AND either the Door or the Window is open.',
+  how:'Gates can be chained. First an OR asks "is anything open?", then an AND asks "and are we armed?".',
+  hint:'Door and Window into an OR. The OR output and Armed into an AND.'},
+ {id:'maj',tier:1,t:'Majority vote',ins:[['A','bool'],['B','bool'],['C','bool']],outs:[['Pass','bool']],f:i=>({Pass:(i.A+i.B+i.C)>=2}),
+  goal:'Three judges vote. Pass when at least two of A, B and C are on.',
+  how:'"At least two" means one of the pairs A+B, A+C or B+C is fully on. Check each pair with an AND, then OR the three answers.',
+  hint:'Three AND nodes (AB, AC, BC) into a 3-input OR (set OR inputs to 3 in its Settings).'},
+ // ---- Intermediate
+ {id:'nandnot',tier:2,t:'Universal gate: NOT',allow:['NAND'],ins:[['A','bool']],outs:[['Out','bool']],f:i=>({Out:!i.A}),
+  goal:'Build a NOT using only NAND gates.',
+  how:'NAND is "universal": every other gate can be built from it. If both inputs of a NAND get the same signal, it acts as a NOT.',
+  hint:'Wire A into BOTH inputs of a single NAND.'},
+ {id:'nandor',tier:2,t:'Universal gate: OR',allow:['NAND'],ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A||i.B}),
+  goal:'Build an OR using only NAND gates.',
+  how:'De Morgan\'s law: A OR B equals NOT(NOT A AND NOT B). With NAND that is: NAND(NOT A, NOT B), where each NOT is a NAND with its inputs tied together.',
+  hint:'Three NANDs: one inverts A, one inverts B, and the third NANDs those two results.'},
+ {id:'xorscratch',tier:2,t:'XOR from scratch',ban:NOCALC,ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A!==i.B}),
+  goal:'Build XOR without the XOR or XNOR gates (or any calculating nodes). Use AND, OR, NOT, NAND and NOR.',
+  how:'XOR means "A or B, but not both". So: (A OR B) AND NOT (A AND B).',
+  hint:'OR(A,B) and NAND(A,B) both go into an AND.'},
+ {id:'mux',tier:2,t:'Track switch',ban:NOCALC,ins:[['Sel','bool'],['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.Sel?i.B:i.A}),
+  goal:'A railway points switch: when Sel is off, Out follows A. When Sel is on, Out follows B. Build it from basic gates.',
+  how:'This is a multiplexer. Pass A only when Sel is off (A AND NOT Sel), pass B only when Sel is on (B AND Sel), then OR the two lanes together.',
+  hint:'NOT(Sel) AND A, plus Sel AND B, into an OR.'},
+ {id:'half',tier:2,t:'Half adder',ban:NOCALC,ins:[['A','bool'],['B','bool']],outs:[['Sum','bool'],['Carry','bool']],f:i=>({Sum:i.A!==i.B,Carry:i.A&&i.B}),
+  goal:'Add two one-bit numbers. Sum is the ones digit, Carry is the twos digit. 1+1 = binary 10, so Sum off, Carry on.',
+  how:'Adding bits: 0+0=0, 0+1=1, 1+0=1, 1+1=10. The ones digit is XOR, the carry is AND. This is the first step of every calculator.',
+  hint:'Build XOR from gates (see XOR from scratch) for Sum; one AND for Carry.'},
+ {id:'double',tier:2,t:'Number doubler',ins:[['X','num']],outs:[['Out','num']],cases:[{X:0},{X:3},{X:-4},{X:2.5},{X:100}],f:i=>({Out:i.X*2}),
+  goal:'Output twice the number that comes in.',
+  how:'Numbers flow through wires just like on/off signals. Math nodes take numbers in and give a new number out.',
+  hint:'A Math node set to ×, with B = 2.'},
+ {id:'thermo',tier:2,t:'Thermostat',ins:[['Temp','num']],outs:[['Heater','bool']],cases:[{Temp:10},{Temp:17.9},{Temp:18},{Temp:25},{Temp:-5}],f:i=>({Heater:i.Temp<18}),
+  goal:'Turn the Heater on when Temp is below 18, and off at 18 or above.',
+  how:'A Compare node turns a number question ("is it less than 18?") into an on/off answer you can wire to anything.',
+  hint:'Compare: A = Temp, op <, B = 18.'},
+ {id:'range',tier:2,t:'Safe zone',ins:[['X','num']],outs:[['Safe','bool']],cases:[{X:5},{X:10},{X:15},{X:20},{X:21},{X:9.99}],f:i=>({Safe:i.X>=10&&i.X<=20}),
+  goal:'Light Safe when X is between 10 and 20 (including 10 and 20).',
+  how:'Two questions joined with AND: "is X at least 10?" and "is X at most 20?".',
+  hint:'Two Compare nodes (≥ 10, ≤ 20) into an AND.'},
+ {id:'greet',tier:2,t:'Greeter',ins:[['Name','text']],outs:[['Message','text']],cases:[{Name:'Ada'},{Name:'Sam'},{Name:'World'}],f:i=>({Message:'Hello, '+i.Name+'!'}),
+  goal:'Turn a Name into a greeting. "Ada" must become exactly "Hello, Ada!".',
+  how:'Text flows through wires too. Join or Format nodes glue pieces of text together.',
+  hint:'A Join node: "Hello, " + Name + "!" (mind the space after the comma).'},
+ // ---- Advanced
+ {id:'toggle',tier:3,t:'Push to toggle',ins:[['Press','trig']],outs:[['Lamp','bool']],
+  steps:[{expect:{Lamp:false}},{pulse:'Press',expect:{Lamp:true}},{pulse:'Press',expect:{Lamp:false}},{pulse:'Press',expect:{Lamp:true}}],
+  goal:'Each press of the button flips the Lamp: press once for on, again for off.',
+  how:'Triggers are instant pulses, not on/off levels. To remember something between pulses you need memory. A T flip-flop flips its stored bit every time it is triggered.',
+  hint:'Press → T Flip-Flop (Toggle) → Q → Lamp. A Switch node with its Toggle input also works.'},
+ {id:'sr',tier:3,t:'Start / stop',ins:[['Start','trig'],['Stop','trig']],outs:[['Motor','bool']],
+  steps:[{expect:{Motor:false}},{pulse:'Start',expect:{Motor:true}},{pulse:'Start',expect:{Motor:true}},{pulse:'Stop',expect:{Motor:false}},{pulse:'Stop',expect:{Motor:false}},{pulse:'Start',expect:{Motor:true}}],
+  goal:'A Start button turns the Motor on and keeps it on. A Stop button turns it off. Pressing Start twice keeps it on.',
+  how:'An SR latch (Set/Reset) is one bit of memory: Set stores on, Reset stores off. Factory machines use this for start/stop buttons.',
+  hint:'SR Latch: Start → Set, Stop → Reset, Q → Motor.'},
+ {id:'count',tier:3,t:'Click counter',ins:[['Press','trig'],['Reset','trig']],outs:[['Count','num']],
+  steps:[{expect:{Count:0}},{pulse:['Press','Press','Press'],expect:{Count:3}},{pulse:'Reset',expect:{Count:0}},{pulse:'Press',expect:{Count:1}}],
+  goal:'Count how many times Press fires. Reset puts the count back to 0.',
+  how:'A Counter adds one each time its input is triggered and keeps the total in memory.',
+  hint:'Counter: Press → Inc, Reset → Reset, Value → Count.'},
+ {id:'edge',tier:3,t:'Rising edge',ins:[['A','bool']],outs:[['Pulse','trig']],
+  steps:[{set:{A:false},wait:100,expect:{Pulse:0}},{set:{A:true},expect:{Pulse:1}},{wait:300,expect:{Pulse:0}},{set:{A:false},expect:{Pulse:0}},{set:{A:true},expect:{Pulse:1}}],
+  goal:'Fire Pulse once each time A turns ON. Nothing while it stays on, and nothing when it turns off.',
+  how:'Converting a level (on/off) into an event (pulse) is called edge detection. A rising edge is the moment off becomes on.',
+  hint:'Edge Detect node: A → In, Rise → Pulse.'},
+ {id:'latch',tier:3,t:'Data latch',ins:[['D','bool'],['Store','trig']],outs:[['Q','bool']],
+  steps:[{expect:{Q:false}},{set:{D:true},expect:{Q:false}},{pulse:'Store',expect:{Q:true}},{set:{D:false},expect:{Q:true}},{pulse:'Store',expect:{Q:false}}],
+  goal:'Q copies D, but only at the moment Store fires. In between, Q keeps its old value even if D changes.',
+  how:'A D flip-flop takes a snapshot of D on each clock pulse. Billions of these make up computer memory and registers.',
+  hint:'D Flip-Flop: D → D, Store → Clock, Q → Q.'},
+ {id:'bell',tier:3,t:'Doorbell delay',ins:[['Press','trig']],outs:[['Ring','trig']],
+  steps:[{wait:100,expect:{Ring:0}},{pulse:'Press',wait:500,expect:{Ring:0}},{wait:700,expect:{Ring:1}}],
+  goal:'When Press fires, Ring should fire once, 1 second later (not right away).',
+  how:'Time is a signal too. A Delay node holds a pulse for a while, then lets it out.',
+  hint:'Delay node set to 1 second: Press → In, Out → Ring.'},
+ {id:'blink',tier:3,t:'Blinker',ins:[['Enabled','bool']],outs:[['Lamp','bool']],
+  steps:[{set:{Enabled:false},wait:300},{wait:1200,expect:{Lamp:{changes:[0,0]}}},{set:{Enabled:true},wait:2050,expect:{Lamp:{changes:[3,5]}}}],
+  goal:'While Enabled is on, the Lamp blinks: it switches on or off every half second. While Enabled is off, it stays still.',
+  how:'A Clock fires a pulse at a steady rate. Feed those pulses into something that toggles and you get blinking, like a car indicator.',
+  hint:'Clock (interval 500 ms, Enabled wired to Enabled) → T Flip-Flop → Lamp. The Clock\'s State output also works.'},
+ // ---- Expert
+ {id:'full',tier:4,t:'Full adder',ban:NOCALC,ins:[['A','bool'],['B','bool'],['Cin','bool']],outs:[['Sum','bool'],['Cout','bool']],f:i=>{const s=i.A+i.B+i.Cin;return{Sum:s%2===1,Cout:s>=2};},
+  goal:'Add three bits: A, B and a carry-in. Sum is the ones digit, Cout is the carry out. Gates only.',
+  how:'A full adder is two half adders: add A and B, then add Cin to that sum. Carry out is on if either half adder carried. Chain these to add numbers of any size.',
+  hint:'S1 = A XOR B (built from gates). Sum = S1 XOR Cin. Cout = (A AND B) OR (S1 AND Cin).'},
+ {id:'add2',tier:4,t:'2-bit adder',ban:NOCALC,ins:[['A0','bool'],['A1','bool'],['B0','bool'],['B1','bool']],outs:[['S0','bool'],['S1','bool'],['S2','bool']],
+  f:i=>{const s=(i.A0+2*i.A1)+(i.B0+2*i.B1);return{S0:!!(s&1),S1:!!(s&2),S2:!!(s&4)};},
+  goal:'Add two 2-bit numbers (A1 A0) + (B1 B0) and show the 3-bit result S2 S1 S0. Example: 3 + 1 = 4 → S2 on, S1 off, S0 off. Gates only.',
+  how:'Bit 0 uses a half adder. Bit 1 uses a full adder that takes the carry from bit 0. Its carry out becomes S2. Make a chip out of your adder to keep things tidy!',
+  hint:'Half adder on A0,B0 → S0 and C0. Full adder on A1,B1,C0 → S1 and S2.'},
+ {id:'bin',tier:4,t:'Binary decoder',ban:['TOBITS','FROMBITS','SCRIPT','FUNC','BITW'],ins:[['B0','bool'],['B1','bool'],['B2','bool'],['B3','bool']],outs:[['Value','num']],
+  f:i=>({Value:i.B0*1+i.B1*2+i.B2*4+i.B3*8}),
+  goal:'Turn four bits into a number. B0 is worth 1, B1 worth 2, B2 worth 4, B3 worth 8. Value is the total.',
+  how:'Binary is base 2: each bit is worth double the one before. Pick each bit\'s worth with a Select node (on → its worth, off → 0) and add them up with Math.',
+  hint:'Four Select nodes (If on: 1, 2, 4, 8, If off: 0) and three Math + nodes.'},
+ {id:'third',tier:4,t:'Every third press',ins:[['Press','trig']],outs:[['Out','trig']],
+  steps:[{pulse:['Press','Press'],expect:{Out:0}},{pulse:'Press',expect:{Out:1}},{pulse:['Press','Press'],expect:{Out:0}},{pulse:'Press',expect:{Out:1}},{pulse:['Press','Press','Press','Press','Press','Press'],expect:{Out:2}}],
+  goal:'Out fires on every third Press: the 3rd, 6th, 9th…',
+  how:'This is a frequency divider. Count presses, and when the count reaches 3, fire and start over.',
+  hint:'Counter (max 3, wrap on, start 0) and Compare, or use the Counter\'s Hit max output.'},
+ {id:'traffic',tier:4,t:'Traffic sequencer',ins:[['Tick','trig']],outs:[['State','num']],
+  steps:[{expect:{State:0}},{pulse:'Tick',expect:{State:1}},{pulse:'Tick',expect:{State:2}},{pulse:'Tick',expect:{State:3}},{pulse:'Tick',expect:{State:0}},{pulse:['Tick','Tick'],expect:{State:2}}],
+  goal:'Each Tick moves State to the next step: 0 → 1 → 2 → 3 → back to 0. (Wire State into a Traffic Light to see it work!)',
+  how:'A state machine walks through a fixed list of states. A counter that wraps around is the simplest one.',
+  hint:'Counter with Min 0, Max 3 and Wrap on.'},
+ {id:'lock',tier:4,t:'Combination lock',ins:[['Code','num'],['Enter','trig']],outs:[['Unlocked','bool']],
+  steps:[{expect:{Unlocked:false}},{set:{Code:123},pulse:'Enter',expect:{Unlocked:false}},{set:{Code:427},expect:{Unlocked:false}},{pulse:'Enter',expect:{Unlocked:true}},{set:{Code:5},expect:{Unlocked:true}},{pulse:'Enter',expect:{Unlocked:false}}],
+  goal:'Unlock only when Enter is pressed while Code is 427. Typing 427 without pressing Enter must not unlock it, and a wrong code + Enter locks it again.',
+  how:'The comparison "is the code 427?" is live, but the lock should only change when Enter is pressed. Store the comparison result in memory at the Enter moment.',
+  hint:'Compare (Code = 427) → D of a D Flip-Flop, Enter → Clock, Q → Unlocked.'},
+];
+const chalById=id=>CHAL.find(c=>c.id===id);
+PR.chal=PR.chal||{};
+const CHSAVE='signal-foundry-chal-v1';
+const chSaves=()=>{try{return JSON.parse(localStorage.getItem(CHSAVE))||{};}catch(e){return{};}};
+function chStash(){if(!P||!P.chal)return;const s=chSaves();s[P.chal]=clone(P);try{localStorage.setItem(CHSAVE,JSON.stringify(s));}catch(e){}}
+function chBuild(ch){const{g,N}=mk();g.regions=[{id:uid(),title:'Challenge: '+ch.t,color:['#44c479','#3d9bff','#f0c43c','#ff9431','#e0559b'][ch.tier],x:-60,y:-60,w:1040,h:Math.max(ch.ins.length,ch.outs.length)*120+120}];
+ ch.ins.forEach(([nm,t],i)=>N('CHIN',0,i*120,{name:nm,type:t},nm));ch.outs.forEach(([nm,t],i)=>N('CHOUT',740,i*120,{name:nm,type:t,look:'lamp'},nm));
+ return{v:2,name:'Challenge: '+ch.t,g,chips:{},disp:{bg:'#050809'},chal:ch.id};}
+function startChal(id,fresh){const ch=chalById(id);if(!ch)return;
+ if(!P.chal&&G.nodes.length&&!(P.name==='Hello World'&&G.nodes.length<=4)){const s=slots();const nm=(P.name||'My machine')+' (before challenges)';s[nm]=clone(P);setSlots(s);toast('Your board was saved in Projects as "'+nm+'".');}
+ chStash();const sv=!fresh&&chSaves()[id];if(!PR.disp.hidden){PR.disp.hidden=true;placeDisp();}pushUndo();loadProject(sv&&sv.g?sv:chBuild(ch));chRes=null;closeModal();renderChal();setTimeout(fit,30);}
+let chRes=null;
+function chList(){const done=Object.keys(PR.chal).filter(k=>chalById(k)).length;
+ modal(`<h2>Challenges</h2><p>Learn circuits one step at a time, from your first wire to a working adder. Each challenge gives you test inputs and outputs: build the circuit between them, then press <b>Check</b>. ${done} of ${CHAL.length} passed.</p><div class="chl">${TIERS.map((tn,ti)=>`<div class="chl-t t${ti}"><h3>${tn}</h3><div>${CHAL.filter(c=>c.tier===ti).map(c=>`<button data-chal="${c.id}" class="${PR.chal[c.id]?'ok':''}${P.chal===c.id?' cur':''}"><b>${PR.chal[c.id]?'✓':CHAL.indexOf(c)+1}</b><span>${esc(c.t)}</span></button>`).join('')}</div></div>`).join('')}</div><div class="mb"><button class="hb" data-chx>Close</button></div>`);}
+$('#mc').addEventListener('click',e=>{const b=e.target.closest('[data-chal]');if(b){startChal(b.dataset.chal);return;}if(e.target.closest('[data-chx]'))closeModal();});
+function chFmt(t,v){if(t==='bool')return co(v,'bool')?'on':'off';if(t==='num')return fmtN(co(v,'num'));if(t==='trig')return(v|0)+'×';return'"'+String(v??'')+'"';}
+function chCases(ch){if(ch.steps)return ch.steps;const ins=ch.ins;let rows;if(ch.cases)rows=ch.cases;else{rows=rg(1<<ins.length).map(m=>Object.fromEntries(ins.map(([nm],j)=>[nm,!!(m>>(ins.length-1-j)&1)])));}
+ return rows.map(r=>({set:r,expect:ch.f(r),table:1}));}
+function simRun(ms){let t=0;while(t<ms){const d=Math.min(16,ms-t);t+=d;W.now+=d;W.depth=0;bump();try{root.frame(d);}catch(e){}
+ if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}}
+function typesIn(g,seen=new Set()){const out=[];for(const n of g.nodes){out.push(n.type);const cp=P.chips[n.type];if(cp&&!seen.has(n.type)){seen.add(n.type);out.push(...typesIn(cp.g,seen));}}return out;}
+function runChal(){const ch=chalById(P.chal);if(!ch)return;if(editing)closeChip();
+ const free=['CHIN','CHOUT','NOTE','REGION'];const ty=typesIn(G).filter(t=>!free.includes(t)&&!P.chips[t]);
+ if(ch.allow){const bad=[...new Set(ty.filter(t=>!ch.allow.includes(t)))];if(bad.length){chRes={err:'This challenge only allows '+ch.allow.map(x=>D[x]?.n||x).join(', ')+'. Remove: '+bad.map(x=>D[x]?.n||x).join(', ')+'.'};renderChal();return;}}
+ if(ch.ban){const bad=[...new Set(ty.filter(t=>ch.ban.includes(t)))];if(bad.length){chRes={err:'Not allowed in this challenge: '+bad.map(x=>D[x]?.n||x).join(', ')+'. Build it from basic gates instead.'};renderChal();return;}}
+ const wasRun=W.run;W.run=true;resetMachine();
+ const fi=nm=>{let f=null;root.each(r=>{if(!f&&r.d.id==='CHIN'&&r.n.p.name===nm)f=r;});return f;},fo=nm=>{let f=null;root.each(r=>{if(!f&&r.d.id==='CHOUT'&&r.n.p.name===nm)f=r;});return f;};
+ const miss=[...ch.ins.filter(([n])=>!fi(n)).map(([n])=>'input '+n),...ch.outs.filter(([n])=>!fo(n)).map(([n])=>'output '+n)];
+ if(miss.length){chRes={err:'Missing test '+miss.join(', ')+'. Press Restart to get them back.'};W.run=wasRun;renderChal();return;}
+ const tmap=Object.fromEntries([...ch.ins,...ch.outs].map(([n,t])=>[n,t]));const rows=[];let pass=true;
+ const clearCounts=()=>root.each(r=>{if(r.d.id==='CHOUT'){r.st.n=0;r.st.ch=0;}});
+ simRun(50);clearCounts();
+ for(const s of chCases(ch)){
+  if(s.set)for(const k in s.set){const r=fi(k);if(r)r.st.v=s.set[k];}bump();
+  if(s.pulse)for(const k of[].concat(s.pulse)){const r=fi(k);if(r){bump();fire(r,'out');simRun(20);}}
+  simRun(s.wait??60);
+  if(s.expect){const got={},ok={};for(const k in s.expect){const r=fo(k),t=tmap[k],e=s.expect[k];let g,o;
+    if(e&&typeof e==='object'&&e.changes){g=r.st.ch|0;o=g>=e.changes[0]&&g<=e.changes[1];got[k]=g+' changes';}
+    else if(t==='trig'){g=r.st.n|0;o=g===e;got[k]=chFmt(t,g);}
+    else{g=get(r,'in');o=t==='bool'?co(g,'bool')===!!e:t==='num'?Math.abs(co(g,'num')-e)<1e-6:co(g,'text')===String(e);got[k]=chFmt(t,g);}
+    ok[k]=o;if(!o)pass=false;}
+   rows.push({s,got,ok});}clearCounts();}
+ resetMachine();W.run=wasRun;
+ chRes={pass,rows};if(pass&&!PR.chal[ch.id]){PR.chal[ch.id]=1;save();}renderChal();if(pass)toast('Challenge passed! 🎉');}
+function chExpStr(ch,e){return Object.entries(e).map(([k,v])=>{const t=(ch.outs.find(o=>o[0]===k)||[])[1];return`<b>${esc(k)}</b> ${v&&typeof v==='object'?esc(v.changes[0]+'–'+v.changes[1]+' changes'):esc(chFmt(t,v))}`;}).join(', ');}
+function chStepStr(ch,s){const p=[];if(s.set)p.push(Object.entries(s.set).map(([k,v])=>`<b>${esc(k)}</b> ${esc(chFmt((ch.ins.find(o=>o[0]===k)||[])[1],v))}`).join(', '));if(s.pulse)p.push('press '+[].concat(s.pulse).map(esc).join(', '));if(s.wait&&!s.table)p.push('wait '+(s.wait>=1000?(s.wait/1000)+' s':s.wait+' ms'));return p.join(' · ')||'start';}
+function renderChal(){const el=$('#chal');const ch=P&&chalById(P.chal);$('#bChal').classList.toggle('on',!!ch);if(!ch){el.hidden=true;return;}el.hidden=false;
+ const idx=CHAL.indexOf(ch),nx=CHAL[idx+1];const cases=chCases(ch).filter(s=>s.expect);
+ let tests='';if(chRes&&chRes.err)tests=`<div class="ch-err">${esc(chRes.err)}</div>`;
+ tests+=`<div class="ch-tests"><div class="ch-th">${ch.steps?'Test steps':'Every case is tested'}</div>${cases.map((s,i)=>{const r=chRes&&chRes.rows&&chRes.rows[i];const st=r?(Object.values(r.ok).every(Boolean)?'ok':'bad'):'';
+  return`<div class="ch-row ${st}"><i>${st==='ok'?'✓':st==='bad'?'✗':i+1}</i><span>${chStepStr(ch,s)} <em>→</em> ${chExpStr(ch,s.expect)}${st==='bad'?`<small>got ${Object.entries(r.got).filter(([k])=>!r.ok[k]).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')}</small>`:''}</span></div>`;}).join('')}</div>`;
+ const rules=ch.allow?`<div class="ch-rule">Only allowed: ${ch.allow.map(x=>esc(D[x]?.n||x)).join(', ')}</div>`:ch.ban?`<div class="ch-rule">Not allowed: ${[...new Set(ch.ban)].map(x=>esc(D[x]?.n||x)).join(', ')}</div>`:'';
+ el.innerHTML=`<div class="ch-h"><span class="ch-tier t${ch.tier}">${TIERS[ch.tier]} · ${idx+1}/${CHAL.length}</span>${PR.chal[ch.id]?'<span class="ch-done">✓ Passed</span>':''}<button class="ch-min" data-chm title="Collapse">${el.classList.contains('min')?'▸':'▾'}</button></div>
+<h3>${esc(ch.t)}</h3><div class="ch-body"><p class="ch-goal">${esc(ch.goal)}</p>${rules}
+<details class="ch-how" open><summary>How it works</summary><p>${esc(ch.how)}</p></details><details class="ch-hint"><summary>Hint</summary><p>${esc(ch.hint)}</p></details>
+${chRes&&chRes.pass?'<div class="ch-pass">All tests passed! Nicely done.</div>':''}${tests}
+<div class="ch-btns"><button class="hb on" data-chk>Check my circuit</button>${chRes&&chRes.pass&&nx?`<button class="hb on" data-chn>Next: ${esc(nx.t)} →</button>`:''}<button class="hb" data-chl>All challenges</button><button class="hb" data-chr>Restart</button><button class="hb" data-chq>Leave</button></div></div>`;}
+$('#chal').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const ch=chalById(P.chal);
+ if(t.matches('[data-chk]'))runChal();else if(t.matches('[data-chl]'))chList();else if(t.matches('[data-chn]')){const nx=CHAL[CHAL.indexOf(ch)+1];if(nx)startChal(nx.id);}
+ else if(t.matches('[data-chr]')){if(ch){chRes=null;pushUndo();loadProject(chBuild(ch));renderChal();setTimeout(fit,30);}}
+ else if(t.matches('[data-chq]')){chStash();pushUndo();loadProject(EX.hello.make());chRes=null;renderChal();setTimeout(fit,30);}
+ else if(t.matches('[data-chm]')){$('#chal').classList.toggle('min');renderChal();}});
+$('#chal').addEventListener('pointerdown',e=>e.stopPropagation());
+$('#bChal').onclick=()=>chList();
+
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+if((PR.tv|0)<6){if(init&&init.name==='Ball Sorting Factory'){const s=slots();if(!s['Ball Sorting Factory (your copy)'])s['Ball Sorting Factory (your copy)']=init;setSlots(s);init=null;}PR.tv=6;}
 placeDisp();setTT();
-loadProject(init&&init.g?init:EX.starter.make());
+loadProject(init&&init.g?init:EX.hello.make());
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
-window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G}};
+window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList};
 }

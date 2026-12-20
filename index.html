@@ -533,7 +533,8 @@ html[data-theme]:not([data-theme=night]):not([data-theme=glass]) .li{background:
  :root{--tt:128px}
  #top{flex-wrap:wrap;row-gap:8px}
  .tg-c{order:3;width:100%;justify-content:center}
- .tg-c .hb{flex:1}
+ .tg-c .hb{flex:1 1 auto;padding:0 7px;min-width:0}
+ .tg-c .sep{display:none}
  .brand h1,#bHelp,#bSet{display:none!important}
  .tg-l{padding-right:6px}
  .tg-r .hb{padding:0 10px}
@@ -762,6 +763,56 @@ body.selmode #stage{box-shadow:inset 0 0 0 3px var(--ac)}
 .pnames span{padding:2px 6px;border-radius:5px;background:color-mix(in srgb,currentColor 8%,transparent);font:11px 'JetBrains Mono',monospace;opacity:.85}
 .pnames span b{font-family:system-ui,sans-serif;font-weight:600}.pnames span.o{opacity:.6}
 .d-fd .fd-tr:before{content:'';position:absolute;inset:-12px -8px}
+/* ===== v6.3 challenge mode ===== */
+#chal{position:absolute;z-index:22;left:292px;top:76px;width:350px;max-height:calc(100% - 170px);overflow:auto;background:var(--p1,#1c1b19);color:var(--ink,#eee);border-radius:16px;padding:14px 16px;box-shadow:0 0 0 1px #ffffff1f,0 18px 40px #0009;font-size:13px;line-height:1.45}
+#chal[hidden]{display:none}
+#chal .ch-h{display:flex;align-items:center;gap:8px}
+#chal .ch-tier{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:20px;color:#14110a}
+.t0{--tc:#44c479}.t1{--tc:#3d9bff}.t2{--tc:#f0c43c}.t3{--tc:#ff9431}.t4{--tc:#e0559b}
+#chal .ch-tier{background:var(--tc)}
+#chal .ch-done{font-weight:700;color:#44c479;font-size:12px}
+#chal .ch-min{margin-left:auto;border:0;background:none;color:inherit;font-size:14px;cursor:pointer;opacity:.7;padding:2px 6px}
+#chal h3{margin:8px 0 4px;font:700 21px Rajdhani,system-ui,sans-serif}
+#chal.min .ch-body{display:none}
+#chal .ch-goal{margin:0 0 8px;font-weight:600}
+#chal .ch-rule{margin:0 0 8px;padding:6px 9px;border-radius:8px;background:#e0559b22;color:#ff8fc4;font-size:12px}
+#chal details{margin:6px 0;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,currentColor 6%,transparent)}
+#chal summary{cursor:pointer;font-weight:700;font-size:12px;letter-spacing:.04em}
+#chal details p{margin:6px 0 2px;opacity:.9}
+#chal .ch-pass{margin:8px 0;padding:8px 10px;border-radius:10px;background:#44c47933;color:#7ff0a8;font-weight:700}
+#chal .ch-err{margin:8px 0;padding:8px 10px;border-radius:10px;background:#ff5b3b2e;color:#ffab96;font-weight:600}
+#chal .ch-tests{margin:8px 0;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 14%,transparent)}
+#chal .ch-th{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6;padding:6px 10px}
+#chal .ch-row{display:flex;gap:8px;padding:5px 10px;border-top:1px solid color-mix(in srgb,currentColor 9%,transparent);font-size:12px;align-items:flex-start}
+#chal .ch-row i{font-style:normal;font:700 11px 'JetBrains Mono',monospace;min-width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 12%,transparent);flex:none}
+#chal .ch-row em{opacity:.5;font-style:normal}
+#chal .ch-row small{display:block;color:#ff8a73;font-weight:600}
+#chal .ch-row.ok i{background:#44c479;color:#06210f}#chal .ch-row.bad{background:#ff5b3b14}#chal .ch-row.bad i{background:#ff5b3b;color:#2a0700}
+#chal .ch-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#bChal.on{box-shadow:0 0 0 1px #44c47999 inset}
+.chl{display:flex;flex-direction:column;gap:14px;margin:12px 0}
+.chl-t h3{margin:0 0 6px;font:700 13px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--tc)}
+.chl-t>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.chl button{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--tc) 35%,transparent);background:color-mix(in srgb,var(--tc) 8%,transparent);color:inherit;font:600 13px system-ui,sans-serif;cursor:pointer}
+.chl button:hover{background:color-mix(in srgb,var(--tc) 18%,transparent)}
+.chl button b{min-width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:color-mix(in srgb,var(--tc) 25%,transparent)}
+.chl button.ok b{background:var(--tc);color:#14110a}.chl button.cur{box-shadow:0 0 0 2px var(--tc)}
+#mc:has(.chl){width:min(760px,100%)}
+.d-chin,.d-chout{display:inline-flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;background:#121619;border:1px solid #2e3a40;min-width:110px}
+.d-chin .ci-b{border:0;border-radius:20px;padding:7px 16px;font:700 13px 'JetBrains Mono',monospace;letter-spacing:.08em;background:#2a3338;color:#9fb0b6;cursor:pointer;box-shadow:inset 0 -3px 0 #0006}
+.d-chin.on .ci-b{background:#44c479;color:#06210f;box-shadow:0 0 14px #44c47988,inset 0 -3px 0 #0003}
+.d-chin[data-t=trig] .ci-b{background:#ff9431;color:#2a1300}.d-chin[data-t=trig].on .ci-b{filter:brightness(1.3);box-shadow:0 0 16px #ff9431}
+.d-chin .ci-n,.d-chin .ci-t{display:none}.d-chin[data-t=num] .ci-b,.d-chin[data-t=text] .ci-b{display:none}
+.d-chin[data-t=num] .ci-n{display:flex;align-items:center;gap:8px}
+.d-chin .ci-n button{width:26px;height:26px;border-radius:50%;border:0;background:#2a3338;color:#eee;font:700 15px system-ui;cursor:pointer}
+.d-chin .ci-n b{font:700 18px 'JetBrains Mono',monospace;color:#7cc0ff;min-width:40px;text-align:center}
+.d-chin[data-t=text] .ci-t{display:block;width:130px;height:28px;border-radius:7px;border:1px solid #3a4950;background:#0b0f11;color:#eee;padding:0 8px;font:13px system-ui}
+.d-chout i{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a4a40,#1c1c18);box-shadow:inset 0 -3px 6px #0008,0 0 0 2px #2e3a40}
+.d-chout.on i{background:radial-gradient(circle at 35% 30%,#fffbe0,#ffd84a 45%,#e8a200);box-shadow:0 0 22px #ffd84acc,0 0 50px #ffb30066,0 0 0 2px #ffd84a}
+.d-chout span{font:700 12px 'JetBrains Mono',monospace;letter-spacing:.06em;color:#9fb0b6}
+.d-chout.on span{color:#ffd84a}
+.d-chout[data-look=value] i{display:none}.d-chout[data-look=value] span{font-size:18px;color:#7cc0ff;padding:4px 6px}
+@media (max-width:900px){#chal{left:10px;right:10px;width:auto;top:auto;bottom:74px;max-height:46%}}
 
 </style></head><body>
 <div id="app">
@@ -777,6 +828,7 @@ body.selmode #stage{box-shadow:inset 0 0 0 3px var(--ac)}
   <button class="hb" id="bPlay" title="Play mode: hide the editor, follow the Player and use the keyboard (Esc leaves)">Play</button>
   <i class="sep"></i>
   <button class="hb on" id="bDisp" title="Show or hide the display">Display</button>
+  <button class="hb" id="bChal" title="Step-by-step circuit challenges, from beginner to expert">Challenges</button>
  </div>
  <span class="sp"></span>
  <div class="tg tg-r">
@@ -798,7 +850,7 @@ body.selmode #stage{box-shadow:inset 0 0 0 3px var(--ac)}
  <div id="warn"></div>
  <div id="stat"></div>
  <div id="disp"><div id="dh"><span>Display</span><button id="dArr" title="Drag things on the display to move them">Arrange</button><button id="dFocus" title="Send keyboard keys to the machine">Keys</button><button id="dMax" title="Fill the work area">Expand</button><button id="dHide" aria-label="Hide display">×</button></div><div id="dscr" tabindex="0"></div><div id="dstop"><b>Machine stopped</b><span>Buttons and gadgets won't respond until it runs.</span><button class="hb on" data-run>▶ Run</button></div><div id="drs"></div></div>
- <div id="ctx"></div><div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
+ <div id="chal" hidden></div><div id="ctx"></div><div id="qa"><input id="qai" placeholder="Add node…" aria-label="Add node"><div id="qal"></div></div>
 </div>
 <aside id="insp"></aside><button class="hb" id="inspX" aria-label="Close properties">Done</button><div id="shade"></div>
 </div>
