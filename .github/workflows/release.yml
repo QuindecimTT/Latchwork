@@ -31,7 +31,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SignalFoundry-exe
-          path: dist/SignalFoundry.exe
+          path: |
+            dist/SignalFoundry-Setup.exe
+            dist/SignalFoundry.exe
       - name: Attach to release
         # Only the release event attaches files; the tag push that comes with a new
         # release would otherwise upload the same files at the same time and fail.
@@ -39,6 +41,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            dist/SignalFoundry-Setup.exe
             dist/SignalFoundry.exe
             index.html
             app.js

@@ -24,7 +24,7 @@ ipcMain.handle('sf:read',(e,file)=>fs.readFileSync(path.join(saveDir(),path.base
 ipcMain.handle('sf:folder',async()=>{const d=saveDir();const err=await shell.openPath(d);return err?{error:err,path:d}:{path:d};});
 ipcMain.handle('sf:update',async()=>{const current=gameVersion();
  try{const j=await latestRelease();if(!j)return{current,none:true};
-  const exe=(j.assets||[]).find(a=>/\.exe$/i.test(a.name)),man=(j.assets||[]).find(a=>a.name==='game.json');let inApp=false,needExe=false;
+  const exe=(j.assets||[]).find(a=>/setup.*\.exe$/i.test(a.name))||(j.assets||[]).find(a=>/\.exe$/i.test(a.name)),man=(j.assets||[]).find(a=>a.name==='game.json');let inApp=false,needExe=false;
   if(man){try{const m=JSON.parse((await getBuf(man.browser_download_url)).toString('utf8'));needExe=newer(m.shell||'0',SHELL);inApp=!needExe;}catch(e){}}
   return{current,latest:String(j.tag_name||'').replace(/^v/,''),newer:newer(j.tag_name,current),inApp,needExe,page:j.html_url,exe:exe?exe.browser_download_url:null};}
  catch(err){return{current,error:'Could not reach GitHub. Check your internet connection.'};}});

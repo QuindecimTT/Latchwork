@@ -5,7 +5,7 @@ A sandbox node editor with a sci-fi look. Wire logic gates, clocks, sequencers, 
 ## Download and play (Windows)
 
 1. Open the [Releases](../../releases) page.
-2. Download `SignalFoundry.exe` from the newest release.
+2. Download `SignalFoundry-Setup.exe` from the newest release and run it. It installs Signal Foundry with Start menu and desktop shortcuts, and it can be pinned to the taskbar. (`SignalFoundry.exe` is a portable copy that runs without installing, but it can't be pinned, because it unpacks itself to a temporary folder each time.)
 3. Run it. It is a portable app, so nothing gets installed. Windows SmartScreen may warn because the file is not code-signed: choose **More info → Run anyway**.
 
 Your board saves automatically. Press **Esc** (or **☰ Menu**) for the pause menu: save the project under a name, open the save folder (`Documents\Signal Foundry`), check for updates, or quit. Saved `.sfproj` files can be sent to a friend, who drops them in the same folder and loads them from **Projects**.
@@ -23,7 +23,7 @@ Open `index.html` in any modern browser. It needs `app.js` next to it.
 ```
 npm ci
 npm start        # run the desktop app
-npm run dist     # build dist/SignalFoundry.exe
+npm run dist     # build dist/SignalFoundry-Setup.exe and dist/SignalFoundry.exe
 ```
 
 ## Making a new release
