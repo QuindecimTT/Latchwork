@@ -2031,20 +2031,189 @@ const CHAL=[
   how:'The comparison "is the code 427?" is live, but the lock should only change when Enter is pressed. Store the comparison result in memory at the Enter moment.',
   hint:'Compare (Code = 427) → D of a D Flip-Flop, Enter → Clock, Q → Unlocked.'},
 ];
+// ---- v6.5: many more challenges. pre = nodes already on the board: {key:[type,props,x,y,label]}, w = wires ('IN:A', 'OUT:Lamp', 'key.port')
+const DV=(dev,prop,p)=>({dev,prop,p:p||{}});
+const GATES_ONLY=NOCALC;
+CHAL.push(
+ // ================= BEGINNER
+ {id:'cross',tier:0,t:'Crossed wires',ins:[['A','bool'],['B','bool']],outs:[['X','bool'],['Y','bool']],f:i=>({X:i.B,Y:i.A}),
+  goal:'Swap the signals: X should copy B, and Y should copy A.',how:'Wires can cross over each other. Where a wire goes matters, not how it gets there.',hint:'B → X and A → Y. No nodes needed.'},
+ {id:'fan3',tier:0,t:'One switch, three lamps',ins:[['A','bool']],outs:[['L1','bool'],['L2','bool'],['L3','bool']],f:i=>({L1:i.A,L2:i.A,L3:!i.A}),
+  goal:'Switch A lights L1 and L2. L3 is the warning lamp: it is on only when A is off.',how:'One output can feed as many inputs as you like. This is called fan-out.',hint:'Drag three wires out of A. One of them goes through a NOT.'},
+ {id:'reallamp',tier:0,t:'A real lamp',ins:[['A','bool']],outs:[['Lamp','bool',DV('LAMP','on',{color:'#ffd84a',size:40})]],f:i=>({Lamp:i.A}),
+  goal:'This time the output is a real Lamp device. Make it shine when A is on.',how:'Devices are nodes with a body on the board: lamps, doors, fans, screens. Their inputs work like any other node.',hint:'Wire A into the Lamp\'s On input.'},
+ {id:'autodoor',tier:0,t:'Automatic door',ins:[['Sensor','bool']],outs:[['Door','bool',DV('DOOR','open',{w:120,h:80})]],f:i=>({Door:i.Sensor}),
+  goal:'Open the sliding Door whenever the Sensor sees someone.',how:'The Door device slides open while its Open input is on, and closes when it turns off.',hint:'Sensor → Door\'s Open input.'},
+ {id:'shownum',tier:0,t:'Show a number',ins:[['X','num']],outs:[['Screen','num',DV('SEG7','value',{digits:3,size:34})]],cases:[{X:7},{X:42},{X:105}],f:i=>({Screen:i.X}),
+  goal:'Show the number X on the 7-segment display.',how:'Numbers travel through wires too. The 7-segment display draws whatever number arrives at its Value input.',hint:'X → Value on the display. Click + and − on X to try it.'},
+ {id:'notnot',tier:0,t:'Complete: double negative',pre:{n:{n1:['NOT',{},300,40]},w:[['IN:A','n1.in']]},ins:[['A','bool']],outs:[['Lamp','bool']],f:i=>({Lamp:i.A}),
+  goal:'One NOT is already placed, which flips A. Finish the circuit so the Lamp ends up matching A exactly.',how:'Two NOTs in a row cancel out: flipping something twice puts it back where it started.',hint:'Add a second NOT after the first, then wire it to the Lamp.'},
+ {id:'fixor',tier:0,t:'Fix: wrong gate',fix:1,pre:{n:{g:['AND',{},320,40]},w:[['IN:Front','g.a'],['IN:Back','g.b'],['g.out','OUT:Chime']]},ins:[['Front','bool'],['Back','bool']],outs:[['Chime','bool']],f:i=>({Chime:i.Front||i.Back}),
+  goal:'Someone wired this doorbell so it only chimes when BOTH doors open at once. Fix it so either door rings the Chime.',how:'Picking the right gate is half the job. AND needs everything; OR needs anything.',hint:'Replace the AND with an OR (delete it, add an OR, and rewire).'},
+ {id:'alwayson',tier:0,t:'Always on',ins:[['A','bool']],outs:[['Lamp','bool']],f:()=>({Lamp:true}),
+  goal:'The Lamp must stay on no matter what Switch A does.',how:'A signal ORed with its own opposite is always on, because one of the two is always true. A Number node set to 1 also counts as on.',hint:'A OR (NOT A). Or a Number node with value 1.'},
+ // ================= EASY
+ {id:'and3',tier:1,t:'Three-key vault',ins:[['A','bool'],['B','bool'],['C','bool']],outs:[['Vault','bool']],f:i=>({Vault:i.A&&i.B&&i.C}),
+  goal:'The vault opens only when all three keys A, B and C are turned.',how:'Gates can have more than two inputs. Select an AND and change its Inputs setting to 3.',hint:'One AND with 3 inputs, or two ANDs chained.'},
+ {id:'or4',tier:1,t:'Any of four',ins:[['A','bool'],['B','bool'],['C','bool'],['D','bool']],outs:[['Alarm','bool']],f:i=>({Alarm:i.A||i.B||i.C||i.D}),
+  goal:'Four sensors guard a museum. Sound the Alarm if any one of them is tripped.',how:'An OR with four inputs, or a chain of ORs. Both give the same truth table.',hint:'OR node, Inputs = 4 in its Settings.'},
+ {id:'aonly',tier:1,t:'Only A',ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A&&!i.B}),
+  goal:'Out is on when A is on and B is off. Nothing else.',how:'"And not" is a very common pattern: allow something unless something else blocks it.',hint:'B → NOT, then AND it with A.'},
+ {id:'seatbelt',tier:1,t:'Seatbelt chime',ins:[['Engine','bool'],['Moving','bool'],['Buckled','bool']],outs:[['Chime','bool']],f:i=>({Chime:i.Engine&&i.Moving&&!i.Buckled}),
+  goal:'Chime when the Engine is on and the car is Moving but the seatbelt is not Buckled.',how:'Three conditions joined with AND, one of them flipped by a NOT.',hint:'AND with 3 inputs: Engine, Moving, NOT Buckled.'},
+ {id:'odd3',tier:1,t:'Odd one out',ins:[['A','bool'],['B','bool'],['C','bool']],outs:[['Odd','bool']],f:i=>({Odd:(i.A+i.B+i.C)%2===1}),
+  goal:'Light Odd when an odd number of A, B and C are on (one or all three).',how:'XOR is a parity checker: chaining XORs tells you whether the count of on inputs is odd.',hint:'XOR with 3 inputs, or (A XOR B) XOR C.'},
+ {id:'allsame',tier:1,t:'All or nothing',ins:[['A','bool'],['B','bool'],['C','bool']],outs:[['Agree','bool']],f:i=>({Agree:i.A===i.B&&i.B===i.C}),
+  goal:'Agree is on when A, B and C all match: all on, or all off.',how:'"All on" is an AND. "All off" is a NOR. Agree is either of those.',hint:'AND(A,B,C) OR NOR(A,B,C).'},
+ {id:'porch',tier:1,t:'Porch light',ins:[['Dark','bool'],['Motion','bool'],['Override','bool']],outs:[['Light','bool']],f:i=>({Light:(i.Dark&&i.Motion)||i.Override}),
+  goal:'The porch Light turns on when it is Dark and Motion is seen, or any time the Override switch is on.',how:'Mix gates: an AND for the automatic part, then an OR for the manual override.',hint:'AND(Dark, Motion) → OR with Override.'},
+ {id:'parking',tier:1,t:'Parking sensors',ins:[['Front','bool'],['Back','bool'],['Side','bool']],outs:[['Beep','bool'],['Stop','bool']],f:i=>({Beep:i.Front||i.Back||i.Side,Stop:i.Front&&i.Back&&i.Side}),
+  goal:'Beep when any sensor sees something. Show Stop only when all three do.',how:'The same inputs can feed different gates at once. Two outputs, two answers.',hint:'A 3-input OR for Beep, a 3-input AND for Stop.'},
+ {id:'cplalarm',tier:1,t:'Complete: four-zone alarm',pre:{n:{o:['OR',{inputs:3},320,60]},w:[['IN:Door','o.a'],['IN:Window','o.b'],['IN:Motion','o.c']]},ins:[['Armed','bool'],['Door','bool'],['Window','bool'],['Motion','bool']],outs:[['Siren','bool']],f:i=>({Siren:i.Armed&&(i.Door||i.Window||i.Motion)}),
+  goal:'The OR that watches Door, Window and Motion is already built. Finish it so the Siren only sounds while the system is Armed.',how:'Build on what is there: the OR answers "is anything happening?", you add "and are we armed?".',hint:'AND the OR\'s output with Armed, then wire to Siren.'},
+ {id:'fixnor',tier:1,t:'Fix: inverted logic',fix:1,pre:{n:{g:['OR',{},320,40]},w:[['IN:Smoke','g.a'],['IN:Heat','g.b'],['g.out','OUT:Safe']]},ins:[['Smoke','bool'],['Heat','bool']],outs:[['Safe','bool']],f:i=>({Safe:!(i.Smoke||i.Heat)}),
+  goal:'The Safe lamp is lit exactly when it should be dark! Safe should be on only when there is no Smoke and no Heat.',how:'An OR tells you "danger". Flip it and you get "safe". NOR does both in one gate.',hint:'Add a NOT after the OR, or swap the OR for a NOR.'},
+ {id:'onegate',tier:1,t:'Efficiency: one gate only',maxNodes:1,ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:!i.A&&!i.B}),
+  goal:'Out is on only when A and B are both off. You may use just ONE node.',how:'NOT A AND NOT B is exactly what a NOR gate does. Knowing your gates saves parts.',hint:'A single NOR.'},
+ {id:'stairs3',tier:1,t:'Three-way switch',ins:[['A','bool'],['B','bool'],['C','bool']],outs:[['Light','bool']],f:i=>({Light:(i.A+i.B+i.C)%2===1}),
+  goal:'A long hallway has three switches. Flipping ANY one of them must change the Light.',how:'This is the hallway light with three switches. Each flip changes the parity, so XOR handles it.',hint:'Chain two XORs, or use a 3-input XOR.'},
+ // ================= INTERMEDIATE
+ {id:'nandand',tier:2,t:'Universal gate: AND',allow:['NAND'],ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A&&i.B}),
+  goal:'Build an AND using only NAND gates.',how:'NAND is AND followed by NOT. Undo the NOT with a second NAND used as an inverter.',hint:'NAND(A,B) → a NAND with both inputs tied to that.'},
+ {id:'nornot',tier:2,t:'NOR is universal too',allow:['NOR'],ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A||i.B}),
+  goal:'Build an OR using only NOR gates.',how:'NOR is OR followed by NOT, so a second NOR (inputs tied together) flips it back.',hint:'NOR(A,B) → NOR(x,x).'},
+ {id:'xor4',tier:2,t:'Efficiency: XOR in four NANDs',allow:['NAND'],maxNodes:4,ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A!==i.B}),
+  goal:'Build XOR from NAND gates, using no more than four of them.',how:'A classic chip design: M = NAND(A,B). Then NAND(A,M) and NAND(B,M) feed one last NAND.',hint:'M = NAND(A,B); P = NAND(A,M); Q = NAND(B,M); Out = NAND(P,Q).'},
+ {id:'fixxor',tier:2,t:'Fix: broken XOR',fix:1,ban:GATES_ONLY,pre:{n:{o:['OR',{},300,0],n:['AND',{},300,140],a:['AND',{},520,60]},w:[['IN:A','o.a'],['IN:B','o.b'],['IN:A','n.a'],['IN:B','n.b'],['o.out','a.a'],['n.out','a.b'],['a.out','OUT:Out']]},ins:[['A','bool'],['B','bool']],outs:[['Out','bool']],f:i=>({Out:i.A!==i.B}),
+  goal:'This XOR was built from gates, but one gate is wrong, so the lamp never lights. Find it and fix it.',how:'XOR = (A OR B) AND NOT (A AND B). Check each gate against that formula.',hint:'The lower gate should be a NAND, not an AND.'},
+ {id:'halfsub',tier:2,t:'Half subtractor',ban:GATES_ONLY,ins:[['A','bool'],['B','bool']],outs:[['Diff','bool'],['Borrow','bool']],f:i=>({Diff:i.A!==i.B,Borrow:!i.A&&i.B}),
+  goal:'Subtract bits: A − B. Diff is the result bit, Borrow is on when you have to borrow (0 − 1).',how:'Like the half adder, the difference bit is XOR. A borrow happens only when A is 0 and B is 1.',hint:'Diff = A XOR B (from gates). Borrow = (NOT A) AND B.'},
+ {id:'cmp1',tier:2,t:'Bit comparator',ban:GATES_ONLY,ins:[['A','bool'],['B','bool']],outs:[['Greater','bool'],['Equal','bool'],['Less','bool']],f:i=>({Greater:i.A&&!i.B,Equal:i.A===i.B,Less:!i.A&&i.B}),
+  goal:'Compare two bits. Exactly one of Greater (A>B), Equal or Less (A<B) is on.',how:'A>B only when A=1, B=0. A<B only when A=0, B=1. Equal is when neither of those is true.',hint:'Greater = A AND NOT B. Less = NOT A AND B. Equal = NOR(Greater, Less).'},
+ {id:'dec2',tier:2,t:'2-to-4 decoder',ban:GATES_ONLY,ins:[['A1','bool'],['A0','bool']],outs:[['Y0','bool'],['Y1','bool'],['Y2','bool'],['Y3','bool']],f:i=>{const v=i.A1*2+i.A0;return{Y0:v===0,Y1:v===1,Y2:v===2,Y3:v===3};},
+  goal:'The 2-bit number A1 A0 picks one of four lamps. Light only Y0 for 00, Y1 for 01, Y2 for 10 and Y3 for 11.',how:'A decoder turns a binary number into "one lamp lit". Computers use them to pick memory addresses.',hint:'Make NOT A1 and NOT A0, then four ANDs, one per combination.'},
+ {id:'gray3',tier:2,t:'Gray code',ins:[['B2','bool'],['B1','bool'],['B0','bool']],outs:[['G2','bool'],['G1','bool'],['G0','bool']],f:i=>({G2:i.B2,G1:i.B2!==i.B1,G0:i.B1!==i.B0}),
+  goal:'Turn a 3-bit binary number into Gray code: G2 = B2, G1 = B2 XOR B1, G0 = B1 XOR B0.',how:'In Gray code only one bit changes between neighbouring numbers. Rotary encoders use it so they never misread.',hint:'B2 straight through, and two XOR gates.'},
+ {id:'bigger',tier:2,t:'The bigger number',ins:[['X','num'],['Y','num']],outs:[['Max','num']],cases:[{X:3,Y:9},{X:12,Y:4},{X:-2,Y:-7},{X:5,Y:5}],f:i=>({Max:Math.max(i.X,i.Y)}),
+  goal:'Max shows whichever of X and Y is larger.',how:'Math can do it in one step (max), or Compare and Select can choose between them.',hint:'Math node, op = max. Or Compare X > Y → Select.'},
+ {id:'average',tier:2,t:'Average',ins:[['X','num'],['Y','num']],outs:[['Avg','num']],cases:[{X:2,Y:4},{X:10,Y:0},{X:-3,Y:3},{X:7,Y:8}],f:i=>({Avg:(i.X+i.Y)/2}),
+  goal:'Avg is the average of X and Y.',how:'Add them, then divide by 2. Math nodes chain like a calculator.',hint:'Math (+) → Math (÷ 2).'},
+ {id:'f2c',tier:2,t:'Fahrenheit to Celsius',ins:[['F','num']],outs:[['C','num']],cases:[{F:32},{F:212},{F:-40},{F:50}],f:i=>({C:(i.F-32)*5/9}),
+  goal:'Convert F (Fahrenheit) to C (Celsius): C = (F − 32) × 5 ÷ 9.',how:'Formulas become chains of Math nodes, one step at a time, just like on a calculator.',hint:'Math (− 32) → Math (× 5) → Math (÷ 9).'},
+ {id:'evenodd',tier:2,t:'Odd or even',ins:[['N','num']],outs:[['Even','bool']],cases:[{N:0},{N:1},{N:6},{N:13},{N:100}],f:i=>({Even:i.N%2===0}),
+  goal:'Light Even when the whole number N is even.',how:'mod gives the remainder after dividing. An even number divided by 2 leaves 0.',hint:'Math N mod 2 → Compare = 0.'},
+ {id:'grades',tier:2,t:'Exam results',ins:[['Score','num']],outs:[['Pass','bool'],['Distinction','bool']],cases:[{Score:12},{Score:49},{Score:50},{Score:79},{Score:80},{Score:100}],f:i=>({Pass:i.Score>=50,Distinction:i.Score>=80}),
+  goal:'Pass is on for a Score of 50 or more. Distinction is on for 80 or more.',how:'Two Compare nodes looking at the same number with different thresholds.',hint:'Compare ≥ 50 and Compare ≥ 80.'},
+ {id:'limiter',tier:2,t:'Volume limiter',ins:[['X','num']],outs:[['Volume','num']],cases:[{X:-5},{X:0},{X:4},{X:10},{X:25}],f:i=>({Volume:Math.min(10,Math.max(0,i.X))}),
+  goal:'Pass X through to Volume, but never below 0 or above 10.',how:'Clamping keeps a value inside a safe range. Speakers, motors and game health bars all use it.',hint:'The Clamp node (Min 0, Max 10).'},
+ {id:'coolfan',tier:2,t:'Cooling fan',ins:[['Temp','num']],outs:[['Fan','bool',DV('FAN','power',{size:70})]],cases:[{Temp:20},{Temp:30},{Temp:31},{Temp:45}],f:i=>({Fan:i.Temp>30}),
+  goal:'Spin the real Fan when Temp is above 30.',how:'Sensors give numbers, devices want on/off. Compare is the bridge between them.',hint:'Compare Temp > 30 → the Fan\'s Power input.'},
+ {id:'fuel',tier:2,t:'Fuel gauge',ins:[['Litres','num']],outs:[['Gauge','num',DV('GAUGE','value',{label:'FUEL %',size:110})]],cases:[{Litres:0},{Litres:25},{Litres:50},{Litres:13}],f:i=>({Gauge:i.Litres*2}),
+  goal:'The tank holds 50 litres. Show the fuel level on the Gauge as a percentage (0 to 100).',how:'Scaling: 50 litres is 100%, so multiply by 2. A Map node can also scale one range to another.',hint:'Math × 2, or Map 0–50 to 0–100.'},
+ {id:'shout',tier:2,t:'Shout it',ins:[['Text','text']],outs:[['Loud','text']],cases:[{Text:'hello'},{Text:'Go team'},{Text:'abc'}],f:i=>({Loud:i.Text.toUpperCase()+'!'}),
+  goal:'Turn the Text into capitals and add an exclamation mark: "hello" becomes "HELLO!".',how:'Text nodes chain too: change the case, then join on the "!".',hint:'Case (upper) → Join with "!" (separator empty).'},
+ {id:'pwlen',tier:2,t:'Password check',ins:[['Password','text']],outs:[['Strong','bool']],cases:[{Password:'cat'},{Password:'1234567'},{Password:'12345678'},{Password:'correcthorse'}],f:i=>({Strong:i.Password.length>=8}),
+  goal:'Strong is on when the Password is at least 8 characters long.',how:'Length turns text into a number, and Compare turns that number into an answer.',hint:'Length → Compare ≥ 8.'},
+ {id:'spam',tier:2,t:'Spam filter',ins:[['Message','text']],outs:[['Spam','bool']],cases:[{Message:'Lunch at noon?'},{Message:'Get a FREE phone'},{Message:'free pizza inside'},{Message:'See you soon'}],f:i=>({Spam:i.Message.toLowerCase().includes('free')}),
+  goal:'Flag the Message as Spam if it contains the word "free", in any capitals.',how:'Contains searches text. Lower-case everything first so FREE and free look the same.',hint:'Case (lower) → Contains "free".'},
+ {id:'fixthermo',tier:2,t:'Fix: backwards thermostat',fix:1,pre:{n:{c:['COMPARE',{op:'>',b:18},320,30]},w:[['IN:Temp','c.a'],['c.out','OUT:Heater']]},ins:[['Temp','num']],outs:[['Heater','bool']],cases:[{Temp:5},{Temp:17},{Temp:18},{Temp:30}],f:i=>({Heater:i.Temp<18}),
+  goal:'This heater turns ON when it is already warm. Fix it so it heats only below 18.',how:'Bugs are often one setting, not the wiring. Check what each node is actually asking.',hint:'Change the Compare\'s op from > to <.'},
+ {id:'crossing',tier:2,t:'Pedestrian crossing',ins:[['Walk','bool']],outs:[['Signal','num',DV('TRAFFIC','state',{size:26})]],cases:[{Walk:false},{Walk:true}],f:i=>({Signal:i.Walk?0:2}),
+  goal:'When the Walk button is on, show red to cars (state 0). Otherwise show green (state 2).',how:'The Traffic Light takes a number: 0 red, 1 red+amber, 2 green, 3 amber. Select picks one value or another based on on/off.',hint:'Select: Cond = Walk, If on = 0, If off = 2.'},
+ // ================= ADVANCED
+ {id:'stretch',tier:3,t:'Stretch the pulse',ins:[['Press','trig']],outs:[['Lamp','bool']],
+  steps:[{expect:{Lamp:false}},{pulse:'Press',expect:{Lamp:true}},{wait:600,expect:{Lamp:true}},{wait:700,expect:{Lamp:false}}],
+  goal:'A press is instant, but the Lamp should stay on for 1 second after each Press, then turn off by itself.',how:'Set a latch when the press arrives, and let a Delay reset it a second later.',hint:'Press → SR Latch Set, and Press → Delay (1 s) → Latch Reset. Q → Lamp.'},
+ {id:'kitchen',tier:3,t:'Kitchen timer',ins:[['Start','trig']],outs:[['Cooking','bool'],['Ding','trig']],
+  steps:[{expect:{Cooking:false,Ding:0}},{pulse:'Start',wait:900,expect:{Cooking:true,Ding:0}},{wait:1300,expect:{Cooking:false,Ding:1}}],
+  goal:'Start begins a 2-second timer. Cooking is on while it counts, and Ding fires once when time is up.',how:'The Delay node has a Waiting output that is on while it counts down.',hint:'Delay 2 s: Start → In, Waiting → Cooking, Out → Ding.'},
+ {id:'gatetrig',tier:3,t:'Safety catch',ins:[['Fire','trig'],['Safety','bool']],outs:[['Shot','trig']],
+  steps:[{set:{Safety:true},pulse:'Fire',expect:{Shot:0}},{set:{Safety:false},pulse:'Fire',expect:{Shot:1}},{pulse:['Fire','Fire'],expect:{Shot:2}},{set:{Safety:true},pulse:'Fire',expect:{Shot:0}}],
+  goal:'Pulses from Fire should reach Shot only while the Safety is off.',how:'Triggers can be gated: a Trigger Gate passes pulses only while it is open. Branch can also route them.',hint:'Trigger Gate: Fire → In, NOT Safety → Open.'},
+ {id:'sorter',tier:3,t:'Parcel sorter',ins:[['Parcel','trig'],['Heavy','bool']],outs:[['Truck','trig'],['Van','trig']],
+  steps:[{set:{Heavy:true},pulse:'Parcel',expect:{Truck:1,Van:0}},{set:{Heavy:false},pulse:['Parcel','Parcel'],expect:{Truck:0,Van:2}},{set:{Heavy:true},pulse:'Parcel',expect:{Truck:1,Van:0}}],
+  goal:'Each Parcel goes to the Truck if it is Heavy, or the Van if not.',how:'Branch sends a trigger down one of two paths depending on an on/off condition. That is an if/else for events.',hint:'Branch: Parcel → In, Heavy → Cond, Yes → Truck, No → Van.'},
+ {id:'triple',tier:3,t:'Triple tap',ins:[['Press','trig']],outs:[['Out','trig']],
+  steps:[{pulse:'Press',expect:{Out:3}},{pulse:['Press','Press'],expect:{Out:6}}],
+  goal:'Every Press makes Out fire three times.',how:'Repeat fires its output a set number of times for each trigger in. Loops for events.',hint:'Repeat node, Times = 3.'},
+ {id:'anybtn',tier:3,t:'Any button',ins:[['A','trig'],['B','trig'],['C','trig']],outs:[['Bell','trig']],
+  steps:[{pulse:'A',expect:{Bell:1}},{pulse:['B','C'],expect:{Bell:2}},{expect:{Bell:0}}],
+  goal:'Ring the Bell once for every press of A, B or C.',how:'Several trigger sources can be merged into one stream. Any Trigger does this neatly.',hint:'Any Trigger: A, B and C in, Out → Bell.'},
+ {id:'score',tier:3,t:'Scoreboard',ins:[['Goal','trig'],['Penalty','trig'],['Reset','trig']],outs:[['Score','num',DV('SEG7','value',{digits:2,size:34})]],
+  steps:[{expect:{Score:0}},{pulse:['Goal','Goal','Goal'],expect:{Score:3}},{pulse:'Penalty',expect:{Score:2}},{pulse:'Reset',expect:{Score:0}},{pulse:'Goal',expect:{Score:1}}],
+  goal:'Goal adds a point, Penalty takes one away, Reset clears it. Show the Score on the 7-segment display.',how:'A Counter counts up and down. Wire its Value to the display.',hint:'Counter: Goal → Inc, Penalty → Dec, Reset → Reset, Value → display.'},
+ {id:'remember',tier:3,t:'Remember the number',ins:[['X','num'],['Save','trig']],outs:[['Saved','num']],
+  steps:[{set:{X:7},expect:{Saved:0}},{pulse:'Save',expect:{Saved:7}},{set:{X:3},expect:{Saved:7}},{pulse:'Save',expect:{Saved:3}}],
+  goal:'Saved keeps the value X had the last time Save fired, even when X changes later.',how:'A Register stores any value on a trigger, like a D flip-flop for numbers.',hint:'Register: X → Data, Save → Store.'},
+ {id:'countdown',tier:3,t:'Countdown',ins:[['Load','trig'],['Tick','trig']],outs:[['Count','num'],['Liftoff','bool']],
+  steps:[{pulse:'Load',expect:{Count:5,Liftoff:false}},{pulse:['Tick','Tick'],expect:{Count:3,Liftoff:false}},{pulse:['Tick','Tick','Tick'],expect:{Count:0,Liftoff:true}},{pulse:'Tick',expect:{Count:0,Liftoff:true}},{pulse:'Load',expect:{Count:5,Liftoff:false}}],
+  goal:'Load sets Count to 5. Each Tick counts down by one, never below 0. Liftoff is on when Count reaches 0.',how:'The Counter has Set, Set to, Dec and a Min. Compare spots zero.',hint:'Counter (Set to 5, Min 0): Load → Set, Tick → Dec. Compare Value = 0 → Liftoff.'},
+ {id:'chaser',tier:3,t:'Light chaser',ins:[['Tick','trig']],outs:[['L1','bool'],['L2','bool'],['L3','bool']],
+  steps:[{expect:{L1:true,L2:false,L3:false}},{pulse:'Tick',expect:{L1:false,L2:true,L3:false}},{pulse:'Tick',expect:{L1:false,L2:false,L3:true}},{pulse:'Tick',expect:{L1:true,L2:false,L3:false}}],
+  goal:'One light at a time runs along L1 → L2 → L3 → L1 with each Tick. L1 starts lit.',how:'A wrapping Counter makes 0, 1, 2, 0… and a Compare per lamp lights the one that matches.',hint:'Counter (Max 2, Wrap). Three Compares: = 0, = 1, = 2.'},
+ {id:'twopress',tier:3,t:'Press twice to arm',ins:[['Arm','trig'],['Disarm','trig']],outs:[['Armed','bool']],
+  steps:[{pulse:'Arm',expect:{Armed:false}},{pulse:'Arm',expect:{Armed:true}},{pulse:'Arm',expect:{Armed:true}},{pulse:'Disarm',expect:{Armed:false}},{pulse:'Arm',expect:{Armed:false}},{pulse:'Arm',expect:{Armed:true}}],
+  goal:'The alarm arms only on the second press of Arm, so a single bump does nothing. Disarm resets it.',how:'Count the presses and compare: armed means "2 or more". Disarm resets the count.',hint:'Counter: Arm → Inc, Disarm → Reset. Compare Value ≥ 2 → Armed.'},
+ {id:'cpltoggle',tier:3,t:'Complete: on / off buttons',pre:{n:{l:['SRL',{},320,40]},w:[['l.q','OUT:Lamp']]},ins:[['On','trig'],['Off','trig']],outs:[['Lamp','bool']],
+  steps:[{expect:{Lamp:false}},{pulse:'On',expect:{Lamp:true}},{pulse:'Off',expect:{Lamp:false}},{pulse:['Off','On'],expect:{Lamp:true}}],
+  goal:'The SR Latch is already connected to the Lamp. Wire the two buttons so On and Off work.',how:'Set stores on, Reset stores off. Memory you can control with two buttons.',hint:'On → Set, Off → Reset.'},
+ {id:'fixcount',tier:3,t:'Fix: counting by twos',fix:1,pre:{n:{c:['COUNTER',{step:2},320,40]},w:[['IN:Press','c.inc'],['c.value','OUT:Count']]},ins:[['Press','trig']],outs:[['Count','num']],
+  steps:[{pulse:'Press',expect:{Count:1}},{pulse:['Press','Press'],expect:{Count:3}}],
+  goal:'This counter jumps by 2 each press. Fix it so it counts 1, 2, 3…',how:'Check every setting on a node, not just the wires.',hint:'Select the Counter and set Step to 1.'},
+ {id:'airlock',tier:3,t:'Airlock',ins:[['OpenInner','bool'],['OpenOuter','bool']],outs:[['Inner','bool',DV('DOOR','open',{w:90,h:70,color:'#3d9bff'})],['Outer','bool',DV('DOOR','open',{w:90,h:70,color:'#ff9442',direction:'right'})]],
+  f:i=>({Inner:i.OpenInner&&!i.OpenOuter,Outer:i.OpenOuter&&!i.OpenInner}),
+  goal:'A space station airlock: each door opens on request, but never both at once. If both are requested, both stay shut.',how:'An interlock. Each door says "I may open if I am asked and the other one is not".',hint:'Inner = OpenInner AND NOT OpenOuter. Outer = OpenOuter AND NOT OpenInner.'},
+ // ================= EXPERT
+ {id:'mux4',tier:4,t:'4-way selector',ban:GATES_ONLY,ins:[['S1','bool'],['S0','bool'],['D0','bool'],['D1','bool'],['D2','bool'],['D3','bool']],outs:[['Out','bool']],f:i=>({Out:[i.D0,i.D1,i.D2,i.D3][i.S1*2+i.S0]}),
+  goal:'S1 S0 is a 2-bit number that picks which of D0…D3 reaches Out. Gates only.',how:'Decode S1 S0 into four "select" lines (like the 2-to-4 decoder), AND each with its D, then OR the four results.',hint:'Four 3-input ANDs (one per Dn with the right S combination), then a 4-input OR.'},
+ {id:'prio',tier:4,t:'Priority encoder',ban:GATES_ONLY,ins:[['D3','bool'],['D2','bool'],['D1','bool'],['D0','bool']],outs:[['Y1','bool'],['Y0','bool'],['Valid','bool']],
+  f:i=>{const k=i.D3?3:i.D2?2:i.D1?1:i.D0?0:-1;return{Y1:k>=2,Y0:k===3||k===1,Valid:k>=0};},
+  goal:'Y1 Y0 gives the number of the highest input that is on (D3 wins over D2, and so on). Valid is on when any input is on.',how:'Y1 is on if D3 or D2 is on. Y0 is on for D3, or for D1 when D2 is off.',hint:'Y1 = D3 OR D2. Y0 = D3 OR (D1 AND NOT D2). Valid = OR of all four.'},
+ {id:'cmp2',tier:4,t:'2-bit comparator',ban:GATES_ONLY,ins:[['A1','bool'],['A0','bool'],['B1','bool'],['B0','bool']],outs:[['Greater','bool'],['Equal','bool']],
+  f:i=>{const a=i.A1*2+i.A0,b=i.B1*2+i.B0;return{Greater:a>b,Equal:a===b};},
+  goal:'Compare the 2-bit numbers A1 A0 and B1 B0. Greater means A > B; Equal means they match. Gates only.',how:'The top bits decide first. Only when they are equal do the low bits matter.',hint:'Greater = (A1 AND NOT B1) OR (A1 XNOR B1 AND A0 AND NOT B0). Equal = (A1 XNOR B1) AND (A0 XNOR B0), XNOR built from gates.'},
+ {id:'mult2',tier:4,t:'2-bit multiplier',ban:GATES_ONLY,ins:[['A1','bool'],['A0','bool'],['B1','bool'],['B0','bool']],outs:[['P3','bool'],['P2','bool'],['P1','bool'],['P0','bool']],
+  f:i=>{const p=(i.A1*2+i.A0)*(i.B1*2+i.B0);return{P3:!!(p&8),P2:!!(p&4),P1:!!(p&2),P0:!!(p&1)};},
+  goal:'Multiply two 2-bit numbers. P3 P2 P1 P0 is the 4-bit product (3 × 3 = 9 = 1001). Gates only.',how:'Long multiplication in binary: each partial product is an AND, then half adders add up the columns.',hint:'P0 = A0·B0. P1 = A1·B0 XOR A0·B1 (carry c = their AND). P2 = A1·B1 XOR c. P3 = A1·B1 AND c.'},
+ {id:'parity4',tier:4,t:'Efficiency: parity bit',maxNodes:3,ins:[['B3','bool'],['B2','bool'],['B1','bool'],['B0','bool']],outs:[['Parity','bool']],f:i=>({Parity:(i.B3+i.B2+i.B1+i.B0)%2===1}),
+  goal:'Parity is on when an odd number of the four bits are on. Use at most 3 nodes.',how:'Error-checking codes add a parity bit so a single flipped bit can be spotted. XOR chains compute it.',hint:'Three 2-input XORs in a tree, or one 4-input XOR.'},
+ {id:'cpladd2',tier:4,t:'Complete: 2-bit adder',ban:GATES_ONLY,pre:{n:{o:['OR',{},300,0],n:['NAND',{},300,130],x:['AND',{},500,60],c0:['AND',{},300,260]},w:[['IN:A0','o.a'],['IN:B0','o.b'],['IN:A0','n.a'],['IN:B0','n.b'],['o.out','x.a'],['n.out','x.b'],['x.out','OUT:S0'],['IN:A0','c0.a'],['IN:B0','c0.b']]},
+  ins:[['A1','bool'],['A0','bool'],['B1','bool'],['B0','bool']],outs:[['S2','bool'],['S1','bool'],['S0','bool']],f:i=>{const s=(i.A0+2*i.A1)+(i.B0+2*i.B1);return{S0:!!(s&1),S1:!!(s&2),S2:!!(s&4)};},
+  goal:'Bit 0 is done: a half adder makes S0, and its carry comes out of the bottom AND. Build bit 1 (a full adder using A1, B1 and that carry) for S1 and S2.',how:'Real adders are a chain of these stages. Each stage passes its carry to the next.',hint:'Full adder: S1 = A1 XOR B1 XOR carry. S2 = (A1 AND B1) OR ((A1 XOR B1) AND carry).'},
+ {id:'reaction',tier:4,t:'Reaction timer',ins:[['Start','trig'],['Stop','trig']],outs:[['Seconds','num']],
+  steps:[{pulse:'Start',wait:1000},{pulse:'Stop',expect:{Seconds:{range:[0.9,1.2]}}},{wait:500,expect:{Seconds:{range:[0.9,1.2]}}}],
+  goal:'Measure the time between Start and Stop, in seconds. After Stop the reading must hold still.',how:'A Stopwatch runs while started and keeps its value when stopped.',hint:'Stopwatch: Start → Start (and Reset), Stop → Stop, Seconds → Seconds.'},
+ {id:'code42',tier:4,t:'Two-digit code',ins:[['Digit','num'],['Enter','trig']],outs:[['Open','bool']],
+  steps:[{set:{Digit:4},pulse:'Enter',expect:{Open:false}},{set:{Digit:2},pulse:'Enter',expect:{Open:true}},{set:{Digit:2},pulse:'Enter',expect:{Open:false}},{set:{Digit:1},pulse:'Enter'},{set:{Digit:2},pulse:'Enter',expect:{Open:false}},{set:{Digit:4},pulse:'Enter'},{set:{Digit:2},pulse:'Enter',expect:{Open:true}}],
+  goal:'Digits arrive one at a time with Enter. Open only when the last two digits entered were 4 then 2. Any other entry closes it.',how:'You need to remember the previous digit. A Register stores it; on each Enter, first check (previous = 4 AND digit = 2), then store the new digit.',hint:'Compare Digit = 2 and Compare Register = 4 → AND → D Flip-Flop D. Enter → flip-flop Clock first, then → Register Store (wire them in that order).'},
+ {id:'seqlock',tier:4,t:'Light sequencer',ins:[['Tick','trig']],outs:[['Screen','text']],
+  steps:[{expect:{Screen:'RED'}},{pulse:'Tick',expect:{Screen:'AMBER'}},{pulse:'Tick',expect:{Screen:'GREEN'}},{pulse:'Tick',expect:{Screen:'RED'}}],
+  goal:'Screen shows RED, then AMBER, then GREEN, then RED again, moving on with each Tick.',how:'A Sequencer steps through a list of values. Turn Loop on so it wraps around.',hint:'Sequencer with Steps set to 3 (in its Settings), values RED,AMBER,GREEN and Loop on. Tick → Next, Value → Screen.'},
+);
+
+CHAL.forEach((c,i)=>c._o=i);CHAL.sort((a,b)=>a.tier-b.tier||a._o-b._o);
+const chKind=c=>c.fix?['fix','Fix the bug']:c.pre?['cpl','Complete it']:c.outs.some(o=>o[2])?['dev','Real device']:c.maxNodes?['eff','Efficiency']:c.allow?['lim','Gate limit']:c.steps?['seq','Memory & time']:null;
 const chalById=id=>CHAL.find(c=>c.id===id);
 PR.chal=PR.chal||{};
 const CHSAVE='signal-foundry-chal-v1';
 const chSaves=()=>{try{return JSON.parse(localStorage.getItem(CHSAVE))||{};}catch(e){return{};}};
 function chStash(){if(!P||!P.chal)return;const s=chSaves();s[P.chal]=clone(P);try{localStorage.setItem(CHSAVE,JSON.stringify(s));}catch(e){}}
-function chBuild(ch){const{g,N}=mk();g.regions=[{id:uid(),title:'Challenge: '+ch.t,color:['#44c479','#3d9bff','#f0c43c','#ff9431','#e0559b'][ch.tier],x:-60,y:-60,w:1040,h:Math.max(ch.ins.length,ch.outs.length)*120+120}];
- ch.ins.forEach(([nm,t],i)=>N('CHIN',0,i*120,{name:nm,type:t},nm));ch.outs.forEach(([nm,t],i)=>N('CHOUT',740,i*120,{name:nm,type:t,look:'lamp'},nm));
+function chBuild(ch){const{g,N,L}=mk();const pre=ch.pre||{n:{},w:[]};const pk=Object.keys(pre.n);
+ const preX=pk.length?Math.max(...pk.map(k=>pre.n[k][2]??300)):300;const outX=Math.max(740,preX+300);
+ const ids={},ins={},outs={};ch.ins.forEach(([nm,t],i)=>{ins[nm]=N('CHIN',0,i*120,{name:nm,type:t},nm);});
+ let oy=0;ch.outs.forEach(([nm,t,dv])=>{let n;if(dv){n=N(dv.dev,outX,oy,Object.assign({},dv.p),nm);n.chOut=nm;n.chProp=dv.prop;oy+=230;}else{n=N('CHOUT',outX,oy,{name:nm,type:t,look:'lamp'},nm);oy+=120;}outs[nm]=n;});
+ pk.forEach((k,i)=>{const[t,p,x,y,lb]=pre.n[k];ids[k]=N(t,x??300,y??i*130,Object.assign({},p||{}),lb);ids[k].chPre=1;ids[k].chKey=k;});
+ const end=e=>e.startsWith('IN:')?[ins[e.slice(3)],'out']:e.startsWith('OUT:')?(()=>{const o=outs[e.slice(4)];return[o,o.chProp||'in'];})():(()=>{const[a,b]=e.split('.');return[ids[a],b];})();
+ for(const[f,t]of pre.w){const a=end(f),z=end(t);g.wires.push({id:uid(),f:[a[0].id,a[1]],t:[z[0].id,z[1]]});}
+ const H=Math.max(ch.ins.length*120,oy,...pk.map(k=>(pre.n[k][3]??0)+140));
+ g.regions=[{id:uid(),title:'Challenge: '+ch.t,color:['#44c479','#3d9bff','#f0c43c','#ff9431','#e0559b'][ch.tier],x:-60,y:-60,w:outX+340,h:H+120}];
  return{v:2,name:'Challenge: '+ch.t,g,chips:{},disp:{bg:'#050809'},chal:ch.id};}
 function startChal(id,fresh){const ch=chalById(id);if(!ch)return;
  if(!P.chal&&G.nodes.length&&!(P.name==='Hello World'&&G.nodes.length<=4)){const s=slots();const nm=(P.name||'My machine')+' (before challenges)';s[nm]=clone(P);setSlots(s);toast('Your board was saved in Projects as "'+nm+'".');}
  chStash();const sv=!fresh&&chSaves()[id];if(!PR.disp.hidden){PR.disp.hidden=true;placeDisp();}pushUndo();loadProject(sv&&sv.g?sv:chBuild(ch));chRes=null;closeModal();renderChal();setTimeout(fit,30);}
 let chRes=null;
 function chList(){const done=Object.keys(PR.chal).filter(k=>chalById(k)).length;
- modal(`<h2>Challenges</h2><p>Learn circuits one step at a time, from your first wire to a working adder. Each challenge gives you test inputs and outputs: build the circuit between them, then press <b>Check</b>. ${done} of ${CHAL.length} passed.</p><div class="chl">${TIERS.map((tn,ti)=>`<div class="chl-t t${ti}"><h3>${tn}</h3><div>${CHAL.filter(c=>c.tier===ti).map(c=>`<button data-chal="${c.id}" class="${PR.chal[c.id]?'ok':''}${P.chal===c.id?' cur':''}"><b>${PR.chal[c.id]?'✓':CHAL.indexOf(c)+1}</b><span>${esc(c.t)}</span></button>`).join('')}</div></div>`).join('')}</div><div class="mb"><button class="hb" data-chx>Close</button></div>`);}
+ modal(`<h2>Challenges</h2><p>Learn circuits one step at a time, from your first wire to a working adder. Each challenge gives you test inputs and outputs: build the circuit between them, then press <b>Check</b>. ${done} of ${CHAL.length} passed.</p><div class="chl">${TIERS.map((tn,ti)=>`<div class="chl-t t${ti}"><h3>${tn}</h3><div>${CHAL.filter(c=>c.tier===ti).map(c=>`<button data-chal="${c.id}" class="${PR.chal[c.id]?'ok':''}${P.chal===c.id?' cur':''}"><b>${PR.chal[c.id]?'✓':CHAL.indexOf(c)+1}</b><span>${esc(c.t)}${chKind(c)?`<small class="k-${chKind(c)[0]}">${chKind(c)[1]}</small>`:''}</span></button>`).join('')}</div></div>`).join('')}</div><div class="mb"><button class="hb" data-chx>Close</button></div>`);}
 $('#mc').addEventListener('click',e=>{const b=e.target.closest('[data-chal]');if(b){startChal(b.dataset.chal);return;}if(e.target.closest('[data-chx]'))closeModal();});
 function chFmt(t,v){if(t==='bool')return co(v,'bool')?'on':'off';if(t==='num')return fmtN(co(v,'num'));if(t==='trig')return(v|0)+'×';return'"'+String(v??'')+'"';}
 function chCases(ch){if(ch.steps)return ch.steps;const ins=ch.ins;let rows;if(ch.cases)rows=ch.cases;else{rows=rg(1<<ins.length).map(m=>Object.fromEntries(ins.map(([nm],j)=>[nm,!!(m>>(ins.length-1-j)&1)])));}
@@ -2053,11 +2222,12 @@ function simRun(ms){let t=0;while(t<ms){const d=Math.min(16,ms-t);t+=d;W.now+=d;
  if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}}
 function typesIn(g,seen=new Set()){const out=[];for(const n of g.nodes){out.push(n.type);const cp=P.chips[n.type];if(cp&&!seen.has(n.type)){seen.add(n.type);out.push(...typesIn(cp.g,seen));}}return out;}
 function runChal(){const ch=chalById(P.chal);if(!ch)return;if(editing)closeChip();
- const free=['CHIN','CHOUT','NOTE','REGION'];const ty=typesIn(G).filter(t=>!free.includes(t)&&!P.chips[t]);
+ const free=['CHIN','CHOUT','NOTE','REGION'];const ty=typesIn(G.nodes.some(n=>n.chOut)?{nodes:G.nodes.filter(n=>!n.chOut)}:G).filter(t=>!free.includes(t)&&!P.chips[t]);
+ if(ch.maxNodes&&ty.length>ch.maxNodes){chRes={err:'Too many parts: this challenge allows at most '+ch.maxNodes+' node'+(ch.maxNodes>1?'s':'')+' (not counting the test inputs and outputs). You have '+ty.length+'.'};renderChal();return;}
  if(ch.allow){const bad=[...new Set(ty.filter(t=>!ch.allow.includes(t)))];if(bad.length){chRes={err:'This challenge only allows '+ch.allow.map(x=>D[x]?.n||x).join(', ')+'. Remove: '+bad.map(x=>D[x]?.n||x).join(', ')+'.'};renderChal();return;}}
  if(ch.ban){const bad=[...new Set(ty.filter(t=>ch.ban.includes(t)))];if(bad.length){chRes={err:'Not allowed in this challenge: '+bad.map(x=>D[x]?.n||x).join(', ')+'. Build it from basic gates instead.'};renderChal();return;}}
  const wasRun=W.run;W.run=true;resetMachine();
- const fi=nm=>{let f=null;root.each(r=>{if(!f&&r.d.id==='CHIN'&&r.n.p.name===nm)f=r;});return f;},fo=nm=>{let f=null;root.each(r=>{if(!f&&r.d.id==='CHOUT'&&r.n.p.name===nm)f=r;});return f;};
+ const fi=nm=>{let f=null;root.each(r=>{if(!f&&r.d.id==='CHIN'&&r.n.p.name===nm)f=r;});return f;},fo=nm=>{let f=null;root.each(r=>{if(!f&&((r.d.id==='CHOUT'&&r.n.p.name===nm)||r.n.chOut===nm))f=r;});return f;};
  const miss=[...ch.ins.filter(([n])=>!fi(n)).map(([n])=>'input '+n),...ch.outs.filter(([n])=>!fo(n)).map(([n])=>'output '+n)];
  if(miss.length){chRes={err:'Missing test '+miss.join(', ')+'. Press Restart to get them back.'};W.run=wasRun;renderChal();return;}
  const tmap=Object.fromEntries([...ch.ins,...ch.outs].map(([n,t])=>[n,t]));const rows=[];let pass=true;
@@ -2070,21 +2240,23 @@ function runChal(){const ch=chalById(P.chal);if(!ch)return;if(editing)closeChip(
   if(s.expect){const got={},ok={};for(const k in s.expect){const r=fo(k),t=tmap[k],e=s.expect[k];let g,o;
     if(e&&typeof e==='object'&&e.changes){g=r.st.ch|0;o=g>=e.changes[0]&&g<=e.changes[1];got[k]=g+' changes';}
     else if(t==='trig'){g=r.st.n|0;o=g===e;got[k]=chFmt(t,g);}
-    else{g=get(r,'in');o=t==='bool'?co(g,'bool')===!!e:t==='num'?Math.abs(co(g,'num')-e)<1e-6:co(g,'text')===String(e);got[k]=chFmt(t,g);}
+    else if(e&&typeof e==='object'&&e.range){g=co(get(r,r.n.chProp||'in'),'num');o=g>=e.range[0]&&g<=e.range[1];got[k]=fmtN(+g.toFixed(3));}
+    else{g=get(r,r.n.chProp||'in');o=t==='bool'?co(g,'bool')===!!e:t==='num'?Math.abs(co(g,'num')-e)<1e-6:co(g,'text')===String(e);got[k]=chFmt(t,g);}
     ok[k]=o;if(!o)pass=false;}
    rows.push({s,got,ok});}clearCounts();}
  resetMachine();W.run=wasRun;
  chRes={pass,rows};if(pass&&!PR.chal[ch.id]){PR.chal[ch.id]=1;save();}renderChal();if(pass)toast('Challenge passed! 🎉');}
-function chExpStr(ch,e){return Object.entries(e).map(([k,v])=>{const t=(ch.outs.find(o=>o[0]===k)||[])[1];return`<b>${esc(k)}</b> ${v&&typeof v==='object'?esc(v.changes[0]+'–'+v.changes[1]+' changes'):esc(chFmt(t,v))}`;}).join(', ');}
+function chExpStr(ch,e){return Object.entries(e).map(([k,v])=>{const t=(ch.outs.find(o=>o[0]===k)||[])[1];return`<b>${esc(k)}</b> ${v&&typeof v==='object'?esc(v.range?v.range[0]+' to '+v.range[1]:v.changes[0]+'–'+v.changes[1]+' changes'):esc(chFmt(t,v))}`;}).join(', ');}
 function chStepStr(ch,s){const p=[];if(s.set)p.push(Object.entries(s.set).map(([k,v])=>`<b>${esc(k)}</b> ${esc(chFmt((ch.ins.find(o=>o[0]===k)||[])[1],v))}`).join(', '));if(s.pulse)p.push('press '+[].concat(s.pulse).map(esc).join(', '));if(s.wait&&!s.table)p.push('wait '+(s.wait>=1000?(s.wait/1000)+' s':s.wait+' ms'));return p.join(' · ')||'start';}
 function renderChal(){const el=$('#chal');const ch=P&&chalById(P.chal);$('#bChal').classList.toggle('on',!!ch);if(!ch){el.hidden=true;return;}el.hidden=false;
  const idx=CHAL.indexOf(ch),nx=CHAL[idx+1];const cases=chCases(ch).filter(s=>s.expect);
  let tests='';if(chRes&&chRes.err)tests=`<div class="ch-err">${esc(chRes.err)}</div>`;
- tests+=`<div class="ch-tests"><div class="ch-th">${ch.steps?'Test steps':'Every case is tested'}</div>${cases.map((s,i)=>{const r=chRes&&chRes.rows&&chRes.rows[i];const st=r?(Object.values(r.ok).every(Boolean)?'ok':'bad'):'';
-  return`<div class="ch-row ${st}"><i>${st==='ok'?'✓':st==='bad'?'✗':i+1}</i><span>${chStepStr(ch,s)} <em>→</em> ${chExpStr(ch,s.expect)}${st==='bad'?`<small>got ${Object.entries(r.got).filter(([k])=>!r.ok[k]).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')}</small>`:''}</span></div>`;}).join('')}</div>`;
- const rules=ch.allow?`<div class="ch-rule">Only allowed: ${ch.allow.map(x=>esc(D[x]?.n||x)).join(', ')}</div>`:ch.ban?`<div class="ch-rule">Not allowed: ${[...new Set(ch.ban)].map(x=>esc(D[x]?.n||x)).join(', ')}</div>`:'';
+ const many=cases.length>10;const nbad=chRes&&chRes.rows?chRes.rows.filter(r=>!Object.values(r.ok).every(Boolean)).length:0;
+ tests+=`<div class="ch-tests"><div class="ch-th">${ch.steps?'Test steps':'Every case is tested'}${many?` · ${cases.length} cases${chRes&&chRes.rows?` · ${cases.length-nbad} passed`:''}`:''}</div>${cases.map((s,i)=>{const r=chRes&&chRes.rows&&chRes.rows[i];const st=r?(Object.values(r.ok).every(Boolean)?'ok':'bad'):'';if(many&&st!=='bad'&&i>=(nbad?0:6))return'';
+  return`<div class="ch-row ${st}"><i>${st==='ok'?'✓':st==='bad'?'✗':i+1}</i><span>${chStepStr(ch,s)} <em>→</em> ${chExpStr(ch,s.expect)}${st==='bad'?`<small>got ${Object.entries(r.got).filter(([k])=>!r.ok[k]).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')}</small>`:''}</span></div>`;}).join('')}${many&&!nbad?`<div class="ch-row more"><i>…</i><span>and ${cases.length-6} more cases${chRes&&chRes.pass?', all passed':''}</span></div>`:''}</div>`;
+ const rules=ch.allow?`<div class="ch-rule">Only allowed: ${ch.allow.map(x=>esc(D[x]?.n||x)).join(', ')}</div>`:ch.ban===NOCALC?`<div class="ch-rule">Gates only: build it with AND, OR, NOT, NAND and NOR. Calculating nodes like Math, Compare, Script and XOR are switched off.</div>`:ch.ban?`<div class="ch-rule">Not allowed: ${[...new Set(ch.ban)].map(x=>esc(D[x]?.n||x)).join(', ')}</div>`:'';
  el.innerHTML=`<div class="ch-h"><span class="ch-tier t${ch.tier}">${TIERS[ch.tier]} · ${idx+1}/${CHAL.length}</span>${PR.chal[ch.id]?'<span class="ch-done">✓ Passed</span>':''}<button class="ch-min" data-chm title="Collapse">${el.classList.contains('min')?'▸':'▾'}</button></div>
-<h3>${esc(ch.t)}</h3><div class="ch-body"><p class="ch-goal">${esc(ch.goal)}</p>${rules}
+<h3>${esc(ch.t)}</h3>${chKind(ch)?`<span class="ch-kind k-${chKind(ch)[0]}">${chKind(ch)[1]}</span>`:''}${ch.maxNodes?`<div class="ch-rule">Use at most ${ch.maxNodes} node${ch.maxNodes>1?'s':''}.</div>`:''}<div class="ch-body"><p class="ch-goal">${esc(ch.goal)}</p>${rules}
 <details class="ch-how" open><summary>How it works</summary><p>${esc(ch.how)}</p></details><details class="ch-hint"><summary>Hint</summary><p>${esc(ch.hint)}</p></details>
 ${chRes&&chRes.pass?'<div class="ch-pass">All tests passed! Nicely done.</div>':''}${tests}
 <div class="ch-btns"><button class="hb on" data-chk>Check my circuit</button>${chRes&&chRes.pass&&nx?`<button class="hb on" data-chn>Next: ${esc(nx.t)} →</button>`:''}<button class="hb" data-chl>All challenges</button><button class="hb" data-chr>Restart</button><button class="hb" data-chq>Leave</button></div></div>`;}
