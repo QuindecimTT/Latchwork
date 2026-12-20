@@ -452,13 +452,13 @@ dv('TEXTSCR',{n:'Text Screen',w:360,ins:[...DEVC,...XY(20,20),['text','any','Hel
  ['font','num',3,{h:'Font number: '+TFONTS.map((f,i)=>(i+1)+' '+f[0]).join(', ')+'.'}],['size','num',22,{l:'Text size'}],['color','color','#7ff8ff',{l:'Text colour'}],['bg','color','#071014',{l:'Background'}],
  ['bold','bool',false],['italic','bool',false],['underline','bool',false],['align','text','left',opt('left','center','right'),{h:'left, center or right.'}],
  ['markdown','bool',true,{h:'Understands **bold**, *italic*, __underline__, ~~strike~~, ==highlight==, `code`, # headings, - lists, --- lines and {red|coloured text}.'}],
- ['width','num',320,{h:'Screen width in pixels.'}],['height','num',0,{h:'Screen height in pixels. 0 grows to fit the text.'}],['padding','num',10],['border','color','#1e3a44',{l:'Border colour'}],['glow','bool',true,{h:'Makes the text glow slightly.'}],
+ ['width','num',320,{h:'Screen width in pixels.'}],['height','num',0,{h:'Screen height in pixels. 0 grows to fit the text.'}],['padding','num',10],['border','color','#1e3a44',{l:'Border colour'}],['frame','text','framed',opt('framed','borderless','text only'),{l:'Frame',h:'framed has a border, borderless drops the border, text only drops the border and the background so the words float.'}],['glow','bool',true,{h:'Makes the text glow slightly.'}],
  ['decimals','num',-1,{h:'Decimal places for numbers. -1 shows them as they are.'}],['prefix','text',''],['suffix','text',''],VIS],
  outs:[['shown','text',undefined,{l:'Shown text',h:'Exactly what the screen is showing, as plain text.'}]],
  desc:'A wide screen that shows whatever is wired into Text: words, numbers, on/off or any value, live. Font, size, colours and style can all be wired too. Font is a number so logic can change it.',
  val:{shown:c=>tsVal(c)},
  ui:{make:()=>mkEl('d-txs','<div class="tx"></div>'),upd:(c,e,P)=>{place(c,e,P);const f=TFONTS[clamp((c.get('font')|0)-1,0,TFONTS.length-1)][1],h=c.get('height')|0,col=c.get('color');
-  sty(e,'width',Math.max(60,c.get('width')|0)+'px');sty(e,'height',h>0?h+'px':'');sty(e,'minHeight',h>0?'':'30px');sty(e,'background',c.get('bg'));sty(e,'borderColor',c.get('border'));sty(e,'padding',Math.max(0,c.get('padding'))+'px');
+  sty(e,'width',Math.max(60,c.get('width')|0)+'px');sty(e,'height',h>0?h+'px':'');sty(e,'minHeight',h>0?'':'30px');const fr=c.get('frame');sty(e,'background',fr==='text only'?'transparent':c.get('bg'));sty(e,'borderColor',c.get('border'));sty(e,'borderWidth',fr==='framed'||!fr?'':'0px');sty(e,'padding',Math.max(0,c.get('padding'))+'px');
   const x=e.firstChild;sty(x,'fontFamily',f);sty(x,'fontSize',Math.max(4,c.get('size'))+'px');sty(x,'color',col);sty(x,'fontWeight',c.get('bold')?'700':'400');sty(x,'fontStyle',c.get('italic')?'italic':'normal');sty(x,'textDecoration',c.get('underline')?'underline':'none');
   sty(x,'textAlign',['left','center','right'].includes(c.get('align'))?c.get('align'):'left');sty(x,'textShadow',c.get('glow')?`0 0 8px color-mix(in srgb,${col} 55%,transparent)`:'none');
   const t=tsVal(c),md=!!c.get('markdown'),k=(md?'1':'0')+t;if(x._k!==k){x._k=k;if(md)x.innerHTML=mdLite(t);else x.textContent=t;}}}});
@@ -615,6 +615,144 @@ dv('SCOPE',{n:'Oscilloscope',w:180,ins:[...DEVC,...XY(20,20),['value','num',0],[
   const mn=c.get('min'),mx=c.get('max'),Y=v=>h-2-(clamp((v-mn)/((mx-mn)||1),0,1))*(h-4);
   const tr=(arr,col)=>{if(!arr||arr.length<2)return;const n=Math.min(arr.length,w/2|0),st=arr.length-n;x.strokeStyle=col;x.lineWidth=2;x.shadowColor=col;x.shadowBlur=6;x.beginPath();for(let i=0;i<n;i++){const px=i*(w/(n-1||1)),py=Y(arr[st+i]);i?x.lineTo(px,py):x.moveTo(px,py);}x.stroke();x.shadowBlur=0;};
   tr(c.st.a,c.get('color'));if(c.get('trace2'))tr(c.st.b,c.get('color2'));}}});
+
+// ================= v6.2: CONTROL NODES =================
+// ---- Number Pad: a calculator-style 0-9 pad
+function npPress(r,k){const st=r.st;st.e=st.e||'';st.k=k;const max=clamp(get(r,'maxLen')|0,1,32);
+ if(/^\d$/.test(k)){st.v=+k;if(st.done){st.e='';st.done=0;}if(st.e.replace('.','').replace('-','').length<max)st.e+=k;}
+ else if(k==='.'){if(st.done){st.e='';st.done=0;}if(!st.e.includes('.'))st.e+=st.e?'.':'0.';}
+ else if(k==='back'){st.e=st.e.slice(0,-1);st.done=0;}
+ else if(k==='clear'){st.e='';st.done=0;bump();fire(r,'cleared');}
+ else if(k==='enter'){st.done=get(r,'clearOnEnter')?1:0;st.sb=st.e;}
+ st.flash=performance.now();st.fk=k;bump();fire(r,'pressed');if(/^\d$/.test(k))fire(r,'digit');if(k==='enter')fire(r,'entered');}
+const NPKEYS=[['7','7'],['8','8'],['9','9'],['back','⌫'],['4','4'],['5','5'],['6','6'],['clear','C'],['1','1'],['2','2'],['3','3'],['enter','↵'],['0','0'],['.','.']];
+dv('NUMPAD',{n:'Number Pad',w:200,ins:[['clear','trig'],['maxLen','num',8,{l:'Max digits'}],['decimal','bool',true,{l:'Decimal key'}],['screen','bool',true,{l:'Show screen',h:'A small readout above the keys that shows what has been typed.'}],['clearOnEnter','bool',true,{l:'Clear after Enter',h:'The next digit after Enter starts a fresh number.'}],['keyboard','bool',true,{l:'Keyboard keys',h:'While the machine runs, the number keys on your keyboard press this pad too.'}],['color','color','#ff9442',{l:'Accent'}],['keySize','num',42,{l:'Key size'}]],
+ outs:[['pressed','trig',undefined,{l:'Any key',h:'Fires for every key, including ⌫, C and Enter.'}],['digit','trig',undefined,{l:'Digit key',h:'Fires only when 0 to 9 is pressed.'}],['value','num',undefined,{l:'Value pressed',h:'The digit that was pressed last, 0 to 9.'}],['key','text',undefined,{l:'Key name',h:'0-9, ".", "back", "clear" or "enter".'}],['entry','text',undefined,{h:'Everything typed so far.'}],['number','num',undefined,{l:'Entry as number'}],['entered','trig',undefined,{l:'Enter',h:'Fires when ↵ is pressed.'}],['submitted','num',undefined,{l:'Last entered',h:'The number that was on the pad when Enter was last pressed.'}],['cleared','trig']],
+ desc:'A number pad like the one on a keyboard or calculator. Each key fires Any key and sets Value pressed to that digit. Digits build up Entry; ⌫ deletes, C clears, ↵ fires Enter. Click it on the board while the machine runs, or use your keyboard\'s number keys.',
+ on:{clear:c=>{c.st.e='';c.st.done=0;}},
+ val:{value:c=>c.st.v|0,key:c=>c.st.k||'',entry:c=>c.st.e||'',number:c=>+(c.st.e||0)||0,submitted:c=>+(c.st.sb||0)||0},
+ ui:{make:id=>{const e=mkEl('d-np','<div class="np-s"><span></span></div><div class="np-k">'+NPKEYS.map(([k,t])=>`<button data-k="${k}" class="k${k==='enter'?' ent':k==='0'?' zero':k==='back'||k==='clear'?' fn':''}">${t}</button>`).join('')+'</div>');
+   e.addEventListener('pointerdown',ev=>{const b=ev.target.closest('button'),r=RT(id);if(!b||!r||!W.run)return;ev.preventDefault();ev.stopPropagation();npPress(r,b.dataset.k);});return e;},
+  upd:(c,e,P)=>{place(c,e,P);sty(e,'--ks',Math.max(24,c.get('keySize'))+'px');sty(e,'--na',c.get('color'));e.classList.toggle('nodec',!c.get('decimal'));sty(e.firstChild,'display',c.get('screen')?'':'none');
+   txt(e.firstChild.firstChild,c.st.e||(c.st.done&&c.st.sb)||'0');const fl=performance.now()-(c.st.flash||0)<140?c.st.fk:'';if(e._fk!==fl){e._fk=fl;e.querySelectorAll('button').forEach(b=>b.classList.toggle('dn',b.dataset.k===fl));}}}});
+window.addEventListener('keydown',e=>{if(!W.run||!root||e.ctrlKey||e.metaKey||e.altKey)return;if(e.target.closest&&e.target.closest('input,textarea,select'))return;
+ let k=null;if(/^(Digit|Numpad)\d$/.test(e.code))k=e.code.slice(-1);else if(e.code==='NumpadDecimal'||e.key==='.')k='.';else if(e.code==='NumpadEnter')k='enter';
+ if(k===null)return;root.each(r=>{if(r.d.id==='NUMPAD'&&get(r,'keyboard')&&!(k==='.'&&!get(r,'decimal')))npPress(r,k);});});
+
+// ---- Wave Monitor: a green-phosphor CRT oscilloscope that can also generate waves
+const CRTW={sine:p=>Math.sin(p*2*Math.PI),square:p=>(p%1+1)%1<.5?1:-1,triangle:p=>1-4*Math.abs((((p+.25)%1)+1)%1-.5),saw:p=>2*(((p%1)+1)%1)-1,
+ noise:()=>Math.random()*2-1,heartbeat:p=>{const t=((p%1)+1)%1;const g=(m,s,a)=>a*Math.exp(-((t-m)*(t-m))/(2*s*s));return g(.2,.025,.15)-g(.36,.01,.2)+g(.4,.012,1)-g(.44,.012,.35)+g(.65,.04,.3);}};
+dv('CRT',{n:'Wave Monitor',w:230,ins:[['source','text','sine',opt('signal','sine','square','triangle','saw','noise','heartbeat'),{h:'signal draws whatever number is wired into Signal. The others make their own wave, so the monitor is also a wave generator.'}],
+  ['signal','num',0,{h:'The number to draw when Source is signal.'}],['freq','num',1,{l:'Wave speed (Hz)',h:'Cycles per second for the built-in waves.'}],['amp','num',1,{l:'Wave size',h:'How tall the built-in wave is (1 fills the screen).'}],
+  ['min','num',-1,{l:'Signal min',h:'Signal values at Min sit on the bottom line.'}],['max','num',1,{l:'Signal max'}],['sweep','num',2,{l:'Sweep (s)',h:'Seconds for the beam to cross the screen.'}],
+  ['w','num',240],['h','num',140],['color','color','#39ff6a',{l:'Phosphor'}],['grid','bool',true],['label','text','CH1'],['frozen','bool',false,{l:'Freeze'}]],
+ outs:[['value','num',undefined,{l:'Wave value',h:'The value at the beam right now (the built-in wave, or Signal).'}],['peak','num',undefined,{h:'The highest value on screen.'}],['low','num',undefined,{h:'The lowest value on screen.'}],['cycle','trig',undefined,{l:'Each sweep',h:'Fires each time the beam wraps back to the left.'}]],
+ desc:'An old-school green oscilloscope screen. It draws a glowing trace that sweeps left to right. Set Source to a built-in wave (sine, square, saw, heartbeat…) to use it as a wave generator, and wire Wave value onward. Or set Source to signal and wire any number in to watch it move.',
+ init:c=>{c.st.t=0;c.st.hx=0;c.st.buf=[];},
+ frame:(c,dt)=>{if(c.get('frozen'))return;const w=clamp(c.get('w')|0,40,1200),sw=Math.max(.1,c.get('sweep'));const st=c.st;if(!st.buf||st.buf.length!==w){st.buf=new Array(w).fill(null);st.hx=0;}
+  const src=c.get('source'),f=CRTW[src],fr=c.get('freq'),amp=c.get('amp'),mn=c.get('min'),mx=c.get('max');const colMs=sw*1000/w;st.acc=(st.acc||0)+dt;let n=0;
+  while(st.acc>=colMs&&n<w){st.acc-=colMs;n++;st.t+=colMs/1000;let v,y;if(f){v=amp*f(st.t*fr);y=.5+v/2*.9;}else{v=c.get('signal');y=(v-mn)/((mx-mn)||1);}st.cur=v;st.buf[st.hx|0]=clamp(y,-.05,1.05);st.vals=st.vals||new Array(w).fill(null);if(st.vals.length!==w)st.vals=new Array(w).fill(null);st.vals[st.hx|0]=v;st.hx=(st.hx+1)%w;if(st.hx===0)c.fire('cycle');}
+  if(n)st.dirty=1;},
+ val:{value:c=>c.st.cur??0,peak:c=>{const a=(c.st.vals||[]).filter(x=>x!=null);return a.length?Math.max(...a):0;},low:c=>{const a=(c.st.vals||[]).filter(x=>x!=null);return a.length?Math.min(...a):0;}},
+ ui:{make:()=>mkEl('d-crt','<canvas></canvas><span></span>'),upd:(c,e,P)=>{place(c,e,P);const cv=e.firstChild,w=clamp(c.get('w')|0,40,1200),h=clamp(c.get('h')|0,30,900),col=c.get('color');sty(e,'--pc',col);txt(e.lastChild,c.get('label'));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;c.st.dirty=1;}if(!c.st.dirty&&e._g===c.get('grid'))return;c.st.dirty=0;e._g=c.get('grid');
+  const x=cv.getContext('2d');x.fillStyle='#020a04';x.fillRect(0,0,w,h);
+  if(c.get('grid')){x.strokeStyle=col;x.globalAlpha=.13;x.lineWidth=1;for(let i=1;i<10;i++){const gx=Math.round(w*i/10)+.5;x.beginPath();x.moveTo(gx,0);x.lineTo(gx,h);x.stroke();}for(let i=1;i<8;i++){const gy=Math.round(h*i/8)+.5;x.beginPath();x.moveTo(0,gy);x.lineTo(w,gy);x.stroke();}
+   x.globalAlpha=.3;x.beginPath();x.moveTo(0,Math.round(h/2)+.5);x.lineTo(w,Math.round(h/2)+.5);x.moveTo(Math.round(w/2)+.5,0);x.lineTo(Math.round(w/2)+.5,h);x.stroke();
+   for(let i=0;i<50;i++){const tx=Math.round(w*i/50)+.5;x.beginPath();x.moveTo(tx,h/2-3);x.lineTo(tx,h/2+3);x.stroke();}x.globalAlpha=1;}
+  const b=c.st.buf||[],hx=c.st.hx|0,Y=y=>h-2-y*(h-4),gap=Math.max(6,w/24|0);
+  x.lineJoin='round';x.lineCap='round';
+  for(const pass of[[6,.18],[3,.45],[1.4,1]]){x.lineWidth=pass[0];x.strokeStyle=col;x.globalAlpha=pass[1];x.shadowColor=col;x.shadowBlur=pass[0]>3?12:4;x.beginPath();let pen=0;
+   for(let i=0;i<b.length;i++){const age=(hx-1-i+b.length)%b.length;if(age>b.length-gap||b[i]==null){pen=0;continue;}const py=Y(b[i]);if(!pen){x.moveTo(i,py);pen=1;}else x.lineTo(i,py);}x.stroke();}
+  x.shadowBlur=0;x.globalAlpha=1;const lx=(hx-1+b.length)%b.length;if(b[lx]!=null){x.fillStyle='#eaffef';x.shadowColor=col;x.shadowBlur=14;x.beginPath();x.arc(lx,Y(b[lx]),2.6,0,7);x.fill();x.shadowBlur=0;}}}});
+
+// ---- Data Display: an in-board readout of whatever is wired into it
+const ddN=n=>clamp((n.p.rows??4)|0,1,8);
+function ddFmt(v,dp){if(v===undefined||v===null)return{h:'<i class="dd-nil">—</i>',t:''};
+ if(typeof v==='boolean')return{h:`<b class="dd-b ${v?'on':''}">${v?'● ON':'○ OFF'}</b>`};
+ if(typeof v==='number'){const s=dp>=0?v.toFixed(Math.min(8,dp|0)):fmtN(v);return{h:esc(s),num:v};}
+ if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v.trim()))return{h:`<i class="dd-sw" style="background:${esc(v.trim())}"></i>${esc(v.trim())}`};
+ if(typeof v==='object')return{h:esc(JSON.stringify(v))};
+ return{h:esc(String(v))||'<i class="dd-nil">empty</i>'};}
+dv('DATAVIEW',{n:'Data Display',w:220,ins:[['title','text','DATA']],cfg:[['rows','num',4,{l:'Rows',h:'How many values it shows (1 to 8). Each row gets its own input.'}],['labels','text','Value 1, Value 2, Value 3, Value 4',{h:'Row names, separated by commas.'}],['style','text','terminal',opt('terminal','panel','minimal')],['width','num',230],['fontSize','num',14,{l:'Text size'}],['decimals','num',-1,{h:'Decimal places for numbers. -1 shows them as they are.'}],['accent','color','#39ff6a',{l:'Accent'}],['trend','bool',true,{l:'Show trend',h:'Small ▲ ▼ arrows when a number goes up or down.'}]],
+ io:n=>{const N=ddN(n),L=String(n.p.labels??'Value 1, Value 2, Value 3, Value 4').split(',').map(s=>s.trim());return{ins:norm([['title','text','DATA'],...rg(N).map(i=>['v'+(i+1),'any',undefined,{l:L[i]||'Value '+(i+1),h:'Wire anything here: a number, text, on/off, a colour or a list.'}])])};},
+ desc:'A readout that lives right on the board, next to your nodes. Wire any values into its rows and it shows them live, each with its own label: numbers, text, on/off lamps, colour swatches, even lists. Rows, labels and style are in Settings. It is separate from the Display window.',
+ ui:{make:()=>mkEl('d-dd','<div class="dd-t"></div><div class="dd-r"></div>'),upd:(c,e,P)=>{place(c,e,P);const n=c.n,N=ddN(n),L=String(n.p.labels??'Value 1, Value 2, Value 3, Value 4').split(',').map(s=>s.trim());
+  const stl=['terminal','panel','minimal'].includes(n.p.style)?n.p.style:'terminal';if(e._st!==stl){if(e._st)e.classList.remove('st-'+e._st);e.classList.add('st-'+stl);e._st=stl;}sty(e,'width',Math.max(100,n.p.width??230)+'px');sty(e,'fontSize',Math.max(8,n.p.fontSize??14)+'px');sty(e,'--da',co(n.p.accent??'#39ff6a','color'));
+  txt(e.firstChild,c.get('title'));sty(e.firstChild,'display',c.get('title')?'':'none');const rows=e.lastChild;if(rows.children.length!==N){rows.innerHTML=rg(N).map(()=>'<div class="dd-row"><span></span><em></em></div>').join('');}
+  c.st.pv=c.st.pv||[];c.st.tr=c.st.tr||[];
+  for(let i=0;i<N;i++){const row=rows.children[i],v=c.get('v'+(i+1)),f=ddFmt(v,n.p.decimals??-1);txt(row.firstChild,L[i]||'Value '+(i+1));
+   let tr='';if(f.num!==undefined&&n.p.trend!==false){const p=c.st.pv[i];if(p!==undefined&&f.num!==p)c.st.tr[i]=[f.num>p?'▲':'▼',performance.now()];c.st.pv[i]=f.num;const t=c.st.tr[i];if(t&&performance.now()-t[1]<900)tr=`<sup class="${t[0]==='▲'?'up':'dn'}">${t[0]}</sup>`;}
+   const hh=f.h+tr;if(row.lastChild._h!==hh){row.lastChild._h=hh;row.lastChild.innerHTML=hh;}}}}});
+
+// ---- Slider (fader) on the board
+const fdT=c=>{const mn=c.get('min'),mx=c.get('max');return mx===mn?0:clamp(((c.st.v??mn)-mn)/(mx-mn),0,1);};
+function fdSet(c,v){const mn=Math.min(c.get('min'),c.get('max')),mx=Math.max(c.get('min'),c.get('max')),sp=c.get('step');v=clamp(v,mn,mx);if(sp>0)v=Math.round((v-mn)/sp)*sp+mn;v=+v.toFixed(6);if(v!==c.st.v){c.st.v=v;bump();c.fire('changed');}}
+dv('FADER',{n:'Slider',w:190,ins:[['min','num',0],['max','num',100],['step','num',1],['length','num',160],['vertical','bool',false],['color','color','#3d9bff'],['label','text','LEVEL'],['set','trig'],['setTo','num',50,{l:'Set to'}]],cfg:[['initial','num',50]],
+ outs:[['value','num'],['amount','num',undefined,{h:'Where the handle is, from 0 to 1.'}],['changed','trig']],desc:'A slider you drag on the board while the machine runs. Value goes from Min to Max in steps of Step.',
+ init:c=>{c.st.v=c.n.p.initial??50;},on:{set:c=>fdSet(c,c.get('setTo'))},val:{value:c=>c.st.v??0,amount:c=>fdT(c)},
+ ui:{make:id=>{const e=mkEl('d-fd','<div class="fd-tr"><i></i><b></b></div><span></span>');dragVal(e.firstChild,id,(r,ev,ph)=>{if(ph==='up')return;const k=e.firstChild.getBoundingClientRect(),vert=get(r,'vertical');const t=vert?1-(ev.clientY-k.top)/k.height:(ev.clientX-k.left)/k.width;fdSet(r.c,get(r,'min')+clamp(t,0,1)*(get(r,'max')-get(r,'min')));});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const v=!!c.get('vertical'),L=Math.max(40,c.get('length'));e.classList.toggle('vert',v);sty(e.firstChild,v?'height':'width',L+'px');sty(e.firstChild,v?'width':'height','');sty(e,'--fc',c.get('color'));sty(e,'--ft',fdT(c));txt(e.lastChild,c.get('label')+' '+fmtN(c.st.v??0));}}});
+
+// ---- Text Box on the board
+dv('TEXTIN',{n:'Text Box',w:200,ins:[['placeholder','text','Type here…'],['width','num',200],['clear','trig'],['set','trig'],['setTo','text','',{l:'Set to'}],['submitClears','bool',false,{l:'Clear on Enter'}]],
+ outs:[['text','text'],['number','num',undefined,{l:'As number'}],['changed','trig'],['submitted','trig',undefined,{l:'Enter',h:'Fires when Enter is pressed in the box.'}],['sent','text',undefined,{l:'Last sent',h:'What was in the box when Enter was last pressed.'}]],
+ desc:'A text field right on the board. Type into it while the machine runs; Enter fires Enter and stores Last sent.',
+ on:{clear:c=>{c.st.t='';c.st.sync=1;},set:c=>{c.st.t=c.get('setTo');c.st.sync=1;bump();c.fire('changed');}},val:{text:c=>c.st.t||'',number:c=>+(c.st.t||0)||0,sent:c=>c.st.s||''},
+ ui:{make:id=>{const e=mkEl('d-ti','<input type="text" spellcheck="false">');const i=e.firstChild;i.addEventListener('pointerdown',ev=>ev.stopPropagation());
+   i.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.t=i.value;bump();fire(r,'changed');});
+   i.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){const r=RT(id);if(!r)return;r.st.s=i.value;bump();fire(r,'submitted');if(get(r,'submitClears')){i.value='';r.st.t='';fire(r,'changed');}}});return e;},
+  upd:(c,e,P)=>{place(c,e,P);const i=e.firstChild;sty(i,'width',Math.max(60,c.get('width'))+'px');if(i.placeholder!==c.get('placeholder'))i.placeholder=c.get('placeholder');i.disabled=!W.run;if(c.st.sync||(document.activeElement!==i&&i.value!==(c.st.t||''))){c.st.sync=0;i.value=c.st.t||'';}}}});
+
+// ---- Selector switch: pick one of several positions
+const selL=c=>String(c.get('labels')||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,12);
+function selSet(c,i){const L=selL(c);if(!L.length)return;i=((i%L.length)+L.length)%L.length;if(i!==(c.st.i|0)){c.st.i=i;bump();c.fire('changed');}}
+dv('SELECT',{n:'Selector Switch',w:200,ins:[['labels','text','OFF, LOW, MED, HIGH',{h:'The positions, separated by commas.'}],['color','color','#ffd84a'],['next','trig'],['prev','trig'],['set','trig'],['setTo','num',0,{l:'Set to',h:'Position number, starting at 0.'}]],cfg:[['initial','num',0]],
+ outs:[['index','num',undefined,{l:'Position',h:'0 for the first position, 1 for the next…'}],['label','text',undefined,{l:'Position name'}],['changed','trig']],
+ desc:'A row of buttons where exactly one is lit, like a fan speed switch. Click a position on the board, or drive it with Next, Previous and Set.',
+ init:c=>{c.st.i=c.n.p.initial|0;},on:{next:c=>selSet(c,(c.st.i|0)+1),prev:c=>selSet(c,(c.st.i|0)-1),set:c=>selSet(c,c.get('setTo')|0)},
+ val:{index:c=>c.st.i|0,label:c=>selL(c)[c.st.i|0]||''},
+ ui:{make:id=>{const e=mkEl('d-sel');e.addEventListener('pointerdown',ev=>{const b=ev.target.closest('button'),r=RT(id);if(!b||!r||!W.run)return;ev.preventDefault();ev.stopPropagation();selSet(r.c,+b.dataset.i);});return e;},
+  upd:(c,e,P)=>{place(c,e,P);sty(e,'--sc',c.get('color'));const L=selL(c),k=L.join('\u0001');if(e._k!==k){e._k=k;e.innerHTML=L.map((l,i)=>`<button data-i="${i}">${esc(l)}</button>`).join('');}const i=c.st.i|0;if(e._i!==i){e._i=i;[...e.children].forEach((b,j)=>b.classList.toggle('on',j===i));}}}});
+
+// ---- Wireless: named nodes, the Property Editor and Property Reader
+function sfId(n){return(String(n.type).replace(/[^A-Za-z0-9]/g,'').slice(0,8)+'-'+String(n.id).replace(/[^A-Za-z0-9]/g,'').slice(0,4)).toUpperCase();}
+function findTargets(name,self){const nm=String(name??'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),out=[];if(!nm.length||!root)return out;
+ root.each(r=>{if(self&&r===self)return;const a=(r.n.label||'').trim().toLowerCase(),b=sfId(r.n).toLowerCase();if(nm.some(x=>x===b||(a&&x===a)))out.push(r);});return out;}
+const pNorm=s=>String(s??'').trim().toLowerCase().replace(/[\s_]+/g,' ');
+function propIn(r,p){p=pNorm(p);if(!p)return null;const a=r.io.ins;return a.find(s=>s.k.toLowerCase()===p)||a.find(s=>pNorm(lbl(s))===p)||null;}
+function propOut(r,p){p=pNorm(p);if(!p)return null;const a=r.io.outs;return a.find(s=>s.k.toLowerCase()===p)||a.find(s=>pNorm(lbl(s))===p)||null;}
+const PQ=new Set();setInterval(()=>{if(!PQ.size)return;for(const id of PQ){const n=byId(id);if(n)rerenderNode(n);}PQ.clear();renderWires();save();},400);
+function propWrite(c,live){const v=c.get('value'),mode=c.get('mode'),persist=c.get('persist');let n=0;
+ for(const r of findTargets(c.get('target'),c.r)){const s=propIn(r,c.get('prop'));if(!s)continue;n++;
+  if(s.t==='trig'){if(!live){bump();const h=r.d.on[s.k];if(h)try{h(r.c);}catch(e){}}continue;}
+  const cur=get(r,s.k);let x;switch(mode){case'add':x=co(cur,'num')+co(v,'num');break;case'subtract':x=co(cur,'num')-co(v,'num');break;case'toggle':x=!co(cur,'bool');break;case'append':x=co(cur,'text')+co(v,'text');break;default:x=v;}
+  x=co(x,s.t);(r.st.__ov||(r.st.__ov={}))[s.k]=x;if(persist&&s.t!=='ui'){r.n.p=r.n.p||{};if(r.n.p[s.k]!==x){r.n.p[s.k]=x;PQ.add(r.n.id);}}}
+ bump();return n;}
+def('PROPSET',{n:'Property Editor',cat:'data',w:200,ins:[['write','trig'],['target','text','Example1',{l:'Write to',h:'The name of the node to change: the name typed at the top of its properties, or its wireless ID (like TEXTSCR-K3F9). Separate several names with commas.'}],
+  ['prop','text','text',{l:'Property',h:'Which property to change: its label as shown (Text colour) or its key (color). Each node lists its property names in its properties panel.'}],['value','any','Hello!',{h:'The new value. Wire anything here.'}],
+  ['mode','text','set',opt('set','add','subtract','toggle','append')],['live','bool',false,{l:'Keep writing',h:'Writes every frame, so the property follows Value live.'}],['persist','bool',false,{l:'Save change',h:'Off: the change lasts until the machine is reset. On: it is also saved into the project, as if you had typed it.'}],
+  ['release','trig',undefined,{h:'Gives the property back to its own wire or setting.'}]],
+ outs:[['done','trig'],['found','num',undefined,{l:'Matches',h:'How many nodes have that name.'}],['ok','bool',undefined,{l:'Property found',h:'On when a matching node has that property.'}]],
+ desc:'Changes a property of another node without a wire. Name the node you want to control (type a name such as Example1 at the top of its properties, or use its wireless ID), then put that name in Write to. When Write fires, Property on that node becomes Value. If Property is a trigger input (like Clear), Write fires it instead. The change wins over wires until Release.',
+ on:{write:c=>{propWrite(c,0);c.fire('done');},release:c=>{for(const r of findTargets(c.get('target'),c.r)){const s=propIn(r,c.get('prop'));if(s&&r.st.__ov)delete r.st.__ov[s.k];}bump();}},
+ frame:c=>{if(c.get('live'))propWrite(c,1);},
+ val:{found:c=>findTargets(c.get('target'),c.r).length,ok:c=>findTargets(c.get('target'),c.r).some(r=>propIn(r,c.get('prop'))&&1)}});
+def('PROPGET',{n:'Property Reader',cat:'data',w:200,ins:[['target','text','Example1',{l:'Read from',h:'The name or wireless ID of the node to read.'}],['prop','text','text',{l:'Property',h:'Any input or output of that node, by label or key.'}]],
+ outs:[['value','any'],['found','bool',undefined,{l:'Found it'}],['changed','trig']],
+ desc:'Reads any input or output of another node by its name, without a wire. Pairs with the Property Editor.',
+ frame:c=>{const v=pull(c.r,'value'),k=typeof v==='object'?JSON.stringify(v):v;if(c.st.__init&&k!==c.st.pk)c.fire('changed');c.st.pk=k;c.st.__init=1;},
+ val:{value:c=>{for(const r of findTargets(c.get('target'),c.r)){const si=propIn(r,c.get('prop'));if(si)return get(r,si.k);const so=propOut(r,c.get('prop'));if(so&&so.t!=='trig')return pull(r,so.k);}return undefined;},
+  found:c=>findTargets(c.get('target'),c.r).some(r=>propIn(r,c.get('prop'))||propOut(r,c.get('prop')))}});
+
+// ---- Wireless channels: a transmitter and receiver pair
+function radioLive(ch){let v,f=0;root&&root.each(r=>{if(!f&&r.d.id==='RADIOTX'&&get(r,'live')&&String(get(r,'channel'))===ch){v=get(r,'value');f=1;}});return f?{v}:null;}
+def('RADIOTX',{n:'Transmitter',cat:'data',w:180,ins:[['send','trig'],['channel','text','A',{h:'Any name. Receivers tuned to the same channel hear this.'}],['value','any',1],['live','bool',false,{l:'Live',h:'Receivers always see the current value, without waiting for Send.'}]],outs:[['sent','trig']],
+ desc:'Sends a value and a trigger through the air on a named channel. Every Receiver on the same channel gets it: no wire needed, even across the board or inside chips.',
+ on:{send:c=>{const ch=String(c.get('channel'));W.radio=W.radio||{};W.radio[ch]=c.get('value');bump();root.each(r=>{if(r.d.id==='RADIORX'&&String(get(r,'channel'))===ch)fire(r,'received');});c.fire('sent');}}});
+def('RADIORX',{n:'Receiver',cat:'data',w:180,ins:[['channel','text','A']],outs:[['value','any'],['received','trig']],
+ desc:'Listens on a named channel. Received fires whenever a Transmitter on that channel sends, and Value holds what it sent.',
+ val:{value:c=>{const ch=String(c.get('channel')),l=radioLive(ch);if(l)return l.v;return W.radio&&ch in W.radio?W.radio[ch]:undefined;}}});
 
 dv('DICE',{n:'Dice',w:170,ins:[...DEVC,...XY(20,20),['roll','trig'],['sides','num',6],['size','num',56],['color','color','#f2f7f8'],VIS],outs:[['value','num'],['rolled','trig'],['rolling','bool']],
  desc:'Roll it with a trigger, or click it on the display. It tumbles for a moment, then lands.',
@@ -918,14 +1056,14 @@ class Inst{constructor(g,host,prev,depth=0){this.g=g;this.host=host;this.R=new M
  frame(dt){for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
  each(f){for(const r of this.R.values()){f(r);if(r.st.sub)r.st.sub.each(f);}}}
 function mkc(r){return{r,n:r.n,get st(){return r.st;},get:k=>get(r,k),fire:k=>fire(r,k),wired:k=>!!r.iw[k]};}
-function get(r,k){const s=r.io.im[k];if(!s)return undefined;const w=r.iw[k];let v;if(w&&s.t==='bool'&&r.iwl&&r.iwl[k].length>1)return r.iwl[k].some(x=>co(pull(x[0],x[1]),'bool'));if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
+function get(r,k){const s=r.io.im[k];if(!s)return undefined;const ov=r.st.__ov;if(ov&&k in ov)return co(ov[k],s.t);const w=r.iw[k];let v;if(w&&s.t==='bool'&&r.iwl&&r.iwl[k].length>1)return r.iwl[k].some(x=>co(pull(x[0],x[1]),'bool'));if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
 function pull(r,k){if(r.ms!==W.stamp){r.memo={};r.ms=W.stamp;}if(k in r.memo)return r.memo[k];if(r.busy[k])return r.last[k];const f=r.d.val[k];let v;if(f){r.busy[k]=1;try{v=f(r.c);}catch(e){v=undefined;}r.busy[k]=0;}r.memo[k]=v;r.last[k]=v;return v;}
 function fire(r,k){r.fl[k]=performance.now();const L=r.ow[k];if(!L)return;if(W.depth>300){W.loop=performance.now();return;}W.depth++;try{for(const[z,ik,w]of L){w._t=performance.now();bump();const h=z.d.on[ik];if(h)try{h(z.c);}catch(e){}}}finally{W.depth--;}}
 function varInit(nm){let v=0;root&&root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)v=get(r,'initial');});return v;}
 function setVar(nm,v){W.vars[nm]=v;bump();root.each(r=>{if(r.d.id==='VAR'&&get(r,'name')===nm)fire(r,'changed');});}
 let root=null;
 function rebuild(){const old=root;root=new Inst(P.g,null,old&&old.R);if(old&&W.q.length){const m=new Map();root.each(r=>m.set(r.n.id,r));W.q=W.q.map(q=>({...q,r:m.get(q.r.n.id)})).filter(q=>q.r);}}
-function resetMachine(){envReset();worldReset();W.vars={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
+function resetMachine(){envReset();worldReset();W.vars={};W.radio={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
 
 /* ======================= DISPLAY ======================= */
 const dscr=$('#dscr'),UIE=new Map();
@@ -1074,6 +1212,30 @@ const EX={
   const l2=N('UILBL',2140,1900,{size:14,color:'#d3cdc2'},'Stats');L(pn,'ui',l2,'parent');L(fm,'out',l2,'text');
   const rb=N('UIBTN',2140,2060,{text:'Restart (R)',w:130,h:32,color:'#ff5b23',textColor:'#ffffff'},'Restart button');L(pn,'ui',rb,'parent');L(rb,'pressed',any,'b');
   return{v:2,name:'Coin Runner',g,chips:{},disp:{bg:'#0c0c0b'}};}},
+ lab:{name:'Control Lab (v6.2 nodes)',make(){const{g,N,L}=mk();g.regions=[];const R=(title,color,x,y,w,h)=>g.regions.push({id:uid(),title,color,x,y,w,h});
+  R('1  Number pad to a board readout','#ff9431',-60,-40,860,720);
+  R('2  Wireless editing: no wires into the screen','#3d9bff',820,-40,1020,720);
+  R('3  Wave monitor','#44c479',-60,700,860,440);
+  R('4  Wireless channel','#e0559b',820,700,1020,440);
+  N('NOTE',-20,10,{text:'Run the machine, then click the Number Pad (or type digits on your keyboard). Value pressed is the digit you hit; Entry builds up; Enter sends it. The Data Display on the right shows it all, live, on the board.'},'How it works');
+  const pad=N('NUMPAD',240,10,{color:'#ff9442'},'Pad');
+  const dd=N('DATAVIEW',520,10,{rows:4,labels:'Value pressed, Entry, Key name, Last entered',title:'PAD MONITOR',width:250,accent:'#ff9442'},'Pad readout');
+  L(pad,'value',dd,'v1');L(pad,'entry',dd,'v2');L(pad,'key',dd,'v3');L(pad,'submitted',dd,'v4');
+  N('NOTE',860,10,{text:'The screen on the right is named Example1 (see the top of its properties). Nothing is wired into it: the two Property Editors find it by that name. Type in the Text Box and press Enter, or click the Frame switch.'},'How it works');
+  const tb=N('TEXTIN',860,260,{placeholder:'Type, then Enter',width:220},'Message box');
+  const pe=N('PROPSET',1140,240,{target:'Example1',prop:'Text'},'Write text');L(tb,'submitted',pe,'write');L(tb,'sent',pe,'value');
+  const sw=N('SELECT',860,470,{labels:'framed, borderless, text only',color:'#3d9bff'},'Frame switch');
+  const pe2=N('PROPSET',1200,470,{target:'Example1',prop:'Frame'},'Write frame');L(sw,'changed',pe2,'write');L(sw,'label',pe2,'value');
+  N('TEXTSCR',1440,240,{text:'Hello from **Example1**',font:5,size:22,color:'#7cc0ff',bg:'#0b1622',border:'#3d9bff',width:300,align:'center'},'Example1');
+  N('NOTE',-20,750,{text:'The Wave Monitor makes its own heartbeat wave. Drag the Slider to change its speed. Switch Source to signal to draw any number you wire in instead.'},'How it works');
+  const fd=N('FADER',-20,940,{min:.2,max:4,step:.1,initial:1.2,label:'RATE',color:'#44c479'},'Rate');
+  const crt=N('CRT',260,750,{source:'heartbeat',w:300,h:160,label:'ECG  CH1'},'Monitor');L(fd,'value',crt,'freq');
+  N('NOTE',860,750,{text:'A Transmitter sends on channel "pad" every time Enter is pressed on the Number Pad, with no wire between them. Any Receiver tuned to "pad" hears it.'},'How it works');
+  const tx=N('RADIOTX',860,940,{channel:'pad'},'Send pad number');L(pad,'entered',tx,'send');L(pad,'submitted',tx,'value');
+  const rx=N('RADIORX',1140,750,{channel:'pad'},'Hear pad number');
+  const cnt=N('COUNTER',1140,860,{},'Messages heard');L(rx,'received',cnt,'inc');
+  const dd2=N('DATAVIEW',1420,750,{rows:2,labels:'Received, Messages',title:'CHANNEL pad',style:'panel',accent:'#e0559b'},'Channel readout');L(rx,'value',dd2,'v1');L(cnt,'value',dd2,'v2');
+  return{v:2,name:'Control Lab',g,chips:{},disp:{bg:'#0c0c0b'}};}},
  world:{name:'Gadget World (v4)',make(){const{g,N,L}=mk();
   N('NOTE',-700,-60,{text:'GADGET WORLD. Every gadget here has a real body on the board and they all affect each other.\n\nThe Dropper rains balls onto the ramp; they roll onto the Conveyor and into the Collector, which counts them. Flip the MAGNET lever to snatch balls off the ramp.\n\nOn the right, a Fan blows wind into a Wind Turbine. The turbine powers a Lamp, and a Light Sensor reads that light. Flip the FAN lever and watch the whole chain go dark.\n\nGrab any ball with the mouse and throw it. Drag gadgets around and things react.'});
   const ck=N('CLOCK',-330,-40,{interval:1100},'Ball clock');const dr=N('DROPPER',0,-40,{rainbow:true,size:11,value:1});L(ck,'tick',dr,'drop');
@@ -1276,11 +1438,12 @@ function renderInsp(){const el=$('#insp');
  if(sel.size>1){el.innerHTML=`<div class="ik">Selection</div><div class="ih">${sel.size} nodes</div><p class="idesc">Package them into a reusable chip: wires that cross the edge become the chip's inputs and outputs.</p><div class="ibtns"><button class="hb on" data-act="chip">Make chip</button><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;return;}
  if(sel.size===1){const n=byId([...sel][0]);if(!n){sel.clear();return renderInsp();}const d=getDef(n);if(!d){el.innerHTML='<div class="ih">Missing chip</div><div class="ibtns"><button class="hb red" data-act="del">Delete</button></div>';return;}
   const io=ioOf(n,d),wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));const r=!editing&&root&&root.R.get(n.id);
-  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><p class="idesc">${esc(d.desc||'')}</p>`;
+  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><div class="wid"><span title="Property Editors, Property Readers and other wireless nodes can find this node by its name above or by this ID.">Wireless ID</span><code>${esc(sfId(n))}</code><button class="hb" data-act="cpid" title="Copy the ID">Copy</button></div><p class="idesc">${esc(d.desc||'')}</p>`;
   if(d.chip)h+=`<div class="row"><label>Chip name</label><input class="f" data-chipname value="${esc(d.chip.name)}"></div><div class="ibtns"><button class="hb on" data-act="open">Open chip</button></div>`;
   h+=storeHTML(n,r);
   if(d.cfg.length)h+=`<div class="sec">Settings</div>`+d.cfg.map(s=>`<div class="row"><label title="${esc(s.o.h||'')}">${esc(lbl(s))}</label>${fieldHTML(n,s,1)}</div>`).join('');
   if(io.ins.length)h+=`<div class="sec">Inputs</div>`+io.ins.map(s=>`<div class="row t${s.t}"><label title="${esc(s.o.h||TYPES[s.t])}"><i></i>${esc(lbl(s))}</label>${wired.has(s.k)?`<span class="wired">wired${r&&s.t!=='trig'?` · now <b data-now="${esc(s.k)}">${esc(show(get(r,s.k),s.t))}</b>`:''}</span>`:fieldHTML(n,s)}</div>`).join('');
+  h+=`<details class="pnames"><summary>Property names for the Property Editor</summary><div>${io.ins.filter(s=>s.t!=='ui').map(s=>`<span><b>${esc(lbl(s))}</b> ${esc(s.k)}</span>`).join('')}${io.outs.filter(s=>s.t!=='trig').map(s=>`<span class="o"><b>${esc(lbl(s))}</b> ${esc(s.k)} · output</span>`).join('')}</div></details>`;
   if(io.outs.length)h+=`<div class="sec">Outputs</div><p class="idesc" style="margin-top:0">${io.outs.map(s=>`<span class="t${s.t}" style="color:var(--wc)">■</span> ${esc(lbl(s))}`).join(' &nbsp; ')}</p>`;
   h+=`<div class="ibtns"><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;el.innerHTML=h;return;}
  el.innerHTML=`<div class="ik">${editing?'Chip':'Project'}</div><input class="f" data-pname value="${esc(editing?P.chips[editing].name:P.name||'')}" aria-label="Name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0">
@@ -1343,6 +1506,10 @@ const STORE={
  KNOB:[['Value','num',c=>c.st.v??0,(c,v)=>knobSet(c,v)]],
  LEVER:[['On','bool',c=>!!c.st.s,(c,v)=>lvSet(c,v)]],
  ARCADE:[['Press count','num',c=>c.st.n|0,(c,v)=>{c.st.n=v|0;}]],
+ NUMPAD:[['Entry','text',c=>c.st.e||'',(c,v)=>{c.st.e=String(v);}],['Last entered','text',c=>c.st.sb||'',(c,v)=>{c.st.sb=String(v);}]],
+ FADER:[['Value','num',c=>c.st.v??0,(c,v)=>{c.st.v=+v||0;}]],
+ TEXTIN:[['Text','text',c=>c.st.t||'',(c,v)=>{c.st.t=String(v);c.st.sync=1;}]],
+ SELECT:[['Position','num',c=>c.st.i|0,(c,v)=>{c.st.i=v|0;}]],
  KEYPAD:[['Entry','text',c=>c.st.e||'',(c,v)=>{c.st.e=v;}],['Last key','text',c=>c.st.k||'',(c,v)=>{c.st.k=v;}]],
  DOOR:[['Position (0-1)','num',c=>c.st.p||0,(c,v)=>{c.st.p=clamp(v,0,1);}]],
  DICE:[['Value','num',c=>c.st.v|0,(c,v)=>{c.st.v=v|0;}]],
@@ -1382,7 +1549,7 @@ $('#insp').addEventListener('input',e=>{const t=e.target;
  let v=t.value;if(s.t==='num'){if(v===''||isNaN(+v))return;v=+v;}if(s.t==='color'){if(!/^#[0-9a-f]{6}$/i.test(v))return;const o=t.parentNode.querySelectorAll('input');o.forEach(x=>{if(x!==t)x.value=v;});}
  setProp(n,k,v);});
 $('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&byId([...sel][0]);const a=t.closest('[data-act]');
- if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();return;}
+ if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();if(act==='cpid'&&n){const id=sfId(n);(navigator.clipboard?navigator.clipboard.writeText(id):Promise.reject()).then(()=>toast('Copied '+id),()=>toast('Wireless ID: '+id));}return;}
  if(!n)return;
  if(t.matches('[data-bool]')){editSnap=snap();const v=!t.classList.contains('on');setProp(n,t.dataset.f,v);t.classList.toggle('on',v);t.textContent=v?'On':'Off';}
  if(t.matches('[data-fire]')){const r=!editing&&root.R.get(n.id);if(r){bump();const h=r.d.on[t.dataset.fire];h&&h(r.c);}}});
