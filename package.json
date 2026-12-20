@@ -54,7 +54,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --publish never"
+    "dist": "electron-builder --win --publish never"
   },
   "sfShell": "2.6.0"
 }
