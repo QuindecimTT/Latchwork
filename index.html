@@ -886,6 +886,48 @@ html[data-theme=glass] .fire{background:var(--ac);color:var(--acink)}
 .npk-i.on{box-shadow:inset 3px 0 0 var(--ac)}
 body.pk-on .node:not(.pk-hl){opacity:.35;transition:opacity .12s}
 .node.pk-hl{outline:3px solid var(--ac);outline-offset:4px;box-shadow:0 0 0 8px color-mix(in srgb,var(--ac) 30%,transparent),0 0 40px var(--ac)!important;z-index:5}
+/* v6.9 Guide */
+#guide{position:fixed;inset:0;z-index:120;background:#0009;display:flex;align-items:center;justify-content:center;padding:24px}
+#guide[hidden]{display:none}
+#guide .gw{width:min(1120px,100%);height:min(820px,100%);display:flex;background:#f3f0e9;color:#24221e;border-radius:18px;overflow:hidden;box-shadow:0 30px 80px #000a;font:14px/1.55 'Instrument Sans','Segoe UI',system-ui,sans-serif}
+#guide .gside{width:260px;flex:none;background:#e8e3d8;display:flex;flex-direction:column;border-right:1px solid #d0c8b9}
+#guide .ghd{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}#guide .ghd b{font:700 20px Rajdhani,'Instrument Sans',sans-serif}
+#guide .gx{border:0;background:#24221e;color:#fff;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:14px}
+#guide .gq{margin:4px 14px 10px;height:34px;border-radius:17px;border:1px solid #d0c8b9;background:#fff;color:#24221e;padding:0 14px;font:14px system-ui}
+#guide .gnav{overflow:auto;padding:0 10px 16px;flex:1}
+#guide .gng{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#7c756b;margin:14px 8px 4px}
+#guide .gnav a{display:block;padding:6px 10px;border-radius:8px;cursor:pointer;color:#24221e;text-decoration:none}
+#guide .gnav a:hover{background:#fbf9f4}#guide .gnav a.on{background:#ff5b23;color:#fff;font-weight:600}
+#guide .gnone{padding:10px;color:#7c756b}
+#guide .gpage{flex:1;overflow:auto;padding:26px 34px 40px;background:#fbf9f4}
+#guide .gcrumb{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#ff5b23}
+#guide h2{font:700 30px Rajdhani,'Instrument Sans',sans-serif;margin:2px 0 12px}
+#guide h3{font:700 18px Rajdhani,'Instrument Sans',sans-serif;margin:22px 0 6px}
+#guide .glead{font-size:16px}
+#guide figure{margin:14px 0}#guide figcaption{font-size:13px;color:#7c756b;margin-top:6px}
+#guide .gfig{width:100%;max-width:640px;height:auto;display:block;border-radius:12px}
+#guide .gfig{fill:#24221e}#guide .gfig .gt{font:700 12px 'Instrument Sans',system-ui,sans-serif}
+#guide .gfig .gp{font:500 11px 'Instrument Sans',system-ui,sans-serif}
+#guide .gfig .gv{font:10px 'JetBrains Mono',monospace}
+#guide .gfig .gs{font:600 11px 'Instrument Sans',system-ui,sans-serif}
+#guide .gfig .gm{font:10px 'JetBrains Mono',monospace}
+#guide .gfig .gk{font:700 12px 'JetBrains Mono',monospace}
+
+#guide .gtab{border-collapse:collapse;width:100%;max-width:700px;margin:10px 0;font-size:13.5px}
+#guide .gtab th,#guide .gtab td{border-bottom:1px solid #e3ddd1;padding:7px 10px;text-align:left;vertical-align:top}
+#guide .gtab th{font:700 11px 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;color:#7c756b;background:#f3f0e9}
+#guide .gsk{width:22px;height:22px;vertical-align:middle;margin-right:3px}
+#guide .glegend td:first-child{white-space:nowrap}
+#guide .gmat td{text-align:center;font-weight:700}#guide .gmat td.y{color:#2f9a5a;background:#44c47914}#guide .gmat td.n{color:#c94a3a;background:#ff5b230d}
+#guide .gmat th{text-transform:none;white-space:nowrap}
+#guide .gtip{background:#fff3e6;border-left:4px solid #ff5b23;border-radius:8px;padding:10px 14px;margin:14px 0;max-width:680px}
+#guide .gsteps li,#guide .gl li{margin:6px 0}
+#guide .gkc{display:inline-block;font:700 12px 'JetBrains Mono',monospace;background:#fff;border:1px solid #bdb5a6;border-bottom-width:3px;border-radius:6px;padding:0 6px;line-height:20px}
+#guide code{font:12.5px 'JetBrains Mono',monospace;background:#f3f0e9;padding:1px 5px;border-radius:5px}
+#guide a[data-gp]{color:#ff5b23;cursor:pointer;font-weight:600}
+#guide .gpn{display:flex;justify-content:space-between;margin-top:30px;padding-top:14px;border-top:1px solid #e3ddd1}
+@media (max-width:760px){#guide{padding:0}#guide .gw{flex-direction:column;border-radius:0}#guide .gside{width:auto;max-height:38%}#guide .gpage{padding:18px}}
+#guide .gnav a[data-gp]{color:#24221e;font-weight:500}#guide .gnav a[data-gp].on{color:#fff;font-weight:600}
 
 </style></head><body>
 <div id="app">
@@ -908,6 +950,7 @@ body.pk-on .node:not(.pk-hl){opacity:.35;transition:opacity .12s}
   <button class="hb" id="bMenu" title="Pause menu (Esc)">Menu</button>
   <button class="hb" id="bProj">Projects</button>
   <button class="hb" id="bSet" title="Settings">Settings</button>
+  <button class="hb" id="bGuide">Guide</button>
   <button class="hb" id="bHelp">Help</button>
   <button class="hb mob" id="bInsp">Inspect</button>
  </div>

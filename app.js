@@ -1867,7 +1867,7 @@ $('#ctx').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(
 nodesEl.addEventListener('dblclick',e=>{const h=e.target.closest('.nh');if(!h||e.target.closest('button'))return;const n=byId(h.closest('.node').dataset.id);if(n)toggleNodes([n],'min');});
 $('#bSet').onclick=()=>settingsModal();
 $('#mc').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pmName'){e.preventDefault();pmAct($('[data-pm="save"]'));}if(e.key==='Escape'){e.stopPropagation();closeModal();}});
-$('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const tp=t.closest('[data-theme-pick]');if(tp){PR.theme=tp.dataset.themePick;save();applyTheme();document.querySelectorAll('.thc').forEach(x=>x.classList.toggle('on',x===tp));renderWires();return;}const stt=t.closest('[data-st]');if(stt){PR.tt=PR.tt?0:1;save();setTT();stt.classList.toggle('on',!!PR.tt);stt.textContent=PR.tt?'On':'Off';return;}const pa=t.closest('[data-pm]');if(pa){pmAct(pa);return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
+$('#modal').addEventListener('click',e=>{const t=e.target;if(t.closest('[data-guide]')){closeModal();guideOpen();return;}if(t.id==='modal'||t.closest('[data-close]')){closeModal();return;}const tp=t.closest('[data-theme-pick]');if(tp){PR.theme=tp.dataset.themePick;save();applyTheme();document.querySelectorAll('.thc').forEach(x=>x.classList.toggle('on',x===tp));renderWires();return;}const stt=t.closest('[data-st]');if(stt){PR.tt=PR.tt?0:1;save();setTT();stt.classList.toggle('on',!!PR.tt);stt.textContent=PR.tt?'On':'Off';return;}const pa=t.closest('[data-pm]');if(pa){pmAct(pa);return;}const a=t.closest('[data-pa]');if(!a)return;const s=slots(),k=a.dataset.k;
  switch(a.dataset.pa){case'save':{const nm=$('#pnm').value.trim()||'My machine';P.name=nm;s[nm]=clone(P);setSlots(s);save();renderCrumb();projModal('Saved "'+nm+'".');break;}
   case'load':if(s[k]){pushUndo();loadProject(clone(s[k]));closeModal();}break;
   case'delslot':delete s[k];setSlots(s);projModal('Deleted "'+k+'".');break;
@@ -1877,7 +1877,7 @@ $('#modal').addEventListener('click',e=>{const t=e.target;if(t.id==='modal'||t.c
   case'copy':{const tx=$('#exT');tx.select();navigator.clipboard?.writeText(tx.value).then(()=>{a.textContent='Copied';},()=>{a.textContent='Press Ctrl+C';});break;}
   case'import':modal(`<h2>Import</h2><p>Paste exported project text below. It replaces the current board (Undo brings it back).</p><textarea id="imT" spellcheck="false"></textarea><div class="rw"><button class="hb on" data-pa="doimp">Load it</button><button class="hb" data-close>Cancel</button></div>`);break;
   case'doimp':try{const p=JSON.parse($('#imT').value);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;pushUndo();loadProject(p);closeModal();}catch(err){a.textContent='That text is not a project';}break;}});
-$('#bHelp').onclick=()=>modal(`<h2>How it works</h2>
+$('#bHelp').onclick=()=>modal(`<h2>How it works</h2><div class="rw" style="margin:0 0 10px"><button class="hb on" data-guide>📖 Open the full Guide</button></div>
 <p><b>The board is a world.</b> Gadgets in the World and Devices lists have real bodies where they sit on the board. Droppers make balls and crates that fall, roll and bounce; platforms, pistons, arms, conveyors and doors push them around; collectors, pressure plates and lasers sense them. Lamps light up the area around them, heaters warm it and fans blow wind. Grab any ball with the mouse and throw it. Open <b>Projects → Gadget World</b> to see it all working together.</p><p><b>Make games.</b> The Game kit adds a Player you control, plus Coins, Spikes, Patrollers, Checkpoints, Goal Flags, Trigger Zones, a Particle Emitter, Sound FX and a Camera. Press <b>Play</b> in the top bar: the editor hides, only the gadgets stay on screen, the camera follows the Player and the keyboard drives it (arrows or A / D to run, Space to jump, Esc to leave). Open <b>Projects → Coin Runner</b> for a complete level with score, lives, a clock and a restart button.</p><p><b>Wires carry two kinds of thing.</b> White arrow sockets are <b>triggers</b>: moments, like a button press or a clock tick. Coloured sockets carry <b>values</b> that are always there: cyan on/off, orange numbers, green text, pink colours, violet UI panels. Values of different kinds convert automatically; triggers only join triggers.</p>
 <p><b>Every property is a socket.</b> Set it in the Inspector, or wire something into it to drive it live. A button's colour, a clock's interval, a label's text: all wireable.</p>
 <p><b>The Display</b> shows every UI node. Wire UI nodes into a UI Composer's Panel to group them, and set its layout to row, column or grid. Turn on Keys to send the keyboard to On Key nodes.</p>
@@ -2563,6 +2563,226 @@ dv('SCENE',{n:'Challenge Scene',w:500,cfg:[],io:()=>({ins:[],outs:[]}),desc:'The
    const pl=scPlay&&scPlay.id===cur.id?scPlay:null;const vals=pl?pl.vals:scVals(cur);const h=scSVG(cur,vals,pl&&pl.mark,pl&&pl.cap);if(e._h!==h){e._h=h;e.innerHTML=h;}}}});
 D.SCENE.hide=true;
 
+/* ======================= v6.9: THE GUIDE (in-app wiki) ======================= */
+// A searchable guide with small pictures drawn in the default (Studio) look: what every socket type means and
+// every tool and trick on the board.
+const GZ={st:'#1d1c1a',dot:'#383631',nd:'#fbf9f4',ln:'#e3ddd1',ink:'#24221e',dim:'#7c756b',ac:'#ff5b23',wire:'#5d5951',wtrig:'#8f897e',
+ t:{trig:'#24221e',bool:'#3d9bff',num:'#ff9431',text:'#44c479',color:'#ff5fa8',ui:'#9b7bff',any:'#a39b8e'}};
+// --- drawing helpers (all sizes in picture units)
+const gBoard=(w,h,inner)=>`<svg class="gfig" viewBox="0 0 ${w} ${h}" role="img"><defs><pattern id="gdot${w}${h}" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1.1" fill="${GZ.dot}"/></pattern></defs><rect width="${w}" height="${h}" rx="12" fill="${GZ.st}"/><rect width="${w}" height="${h}" rx="12" fill="url(#gdot${w}${h})"/>${inner}</svg>`;
+function gSock(x,y,t,lit){const c=GZ.t[t]||GZ.t.any;if(t==='trig')return`<path d="M${x-4} ${y-6}L${x+6} ${y}L${x-4} ${y+6}z" fill="${lit?GZ.ac:GZ.ink}"/>`;
+ if(t==='num')return`<rect x="${x-5}" y="${y-5}" width="10" height="10" rx="2" transform="rotate(45 ${x} ${y})" fill="${lit?c:GZ.nd}" stroke="${c}" stroke-width="2.4"/>`;
+ if(t==='text')return`<rect x="${x-5.5}" y="${y-5.5}" width="11" height="11" rx="2.5" fill="${lit?c:GZ.nd}" stroke="${c}" stroke-width="2.4"/>`;
+ if(t==='ui')return`<rect x="${x-5}" y="${y-5}" width="10" height="10" rx="2" transform="rotate(45 ${x} ${y})" fill="${GZ.nd}" stroke="${c}" stroke-width="3.5" stroke-dasharray="2 1"/>`;
+ return`<circle cx="${x}" cy="${y}" r="6" fill="${lit?c:GZ.nd}" stroke="${c}" stroke-width="2.4"/>`;}
+// node: ins/outs are [label,type,value?,lit?]
+function gNode(x,y,w,title,ins=[],outs=[],o={}){const rows=Math.max(ins.length,outs.length,1),h=o.h||34+rows*20+(o.body||0);
+ let s=`<g class="gn${o.sel?' sel':''}"${o.op?` opacity="${o.op}"`:''}>${o.sel?`<rect x="${x-4}" y="${y-4}" width="${w+8}" height="${h+8}" rx="16" fill="none" stroke="${GZ.ac}" stroke-width="2.5"/>`:''}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${GZ.nd}" stroke="#00000022"/><text x="${x+12}" y="${y+18}" class="gt">${o.dotc?`<tspan fill="${o.dotc}">●</tspan> `:''}${esc(title)}</text>${o.off?`<text x="${x+w-12}" y="${y+18}" class="gs" text-anchor="end" fill="${GZ.ac}">OFF</text>`:''}<path d="M${x} ${y+27}h${w}" stroke="${GZ.ln}"/>`;
+ ins.forEach(([l,t,v],i)=>{const yy=y+40+i*20;s+=gSock(x,yy,t,ins[i][3])+`<text x="${x+12}" y="${yy+4}" class="gp" fill="#4a453e">${esc(l)}</text>`;if(v!=null)s+=`<text x="${x+12+l.length*6.3+6}" y="${yy+4}" class="gv" fill="#9a9286">${esc(v)}</text>`;});
+ outs.forEach(([l,t,v],i)=>{const yy=y+40+i*20;s+=gSock(x+w,yy,t,outs[i][3])+`<text x="${x+w-12}" y="${yy+4}" class="gp" fill="#4a453e" text-anchor="end">${esc(l)}</text>`;if(v!=null)s+=`<text x="${x+w-14-l.length*6.3-6}" y="${yy+4}" class="gv" text-anchor="end" fill="${GZ.t[t]||GZ.dim}">${esc(v)}</text>`;});
+ return s+(o.extra||'')+'</g>';}
+const gIn=(x,y,i)=>[x,y+40+i*20],gOut=(x,y,w,i)=>[x+w,y+40+i*20];
+function gWire([x1,y1],[x2,y2],t='any',on,o={}){const dx=Math.max(40,Math.abs(x2-x1)*.5);const d=o.d||`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`;
+ const c=t==='trig'?GZ.wtrig:on?(GZ.t[t]||GZ.wire):GZ.wire;return`${on&&t!=='trig'?`<path d="${d}" stroke="${c}" stroke-width="9" opacity=".2" fill="none"/>`:''}<path d="${d}" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"${t==='trig'?' stroke-dasharray="1 7"':''}>${o.anim||''}</path>`;}
+const gCur=(x,y,o={})=>`<g transform="translate(${x} ${y})"${o.op?` opacity="${o.op}"`:''}>${o.anim||''}<path d="M0 0L0 17L4.5 13L7.5 20L10.5 18.6L7.5 12L13 12z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/>${o.click?'<circle r="9" fill="none" stroke="#ff5b23" stroke-width="2"><animate attributeName="r" values="3;12;3" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;1" dur="1.6s" repeatCount="indefinite"/></circle>':''}</g>`;
+const gNote=(x,y,t,o={})=>`<g class="gnote"><rect x="${x}" y="${y}" width="${o.w||t.length*6.6+18}" height="24" rx="12" fill="${o.bg||GZ.ac}"/><text x="${x+(o.w||t.length*6.6+18)/2}" y="${y+16}" text-anchor="middle" fill="#fff" class="gs">${esc(t)}</text></g>`;
+const gArrow=(x1,y1,x2,y2,c=GZ.ac)=>{const a=Math.atan2(y2-y1,x2-x1),h=9;return`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${c}" stroke-width="2.5" stroke-dasharray="5 4"/><path d="M${x2} ${y2}L${x2-h*Math.cos(a-.45)} ${y2-h*Math.sin(a-.45)}L${x2-h*Math.cos(a+.45)} ${y2-h*Math.sin(a+.45)}z" fill="${c}"/>`;};
+const gKey=(x,y,t)=>{const w=Math.max(26,t.length*8+14);return`<g><rect x="${x}" y="${y}" width="${w}" height="26" rx="6" fill="#fbf9f4" stroke="#bdb5a6" stroke-width="1.5"/><rect x="${x}" y="${y+22}" width="${w}" height="5" rx="3" fill="#d0c8b9"/><text x="${x+w/2}" y="${y+17}" text-anchor="middle" class="gk">${esc(t)}</text></g>`;};
+const gReg=(x,y,w,h,title,c='#3d9bff',o={})=>`<g>${o.anim||''}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${c}14" stroke="${c}66" stroke-width="1.5"/><rect x="${x+8}" y="${y-10}" width="${title.length*6.4+20}" height="20" rx="10" fill="${c}"/><text x="${x+18}" y="${y+4}" class="gs" fill="#fff">${esc(title)}</text><path d="M${x+w-14} ${y+h-4}L${x+w-4} ${y+h-14}M${x+w-9} ${y+h-4}L${x+w-4} ${y+h-9}" stroke="${c}" stroke-width="2"/>${o.inner||''}</g>`;
+const gCap=t=>`<figcaption>${t}</figcaption>`;
+const gFig=(svg,cap)=>`<figure>${svg}${cap?gCap(cap):''}</figure>`;
+const gSockRow=(t,name,what)=>`<tr><td><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,t)}</svg><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,t,1)}</svg></td><td><b style="color:${t==='trig'?'inherit':GZ.t[t]}">${name}</b></td><td>${what}</td></tr>`;
+
+// --- the pages
+const GUIDE=[
+{id:'start',g:'Getting started',t:'Welcome to Signal Foundry',b:()=>`
+<p class="glead">Signal Foundry is a sandbox for building machines out of <b>nodes</b> joined by <b>wires</b>. Each node does one small job. Wires carry signals from one node to the next. Put a few together and you have a light switch, a game, a calculator or a whole computer.</p>
+${gFig(gBoard(560,170,gNode(30,40,150,'Push Button',[],[['Pressed','bool','off'],['Clicked','trig']],{dotc:GZ.t.bool})+gWire(gOut(30,40,150,0),gIn(250,50,0),'bool')+gNode(250,50,120,'NOT',[['In','bool']],[['Out','bool','on',1]])+gWire(gOut(250,50,120,0),gIn(430,40,0),'bool',1)+gNode(430,40,110,'Lamp',[['On','bool']],[],{body:20,extra:`<circle cx="485" cy="104" r="10" fill="#ffd84a"/><circle cx="485" cy="104" r="18" fill="#ffd84a" opacity=".25"/>`})),'Three nodes and two wires. The button\'s output goes into a NOT gate, which flips it, and the result lights the lamp.')}
+<h3>How to read this guide</h3>
+<p>Pick a page on the left, or type in the search box to find a word anywhere in the guide. The pictures are drawn in the default Studio theme. Orange dashed arrows show where to drag, and a pulsing ring shows where to click.</p>
+<div class="gtip"><b>New here?</b> Read <a data-gp="screen">The screen</a>, then <a data-gp="first">Your first circuit</a>, then <a data-gp="types">Socket types</a>. After that, the Challenges button at the top teaches circuits one step at a time.</div>`},
+{id:'screen',g:'Getting started',t:'The screen',b:()=>`
+<p>The window has five areas. Everything you build lives on the <b>board</b> in the middle.</p>
+${gFig(`<svg class="gfig" viewBox="0 0 560 300"><rect width="560" height="300" rx="12" fill="${GZ.st}"/>
+<rect x="10" y="10" width="150" height="28" rx="10" fill="#f3f0e9"/><text x="22" y="29" class="gt">Signal Foundry</text>
+<rect x="190" y="10" width="200" height="28" rx="10" fill="#f3f0e9"/><rect x="196" y="15" width="60" height="18" rx="7" fill="${GZ.ink}"/><text x="226" y="28" class="gs" fill="#fff" text-anchor="middle">Running</text><text x="300" y="29" class="gs" text-anchor="middle">Reset · Play · Display</text>
+<rect x="420" y="10" width="130" height="28" rx="10" fill="#f3f0e9"/><text x="485" y="29" class="gs" text-anchor="middle">Menu · Projects · Help</text>
+<rect x="10" y="48" width="110" height="242" rx="12" fill="#f3f0e9"/>${[0,1,2,3,4,5,6,7].map(i=>`<rect x="18" y="${80+i*24}" width="94" height="18" rx="6" fill="#fbf9f4" stroke="${GZ.ln}"/>`).join('')}<rect x="18" y="56" width="94" height="18" rx="9" fill="#fff" stroke="${GZ.ln}"/>
+<rect x="440" y="48" width="110" height="242" rx="12" fill="#f3f0e9"/>${[0,1,2,3,4,5].map(i=>`<rect x="448" y="${90+i*26}" width="94" height="18" rx="6" fill="#fff" stroke="${GZ.ln}"/>`).join('')}
+<rect x="160" y="258" width="240" height="30" rx="12" fill="#f3f0e9"/><text x="280" y="277" class="gs" text-anchor="middle">Undo · Redo · Delete · Fit · Make chip</text>
+${gNode(170,90,100,'Clock',[],[['Tick','trig']])+gWire(gOut(170,90,100,0),gIn(310,110,0),'trig')+gNode(310,110,100,'Counter',[['Inc','trig']],[['Value','num','7']])}
+${gNote(14,252,'1 Node list',{w:98,bg:'#3d9bff'})}${gNote(170,60,'2 Board',{w:70,bg:'#3d9bff'})}${gNote(444,252,'3 Properties',{w:102,bg:'#3d9bff'})}${gNote(220,42,'4 Top bar',{w:80,bg:'#3d9bff'})}${gNote(300,226,'5 Tool bar',{w:86,bg:'#3d9bff'})}</svg>`,'')}
+<ol class="gsteps"><li><b>Node list</b> (left): every kind of node, sorted into groups such as Logic, Math, Devices and Game kit. Search at the top.</li>
+<li><b>Board</b> (middle): where you place nodes and wire them. It scrolls and zooms forever.</li>
+<li><b>Properties</b> (right): the settings of whatever you selected. With nothing selected it shows the project name and a list of controls.</li>
+<li><b>Top bar</b>: <b>Running</b> starts and stops the machine, <b>Reset</b> puts it back to the start, <b>Play</b> hides the wiring so you can use what you built, <b>Display</b> opens the screen that UI nodes appear on, and <b>Challenges</b> opens the puzzles.</li>
+<li><b>Tool bar</b> (bottom): Undo, Redo, Delete, Select mode, zoom, Fit and Make chip. The counter on its left shows how many nodes and wires the board has.</li></ol>`},
+{id:'first',g:'Getting started',t:'Your first circuit',b:()=>`
+<p>Let's make a switch that turns on a lamp. It takes about thirty seconds.</p>
+<h3>1. Add the nodes</h3>
+${gFig(gBoard(560,150,`<rect x="14" y="14" width="140" height="122" rx="10" fill="#f3f0e9"/><rect x="22" y="22" width="124" height="20" rx="10" fill="#fff" stroke="${GZ.ln}"/><text x="32" y="36" class="gs" fill="${GZ.dim}">lever</text><rect x="22" y="50" width="124" height="22" rx="7" fill="#fff" stroke="${GZ.ac}" stroke-width="2"/><text x="32" y="65" class="gs">● Lever</text>`+gArrow(150,62,300,70)+gCur(150,64,{anim:'<animateTransform attributeName="transform" type="translate" values="150 64;300 72;300 72" dur="2.4s" repeatCount="indefinite"/>'})+gNode(310,40,130,'Lever',[],[['On','bool','off']],{op:.9}))
+,'Search the node list for "lever", then drag it onto the board. You can also just click it, and it lands in the middle of the board.')}
+<p>Do the same for a <b>Lamp</b>. Nodes in the <b>Devices</b> group, like Lever and Lamp, are real objects: they appear on the board as well as being nodes.</p>
+<h3>2. Wire them</h3>
+${gFig(gBoard(560,150,gNode(40,40,140,'Lever',[],[['On','bool','on',1]])+gWire(gOut(40,40,140,0),gIn(360,40,0),'bool',1)+gNode(360,40,140,'Lamp',[['On','bool']],[])+gCur(250,72,{anim:'<animateMotion path="M-70 8 C 0 8, 40 8, 110 8" dur="2s" repeatCount="indefinite"/>'})),'Press on the round socket on the right edge of the Lever (an output) and drag to the socket on the left edge of the Lamp (an input). Let go, and a wire appears.')}
+<h3>3. Run it</h3>
+<p>The machine is running whenever the top-left button says <b>Running</b>. Click the lever on the board and the lamp lights up. The wire turns blue while it carries "on", and the value is written next to each socket.</p>
+<div class="gtip"><b>Tip:</b> drag a wire from a socket and let go on empty board. The quick-add menu opens, and whatever you pick is connected for you.</div>`},
+{id:'run',g:'Getting started',t:'Running, Reset and Play',b:()=>`
+<table class="gtab"><tr><th>Button</th><th>What it does</th></tr>
+<tr><td><b>Running</b> / <b>▶ Run machine</b></td><td>Starts or pauses the machine. While paused, nothing ticks, moves or falls, but you can still build. Pressing Esc also pauses and opens the menu.</td></tr>
+<tr><td><b>Reset</b></td><td>Puts every node back to how it starts: counters to zero, memories cleared, balls and crates removed, doors closed. Your wiring is not touched.</td></tr>
+<tr><td><b>Play</b></td><td>Hides node titles and wires so the board looks like a finished game or gadget. Devices, the world and the game kit stay visible. Press Play again (or Esc) to come back.</td></tr></table>
+${gFig(gBoard(560,120,gNode(30,30,130,'Counter',[['Inc','trig']],[['Value','num','3']])+gWire([200,70],gIn(30,30,0),'trig')+`<text x="250" y="66" class="gs" fill="#fff">Reset →</text>`+gNode(380,30,130,'Counter',[['Inc','trig']],[['Value','num','0']])),'Reset sets the Counter back to its start value of 0.')}`},
+{id:'types',g:'Legend',t:'Socket types (the legend)',b:()=>`
+<p>Every socket has a <b>type</b>, which tells you what kind of signal it carries. You can tell the type by its <b>shape and colour</b>. A socket fills in solid when it is on, or when it holds a value.</p>
+<table class="gtab glegend"><tr><th>Look (empty · lit)</th><th>Type</th><th>What it carries</th></tr>
+${gSockRow('trig','Trigger','A single moment: "do it now". It has no value, it just fires. Buttons fire Clicked, a Clock fires Tick, a Counter listens on Inc. Trigger wires are dotted and flash white when they fire.')}
+${gSockRow('bool','On/off','Two states, on or off (true or false). Switches, sensors, logic gates and lamps use it. The wire glows blue while it is on.')}
+${gSockRow('num','Number','Any number: 3, -12, 0.25, 1500. Counters, sliders, maths, positions and speeds use it. The wire glows orange while the number is not 0.')}
+${gSockRow('text','Text','Words and characters, such as "Hello" or "Player 1". Text boxes, labels, screens and scripts use it. The wire glows green while the text is not empty.')}
+${gSockRow('color','Colour','A colour, written as #ff8800. Colour pickers and the Colour group make them. Many nodes have a Colour input you can wire.')}
+${gSockRow('ui','UI parent','A link that puts a UI node (button, label, slider) inside a UI Composer panel on the Display. Only UI sockets connect to it.')}
+${gSockRow('any','Any value','Takes whatever arrives: on/off, a number, text or a colour. Variables, the Transmitter, the Property Editor\'s New value and lists use it.')}</table>
+<h3>Reading a node</h3>
+${gFig(gBoard(560,170,gNode(170,30,220,'Counter',[['Inc','trig'],['Reset','trig'],['Step','num','1'],['Wrap','bool','off']],[['Value','num','4',1],['At max','bool','off'],['Changed','trig']])+gNote(20,48,'inputs on the left',{w:130,bg:'#3d9bff'})+gArrow(150,60,166,70,'#3d9bff')+gNote(410,48,'outputs on the right',{w:140,bg:'#3d9bff'})+gArrow(412,60,394,70,'#3d9bff')+gNote(390,130,'live value',{w:84})+gArrow(400,128,352,76)),'Inputs are on the left and outputs are on the right. The small grey text next to a socket is its live value.')}
+<p>Values you see next to sockets update while the machine runs. A trigger socket briefly lights when it fires.</p>`},
+{id:'connect',g:'Legend',t:'What connects to what',b:()=>`
+<p>A wire always runs from an <b>output</b> (right side of a node) to an <b>input</b> (left side). Most types convert into each other automatically. The table shows which outputs can go into which inputs.</p>
+<table class="gtab gmat"><tr><th>output ↓ / input →</th>${['trig','bool','num','text','color','any','ui'].map(t=>`<th><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,t)}</svg></th>`).join('')}</tr>
+${['trig','bool','num','text','color','any','ui'].map(a=>`<tr><th><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,a)}</svg> ${TYPES[a]}</th>${['trig','bool','num','text','color','any','ui'].map(b=>`<td class="${okLink(a,b)?'y':'n'}">${okLink(a,b)?'✓':'✕'}</td>`).join('')}</tr>`).join('')}</table>
+<p><b>Triggers only connect to triggers</b>, and <b>UI only connects to UI</b>. Everything else mixes freely. If two sockets don't fit, the wire won't stick when you let go.</p>
+<h3>How values convert</h3>
+<table class="gtab"><tr><th>From</th><th>Into on/off</th><th>Into number</th><th>Into text</th><th>Into colour</th></tr>
+<tr><td>on/off</td><td>—</td><td>on = 1, off = 0</td><td>"true" / "false"</td><td>on = white, off = black</td></tr>
+<tr><td>number</td><td>0 is off, anything else is on</td><td>—</td><td>the digits, e.g. "12.5"</td><td>a grey from 0 (black) to 255 (white)</td></tr>
+<tr><td>text</td><td>"", "0", "false" and "off" are off, anything else is on</td><td>the number at the start ("42 apples" → 42), otherwise 0</td><td>—</td><td>#rgb, #rrggbb or a colour name like "red"</td></tr></table>
+<h3>One output, many inputs</h3>
+${gFig(gBoard(560,170,gNode(40,55,130,'Switch',[],[['On','bool','on',1]])+[0,1,2].map(i=>gWire(gOut(40,55,130,0),gIn(380,15+i*50,0),'bool',1)+gNode(380,15+i*50,120,'Lamp '+(i+1),[['On','bool']],[],{h:48})).join('')),'An output can feed as many inputs as you like.')}
+<h3>Many wires into one input</h3>
+<p>An <b>on/off</b> input accepts several wires: it is on if <b>any</b> of them is on (like an OR gate). A <b>trigger</b> input also accepts several: any of them fires it. Every other input takes one wire, and connecting a second one replaces the first.</p>
+${gFig(gBoard(560,150,gNode(30,15,120,'Door sensor',[],[['Open','bool','off']],{h:48})+gNode(30,85,120,'Window sensor',[],[['Open','bool','on',1]],{h:48})+gWire(gOut(30,15,120,0),gIn(360,40,0),'bool')+gWire(gOut(30,85,120,0),gIn(360,40,0),'bool',1)+gNode(360,40,130,'Siren',[['On','bool','on',1]],[],{h:48})),'Two on/off wires into one input: the Siren is on because one of them is on.')}`},
+{id:'wires',g:'Building',t:'Wires: connect, move, bend and delete',b:()=>`
+<h3>Connect</h3><p>Drag from any socket to a matching socket. You can start from either end: output to input, or input to output.</p>
+<h3>Bend a wire</h3>
+${gFig(gBoard(560,170,gNode(30,40,120,'Clock',[],[['Tick','trig']])+gNode(400,70,130,'Counter',[['Inc','trig']],[['Value','num','2']])+`<path d="M150 80 C 270 80, 280 110, 400 110" stroke="${GZ.wtrig}" stroke-width="3" fill="none" stroke-dasharray="1 7" stroke-linecap="round"><animate attributeName="d" values="M150 80 C 270 80, 280 110, 400 110;M150 80 C 200 80, 230 20, 275 20 C 320 20, 350 110, 400 110;M150 80 C 200 80, 230 20, 275 20 C 320 20, 350 110, 400 110" dur="2.6s" repeatCount="indefinite"/></path>`+gCur(275,95,{anim:'<animateTransform attributeName="transform" type="translate" values="275 95;275 20;275 20" dur="2.6s" repeatCount="indefinite"/>'})),'Press on the middle of a wire and drag. A bend point appears where you grabbed it, and the wire curves through it.')}
+<ul class="gl"><li>Drag a <b>bend point</b> again to move it. Add as many as you like to route a wire around other nodes.</li><li><b>Double-click a bend point</b> to remove it.</li><li>Bend points move with the nodes when you drag them.</li></ul>
+<h3>Move or unplug one end</h3>
+${gFig(gBoard(560,150,gNode(30,40,120,'Number',[],[['Out','num','5',1]])+gNode(400,40,130,'Gauge',[['Value','num']],[],{h:48})+gWire(gOut(30,40,120,0),[330,120],'num',1)+gCur(330,120)+gArrow(395,80,340,112)),'Press near the end of a wire, close to its socket, and drag. That end comes loose. Drop it on another socket, or on empty board to delete the wire.')}
+<p>Dragging out of an <b>input</b> that already has a wire also picks that wire up, so you can move it to a different input.</p>
+<h3>Delete</h3><p>Click a wire to select it (it is highlighted), then press <span class="gkc">Delete</span> or use the Delete button in its properties. Deleting a node also deletes its wires.</p>
+<h3>What the colours mean</h3>
+${gFig(gBoard(560,120,gWire([20,30],[260,30],'bool')+`<text x="270" y="34" class="gs" fill="#fff">grey: off, 0 or empty</text>`+gWire([20,60],[260,60],'bool',1)+`<text x="270" y="64" class="gs" fill="#fff">coloured and glowing: on (blue on/off, orange number, green text)</text>`+gWire([20,90],[260,90],'trig')+`<text x="270" y="94" class="gs" fill="#fff">dotted: a trigger wire, flashes white when it fires</text>`),'')}`},
+{id:'add',g:'Building',t:'Adding nodes quickly',b:()=>`
+<table class="gtab"><tr><th>Way</th><th>How</th></tr>
+<tr><td>Drag from the list</td><td>Drag a node from the left list onto the spot you want.</td></tr>
+<tr><td>Click in the list</td><td>Click a node in the list and it appears in the middle of the board.</td></tr>
+<tr><td>Quick add</td><td>Double-click empty board, or point at the board and press <span class="gkc">Space</span>. Type a few letters, use the arrow keys, press Enter.</td></tr>
+<tr><td>Add and connect</td><td>Drag a wire out of a socket and let go on empty board. The quick-add menu shows only nodes that fit, and connects the one you pick.</td></tr>
+<tr><td>Right-click</td><td>Right-click empty board and choose <b>Add node…</b></td></tr></table>
+${gFig(gBoard(560,180,gNode(30,50,130,'Slider',[],[['Value','num','40',1]])+gWire(gOut(30,50,130,0),[250,90],'num',1)+`<g><rect x="250" y="70" width="200" height="98" rx="12" fill="#fbf9f4" stroke="${GZ.ln}"/><rect x="260" y="80" width="180" height="20" rx="10" fill="#fff" stroke="${GZ.ac}"/><text x="270" y="94" class="gs">gau|</text><rect x="258" y="106" width="184" height="20" rx="6" fill="${GZ.ac}"/><text x="268" y="120" class="gs" fill="#fff">◆ Gauge  ·  Value</text><text x="268" y="144" class="gs">◆ Progress Bar  ·  Value</text></g>`),'Let go of a wire on empty board, type, and pick: the new node arrives already wired.')}`},
+{id:'select',g:'Building',t:'Selecting and moving',b:()=>`
+${gFig(gBoard(560,170,gNode(40,30,120,'AND',[['A','bool'],['B','bool']],[['Out','bool']],{sel:1})+gNode(200,80,120,'OR',[['A','bool'],['B','bool']],[['Out','bool']],{sel:1})+gNode(400,40,120,'NOT',[['In','bool']],[['Out','bool']])+`<rect x="20" y="15" width="320" height="150" fill="#ff5b2314" stroke="${GZ.ac}" stroke-dasharray="6 4"/>`+gCur(340,160)),'Drag across empty board to draw a box. Every node it touches is selected.')}
+<table class="gtab"><tr><th>Do this</th><th>To</th></tr>
+<tr><td>Click a node</td><td>Select it (its properties open on the right)</td></tr>
+<tr><td><span class="gkc">Shift</span> or <span class="gkc">Ctrl</span> + click</td><td>Add it to the selection, or take it out</td></tr>
+<tr><td>Drag on empty board</td><td>Box-select. Hold Shift or Ctrl to add to what is already selected</td></tr>
+<tr><td><span class="gkc">Ctrl</span> <span class="gkc">A</span></td><td>Select everything</td></tr>
+<tr><td>Drag a selected node</td><td>Move all the selected nodes together. They snap to a 10-pixel grid</td></tr>
+<tr><td>Click empty board</td><td>Select nothing</td></tr>
+<tr><td><b>Select</b> button (tool bar)</td><td>Select mode: every click adds or removes a node, handy on touch screens</td></tr></table>`},
+{id:'edit',g:'Building',t:'Copy, paste, undo and delete',b:()=>`
+<div class="gkeys">${gFig(`<svg class="gfig" viewBox="0 0 560 140"><rect width="560" height="140" rx="12" fill="#f3f0e9"/>${gKey(20,20,'Ctrl')}${gKey(74,20,'C')}<text x="112" y="38" class="gs">copy</text>${gKey(20,60,'Ctrl')}${gKey(74,60,'V')}<text x="112" y="78" class="gs">paste at the pointer</text>${gKey(20,100,'Ctrl')}${gKey(74,100,'D')}<text x="112" y="118" class="gs">duplicate</text>${gKey(290,20,'Ctrl')}${gKey(344,20,'Z')}<text x="382" y="38" class="gs">undo</text>${gKey(290,60,'Ctrl')}${gKey(344,60,'Y')}<text x="382" y="78" class="gs">redo</text>${gKey(290,100,'Delete')}<text x="372" y="118" class="gs">delete the selection</text></svg>`,'')}</div>
+<p>Copying keeps the wires between the copied nodes. Pasting puts the copy where your pointer is. Undo and redo cover every change on the board, including moving nodes and bending wires.</p>`},
+{id:'nodes',g:'Building',t:'Node tricks',b:()=>`
+<h3>Give a node a name</h3><p>Select it and type at the top of its properties. The name shows in its title bar, and wireless nodes list it by that name.</p>
+<h3>Collapse a node</h3>
+${gFig(gBoard(560,120,gNode(40,25,170,'Script',[['Run','trig'],['Reset','trig']],[['Out','text'],['Done','trig']])+gArrow(230,60,320,60)+gNode(340,40,170,'▸ Script',[],[],{h:30})+gCur(120,40,{click:1})),'Double-click a title bar to shrink the node to just its title. Double-click again to open it.')}
+<h3>Hide unused inputs</h3><p>Nodes with many inputs show a small <b>▾</b> button in the title bar. Click it to hide every input that has no wire, and click <b>▸</b> to show them again. Hidden inputs still use their settings from the properties panel.</p>
+<h3>Switch a node off</h3>
+${gFig(gBoard(560,110,gNode(40,25,150,'Clock',[['Interval','num','1']],[['Tick','trig']],{off:1,op:.55})+`<g><rect x="260" y="20" width="160" height="80" rx="10" fill="#fbf9f4" stroke="${GZ.ln}"/><text x="272" y="40" class="gt">Clock</text><text x="272" y="62" class="gs">Duplicate</text><rect x="266" y="70" width="148" height="20" rx="6" fill="${GZ.ac}"/><text x="272" y="84" class="gs" fill="#fff">Disable</text></g>`+gCur(330,86,{click:1})),'Right-click a node and choose Disable. It stops working and shows OFF, but keeps its wires. Enable brings it back.')}
+<h3>Fire a trigger by hand</h3><p>Every trigger input has a <b>▶ Fire now</b> button in the properties panel, so you can test part of a machine without building the button for it.</p>
+<h3>Right-click menu</h3><p>Right-click a node for Duplicate, Collapse, Disable, Make chip and Delete. Right-click empty board for Add node, Paste, Add region and Fit view.</p>`},
+{id:'regions',g:'Building',t:'Regions: group and label areas',b:()=>`
+<p>A <b>region</b> is a coloured frame with a title. Regions don't change how the machine works. They keep big boards tidy and explain what each part does.</p>
+<h3>Add a region</h3><p>Right-click empty board and choose <b>Add region</b>, or find <b>Region</b> in the node list. Select it to change its title and colour.</p>
+<h3>Drag the title to move everything inside</h3>
+${gFig(gBoard(560,190,`<g>${'<animateTransform attributeName="transform" type="translate" values="0 0;120 10;120 10;0 0" keyTimes="0;.45;.8;1" dur="3.4s" repeatCount="indefinite"/>'}${gReg(30,40,260,130,'Scoring','#44c479')}${gNode(45,65,105,'Goal',[],[['Hit','trig']],{h:48})+gNode(175,95,100,'Counter',[['Inc','trig']],[['Value','num','3']],{h:68})}${gCur(80,30)}</g>`+gNode(430,40,110,'Lamp',[['On','bool']],[],{h:48})),'Drag a region by its title tab. Every node that sits completely inside the frame moves with it, wires and bend points included.')}
+<div class="gtip"><b>Inside means fully inside.</b> A node that sticks out over the edge stays where it is. Resize the region first so it covers the whole node.</div>
+<h3>Resize</h3><p>Drag the small striped corner at the bottom right. Resizing never moves nodes.</p>`},
+{id:'props',g:'Building',t:'The properties panel',b:()=>`
+${gFig(`<svg class="gfig" viewBox="0 0 560 250"><rect width="560" height="250" rx="12" fill="${GZ.st}"/><rect x="300" y="10" width="250" height="230" rx="12" fill="#f3f0e9"/>
+<text x="314" y="32" class="gs" fill="${GZ.dim}">Logic</text><rect x="312" y="38" width="226" height="26" rx="8" fill="#fff" stroke="${GZ.ln}"/><text x="322" y="56" class="gt">Main counter</text>
+<text x="314" y="80" class="gs" fill="${GZ.dim}">Node type: <tspan font-weight="700" fill="${GZ.ink}">Counter</tspan></text><text x="314" y="100" class="gs">Wireless ID</text><rect x="390" y="88" width="110" height="18" rx="6" fill="#fff" stroke="${GZ.ln}"/><text x="398" y="101" class="gm">COUNTER-K3F9</text>
+<text x="314" y="128" class="gt">Inputs</text><text x="318" y="150" class="gs">▶ Inc</text><rect x="420" y="138" width="118" height="18" rx="6" fill="${GZ.ink}"/><text x="479" y="151" class="gs" fill="#fff" text-anchor="middle">▶ Fire now</text>
+<text x="318" y="174" class="gs">◆ Step</text><rect x="420" y="162" width="118" height="18" rx="6" fill="#fff" stroke="${GZ.ln}"/><text x="428" y="175" class="gs">1</text>
+<text x="318" y="198" class="gs">◆ Max</text><text x="420" y="198" class="gs" fill="${GZ.dim}">wired · now 50</text>
+<text x="318" y="222" class="gs" fill="${GZ.dim}">▸ All properties of this node</text>
+${gNote(20,40,'name it here',{w:110})}${gArrow(130,52,300,52)}${gNote(20,88,'its unique ID',{w:110})}${gArrow(130,100,300,100)}${gNote(20,140,'test a trigger',{w:110})}${gArrow(130,152,300,152)}${gNote(20,188,'wired: shows live value',{w:170})}${gArrow(190,200,300,200)}</svg>`,'')}
+<ul class="gl"><li><b>Every property is also a socket.</b> Anything you can type in the panel (a button's colour, a clock's speed, a label's text) can be driven by a wire instead. Once wired, the panel shows <i>wired · now …</i> with the live value.</li>
+<li><b>Settings</b> (when a node has them) change the node's shape, such as how many inputs a Data Display has.</li>
+<li><b>Stored values</b> (Counter value, a Clock's tick count, a Thermometer's temperature) are shown live and can be typed over while the machine runs.</li>
+<li>Hover any property name for a short explanation. Turn this on or off with <b>Tooltips</b> in the tool bar.</li></ul>`},
+{id:'chips',g:'Advanced',t:'Chips: build your own nodes',b:()=>`
+<p>A <b>chip</b> packs a group of nodes into one node you can reuse, like a component.</p>
+${gFig(gBoard(560,190,gReg(20,30,250,140,'selected','#ff5b23')+gNode(35,50,100,'XOR',[['A','bool'],['B','bool']],[['Out','bool']],{h:72})+gNode(150,100,100,'AND',[['A','bool'],['B','bool']],[['Out','bool']],{h:72})+gArrow(285,100,340,100)+`<text x="290" y="88" class="gs" fill="#fff">Ctrl G</text>`+gNode(360,60,170,'Half adder',[['A','bool'],['B','bool']],[['Sum','bool'],['Carry','bool']],{dotc:GZ.t.ui})),'Select some nodes and press Make chip (or Ctrl G). Wires that crossed the edge of the selection become the chip\'s sockets.')}
+<ol class="gsteps"><li>Select the nodes you want inside the chip.</li><li>Press <b>Make chip</b> in the tool bar, or <span class="gkc">Ctrl</span> <span class="gkc">G</span>.</li><li>Rename it in the properties panel. Your chips appear in the <b>Chips</b> group of the node list, ready to drop in again.</li><li>Press <b>Open chip</b> to edit what's inside. Every copy updates. Add <b>Chip Input</b> and <b>Chip Output</b> nodes to give it more sockets. Press <b>Back to main board</b> when done.</li></ol>
+<p>Chips can contain other chips, so you can build an adder, then a register, then a whole CPU.</p>`},
+{id:'wireless',g:'Advanced',t:'Wireless: IDs, Transmitters and the Property Editor',b:()=>`
+<p>Every node has a unique <b>Wireless ID</b> (such as <code>LAMP-K3F9</code>), shown at the top of its properties. Wireless nodes use it to reach another node with no wire. You can change the ID, and <b>Set to default</b> puts it back.</p>
+<h3>Transmitter → Receiver</h3>
+${gFig(gBoard(560,160,gNode(30,40,180,'Transmitter',[['Send','trig'],['Send to','text','RADIORX-W2'],['Value','any','7']],[['Sent','trig']])+gNode(360,40,170,'Receiver',[['Listen to','text']],[['Value','any','7',1],['Received','trig']])+`<g fill="none" stroke="${GZ.ac}" stroke-width="2.5" opacity=".8"><path d="M230 70q10 10 0 20"><animate attributeName="opacity" values="0;1;0" dur="1.2s" repeatCount="indefinite"/></path><path d="M246 62q18 18 0 36"><animate attributeName="opacity" values="0;1;0" dur="1.2s" begin=".2s" repeatCount="indefinite"/></path><path d="M262 54q26 26 0 52"><animate attributeName="opacity" values="0;1;0" dur="1.2s" begin=".4s" repeatCount="indefinite"/></path></g>`),'Pick the Receiver in the Transmitter\'s Send to list. When Send fires, the Receiver\'s Value changes and Received fires.')}
+<p>The Receiver can instead pick a Transmitter in <b>Listen to</b>. <b>Channel</b> is an optional name for one-to-many: every Receiver with the same channel hears the Transmitter.</p>
+<h3>Property Editor</h3>
+<ol class="gsteps"><li><b>Node to change:</b> pick it from the list. Hover an entry and that node lights up on the board.</li><li><b>Property:</b> pick it. The list shows every property with its type and current value.</li><li><b>New value:</b> the box matches the property (On/Off, a number, a colour or a list of choices).</li><li>Fire <b>Apply</b>, or switch on <b>Live input</b> so every change to New value is sent at once.</li></ol>
+${gFig(gBoard(560,150,gNode(20,40,120,'Lever',[],[['On','bool','on',1]],{h:48})+gWire(gOut(20,40,120,0),gIn(200,30,1),'bool',1)+gNode(200,30,180,'Property Editor',[['Apply','trig'],['New value','any','on',1],['Live input','bool','on']],[['Applied','trig']])+gNode(440,40,100,'Lamp',[['On','bool']],[],{h:48,extra:`<circle cx="520" cy="58" r="8" fill="#ffd84a"/>`})+`<path d="M380 60 Q 410 40 440 60" stroke="${GZ.ac}" stroke-width="2" stroke-dasharray="4 4" fill="none"/>`),'With Live input on, wiring a Lever into New value switches the Lamp directly.')}
+<p><b>Send value</b> is a second input that applies whatever arrives right away, but only if it is the right type. Wrong data is refused, <b>Wrong type</b> fires and <b>Problem</b> says why. The <b>Property Reader</b> works the other way round: pick a node and a property, and Value always holds it.</p>`},
+{id:'display',g:'Advanced',t:'The Display and UI nodes',b:()=>`
+<p>Nodes in the <b>UI</b> group (Button, Label, Slider, Text Box and more) appear on the <b>Display</b>, a separate screen. Open it with <b>Display</b> in the top bar.</p>
+<table class="gtab"><tr><th>Display button</th><th>What it does</th></tr><tr><td>Arrange</td><td>Drag things on the Display to place them exactly.</td></tr><tr><td>Keys</td><td>Sends your keyboard to On Key nodes, for games. Esc turns it off.</td></tr><tr><td>Pop out</td><td>Moves the Display into its own window, which you can put on another monitor.</td></tr><tr><td>Expand</td><td>Makes the Display fill the board area.</td></tr></table>
+<p>To group UI nodes, wire their violet <b>UI</b> output into a <b>UI Composer</b>'s Panel input and set its layout to row, column or grid. Composers can go inside other Composers.</p>
+<p>Devices (Lamp, Lever, Door, Fan, Gauge…) are different: they live on the board itself, not on the Display, and the World group adds physics such as balls, platforms and conveyors. In Play mode the board becomes the game screen.</p>`},
+{id:'world',g:'Advanced',t:'Devices, the world and the game kit',b:()=>`
+<ul class="gl"><li><b>Devices</b> (Lamp, Lever, Door, Fan…) are real objects: their body appears on the board and works there, not on the Display.</li><li><b>Lamps really shine.</b> Light Sensors in range see them, and doors and platforms cast shadows.</li><li><b>Droppers</b> make balls and crates that fall, roll and bounce. Grab any ball with the mouse and throw it while the machine runs.</li><li>The <b>Game kit</b> adds a Player you steer with the arrow keys, plus Coins, Spikes, Patrollers, Checkpoints and a Goal Flag. Press <b>Play</b> to hide the wiring and play.</li></ul>
+<p>Open <b>Projects → Examples</b> to see each of these working.</p>`},
+{id:'projects',g:'Advanced',t:'Projects, saving and sharing',b:()=>`
+<ul class="gl"><li>The board <b>saves itself</b> as you work. Reopening the app brings it back.</li><li><b>Projects → Save</b> keeps a named copy. Load it again from the same window.</li><li><b>Export</b> gives you text you can keep or send to someone. <b>Import</b> loads such text. In the desktop app you can also save to and open files.</li><li><b>Examples</b> are ready-made machines to explore and take apart.</li></ul>
+<div class="gtip"><b>Careful with keys:</b> a Web Request node saves its API key inside the project. Remove it before you export a project to share.</div>`},
+{id:'challenges',g:'Advanced',t:'Challenges',b:()=>`
+<p><b>Challenges</b> (top bar) are 97 puzzles from your first wire to a 2-bit multiplier. Each one is set in its own scene, such as a bank vault, a railway or a launch pad.</p>
+<ol class="gsteps"><li>Read the one-line goal, or press <b>▶ Show me the goal</b> to watch the scene act it out.</li><li>Build between the themed test inputs (left) and outputs (right). Click things in the scene to try your circuit.</li><li>Press <b>Check my circuit</b>. The scene replays every test with a green or red frame.</li></ol>
+<p>Badges tell you the kind of puzzle: Complete it, Fix the bug, Real device, Efficiency (fewest nodes), Gate limit (only some gates allowed) and Memory &amp; time.</p>`},
+{id:'keys',g:'Reference',t:'Keyboard and mouse cheat sheet',b:()=>`
+<table class="gtab"><tr><th>Mouse</th><th></th></tr>
+<tr><td>Drag empty board</td><td>Box-select</td></tr><tr><td>Right or middle drag</td><td>Pan the board</td></tr><tr><td>Wheel</td><td>Zoom at the pointer</td></tr><tr><td>Right-click</td><td>Menu for a node, or for the board</td></tr>
+<tr><td>Double-click empty board</td><td>Quick add</td></tr><tr><td>Double-click a title</td><td>Collapse or expand the node</td></tr><tr><td>Drag the middle of a wire</td><td>Add a bend point</td></tr><tr><td>Double-click a bend point</td><td>Remove it</td></tr><tr><td>Drag a region's title</td><td>Move the region and the nodes inside</td></tr></table>
+<table class="gtab"><tr><th>Keys</th><th></th></tr>
+<tr><td><span class="gkc">Space</span></td><td>Quick add at the pointer</td></tr><tr><td><span class="gkc">F</span></td><td>Fit everything in view</td></tr><tr><td><span class="gkc">Delete</span></td><td>Delete the selection</td></tr><tr><td><span class="gkc">Ctrl</span> <span class="gkc">C</span> / <span class="gkc">V</span> / <span class="gkc">D</span></td><td>Copy, paste at the pointer, duplicate</td></tr>
+<tr><td><span class="gkc">Ctrl</span> <span class="gkc">Z</span> / <span class="gkc">Y</span></td><td>Undo, redo</td></tr><tr><td><span class="gkc">Ctrl</span> <span class="gkc">A</span></td><td>Select all</td></tr><tr><td><span class="gkc">Ctrl</span> <span class="gkc">G</span></td><td>Make a chip</td></tr><tr><td><span class="gkc">Esc</span></td><td>Close menus, or pause and open the menu</td></tr></table>`},
+{id:'touch',g:'Reference',t:'Touch screens and phones',b:()=>`
+<table class="gtab"><tr><th>Gesture</th><th></th></tr><tr><td>One finger on empty board</td><td>Pan</td></tr><tr><td>Two-finger pinch</td><td>Zoom</td></tr><tr><td>Tap a socket, then tap another</td><td>Connect them (tap-to-wire)</td></tr><tr><td>Long-press</td><td>The right-click menu</td></tr><tr><td>Double-tap a title</td><td>Open the node's properties</td></tr><tr><td>Double-tap empty board</td><td>Quick add</td></tr><tr><td><b>Select</b> button</td><td>Tap nodes to pick several</td></tr></table>
+<p>In Play mode an on-screen game pad appears for the Player.</p>`},
+{id:'settings',g:'Reference',t:'Settings and themes',b:()=>`
+<p><b>Settings</b> (top right) changes the look. <b>Studio</b> is the default, used in every picture in this guide. There are also Studio Night, Glass, Playground, Synthwave, Blueprint, Workbench and Terminal. Themes only change colours: your machines work the same.</p>
+<p><b>Tooltips on/off</b> in the tool bar turns the hover explanations on sockets and properties on or off.</p>`},
+];
+// --- the window
+let guideCur='start';
+function guideOpen(id){if(id)guideCur=id;let el=$('#guide');if(!el){el=document.createElement('div');el.id='guide';el.innerHTML=`<div class="gw" role="dialog" aria-label="Guide"><div class="gside"><div class="ghd"><b>Guide</b><button class="gx" data-gx aria-label="Close">✕</button></div><input class="gq" placeholder="Search the guide…" spellcheck="false"><nav class="gnav"></nav></div><article class="gpage"></article></div>`;document.body.appendChild(el);
+  el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-gx]')){guideClose();return;}const a=e.target.closest('[data-gp]');if(a){e.preventDefault();guideShow(a.dataset.gp);}});
+  el.addEventListener('pointerdown',e=>e.stopPropagation());el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')guideClose();});
+  el.querySelector('.gq').addEventListener('input',e=>guideNav(e.target.value));}
+ el.hidden=false;guideNav('');guideShow(guideCur);setTimeout(()=>el.querySelector('.gq').focus(),30);}
+function guideClose(){const el=$('#guide');if(el)el.hidden=true;}
+const gText=p=>(p.t+' '+p.b().replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,' ')).toLowerCase();
+function guideNav(q){q=q.trim().toLowerCase();const nav=$('#guide .gnav');const hits=GUIDE.filter(p=>!q||gText(p).includes(q));let h='',g='';
+ for(const p of hits){if(p.g!==g){g=p.g;h+=`<div class="gng">${esc(g)}</div>`;}h+=`<a data-gp="${p.id}" class="${p.id===guideCur?'on':''}">${esc(p.t)}</a>`;}
+ nav.innerHTML=h||'<p class="gnone">Nothing matches. Try another word.</p>';if(q&&hits.length&&!hits.some(p=>p.id===guideCur))guideShow(hits[0].id,q);}
+function guideShow(id,q){const p=GUIDE.find(x=>x.id===id)||GUIDE[0];guideCur=p.id;const i=GUIDE.indexOf(p),pv=GUIDE[i-1],nx=GUIDE[i+1];
+ const pg=$('#guide .gpage');pg.innerHTML=`<div class="gcrumb">${esc(p.g)}</div><h2>${esc(p.t)}</h2>${p.b()}<div class="gpn">${pv?`<a data-gp="${pv.id}">← ${esc(pv.t)}</a>`:'<span></span>'}${nx?`<a data-gp="${nx.id}">${esc(nx.t)} →</a>`:''}</div>`;pg.scrollTop=0;
+ $('#guide .gnav').querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.dataset.gp===p.id));}
+
+$("#bGuide").onclick=()=>guideOpen();
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 if((PR.tv|0)<6){if(init&&init.name==='Ball Sorting Factory'){const s=slots();if(!s['Ball Sorting Factory (your copy)'])s['Ball Sorting Factory (your copy)']=init;setSlots(s);init=null;}PR.tv=6;}
 placeDisp();setTT();
@@ -2570,5 +2790,5 @@ loadProject(init&&init.g?init:EX.hello.make());
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
-window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList,renderInsp,scSVG,scGoal,get scPlay(){return scPlay}};
+window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList,renderInsp,guideOpen,scSVG,scGoal,get scPlay(){return scPlay}};
 }
