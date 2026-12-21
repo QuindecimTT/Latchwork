@@ -748,6 +748,7 @@ def('PROPSET',{n:'Property Editor',cat:'data',w:220,ins:[['write','trig',undefin
   ['target','text','',{l:'Node to change',pick:'node',h:'Pick the node from the list. It is stored as that node\'s Wireless ID.'}],
   ['prop','text','',{l:'Property',pick:'prop',h:'Pick which property of that node to change. The list shows every property it has, with its type and current value.'}],
   ['value','any','',{l:'New value',pick:'val',h:'What the property becomes. The box matches the property: on/off, a number, a colour, a choice or text. You can also wire a value in.'}],
+  ['liveIn','bool',false,{l:'Live input',h:'On: whatever arrives at New value (a wire, or what you type) is sent straight away, every time it changes. No Apply needed. It still has to be the right type for the property.'}],
   ['mode','text','set',{s:['set','add','subtract','toggle','append'],l:'How',pick:'mode',h:'set: replace it. add / subtract: change a number by New value. toggle: flip on/off. append: add text to the end.'}],
   ['live','bool',false,{l:'Keep applying',h:'On: applies every frame, so the property follows New value live.'}],['persist','bool',false,{l:'Save into project',h:'Off: the change lasts until the machine is reset. On: it is saved as if you had typed it in.'}],
   ['release','trig',undefined,{l:'Give back',h:'Hands the property back to its own wire or setting.'}]],
@@ -756,6 +757,7 @@ def('PROPSET',{n:'Property Editor',cat:'data',w:220,ins:[['write','trig',undefin
  desc:'Changes a property of another node with no wire. Pick the Node to change and its Property. Then either wire data into Send value (it is applied as soon as it arrives, if it is the right type), or set New value and fire Apply. Trigger properties (like Clear) are fired instead of set.',
  on:{write:c=>{propWrite(c,0);c.fire('done');},release:c=>{for(const r of findTargets(c.get('target'),c.r)){const s=propIn(r,c.get('prop'));if(s&&r.st.__ov)delete r.st.__ov[s.k];}bump();}},
  frame:c=>{if(c.get('live'))propWrite(c,1);
+  if(c.get('liveIn')){const v=c.get('value'),k=JSON.stringify(v===undefined?null:v);if(k!==c.st.lk&&v!==undefined&&v!==''){const why=propFits(c,v);c.st.why=why;if(why)c.fire('wrong');else{propWrite(c,0,v);c.fire('done');}}c.st.lk=k;}else c.st.lk=undefined;
   if(c.r.iw&&c.r.iw.data){const v=c.get('data'),k=JSON.stringify(v===undefined?null:v);if(c.st.dk!==undefined&&k!==c.st.dk&&v!==undefined){const why=propFits(c,v);c.st.why=why;if(why)c.fire('wrong');else{propWrite(c,0,v);c.fire('done');}}c.st.dk=k;}},
  val:{why:c=>c.st.why||'',found:c=>findTargets(c.get('target'),c.r).length,ok:c=>findTargets(c.get('target'),c.r).some(r=>!!(propIn(r,c.get('prop'))||stOf(r,c.get('prop'))))}});
 def('PROPGET',{n:'Property Reader',cat:'data',w:220,ins:[['target','text','',{l:'Node to read',pick:'node',h:'Pick the node from the list.'}],['prop','text','',{l:'Property',pick:'propall',h:'Any setting, input, output or stored state of that node.'}]],
