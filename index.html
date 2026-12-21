@@ -867,6 +867,13 @@ html[data-theme=glass] .d-dd .dd-h{color:#fff}html[data-theme=glass] .d-dd .dd-h
 .ch-show{display:flex;align-items:center;gap:10px;margin:8px 0 6px}.ch-show span{font-size:12px;opacity:.7}
 .pk-n{font-size:11px;opacity:.7;margin-top:4px}
 #insp select.f{font:600 13px system-ui,sans-serif;text-overflow:ellipsis}
+/* v6.7.1: dropdowns follow the theme (the open list too) */
+select{color:var(--ink);background-color:var(--field,var(--p2))}
+select option,select optgroup{background-color:var(--menu,var(--p1));color:var(--ink)}
+select option:checked{background-color:var(--ac);color:var(--acink,#000)}
+html[data-theme=glass]{--menu:#141b2c}
+html[data-theme=glass] select{background-color:#ffffff14}
+html[data-theme=glass] .fire{background:var(--ac);color:var(--acink)}
 
 </style></head><body>
 <div id="app">
