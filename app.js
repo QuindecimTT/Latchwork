@@ -729,25 +729,35 @@ function propIn(r,p){p=pNorm(p);if(!p)return null;const a=r.io.ins;return a.find
 function propOut(r,p){p=pNorm(p);if(!p)return null;const a=r.io.outs;return a.find(s=>s.k.toLowerCase()===p)||a.find(s=>pNorm(lbl(s))===p)||null;}
 const PQ=new Set();setInterval(()=>{if(!PQ.size)return;for(const id of PQ){const n=byId(id);if(n)rerenderNode(n);}PQ.clear();renderWires();save();},400);
 const pMode=(m,cur,v,t)=>{switch(m){case'add':return co(cur,'num')+co(v,'num');case'subtract':return co(cur,'num')-co(v,'num');case'toggle':return!co(cur,'bool');case'append':return co(cur,'text')+co(v,'text');default:return v;}};
-function propWrite(c,live){const v=c.get('value'),mode=c.get('mode'),persist=c.get('persist');let n=0;
+function propWrite(c,live,val){const v=val!==undefined?val:c.get('value'),mode=c.get('mode'),persist=c.get('persist');let n=0;
  for(const r of findTargets(c.get('target'),c.r)){const st=stOf(r,c.get('prop'));
   if(st){if(st[3]){n++;st[3](r.c,co(pMode(mode,st[2](r.c),v),st[1]));}continue;}
   const s=propIn(r,c.get('prop'));if(!s)continue;n++;
   if(s.t==='trig'){if(!live){bump();const h=r.d.on[s.k];if(h)try{h(r.c);}catch(e){}}continue;}
   let x=co(pMode(mode,get(r,s.k),v),s.t);(r.st.__ov||(r.st.__ov={}))[s.k]=x;if(persist&&s.t!=='ui'){r.n.p=r.n.p||{};if(r.n.p[s.k]!==x){r.n.p[s.k]=x;PQ.add(r.n.id);}}}
  bump();return n;}
+// what kind of value something is, to check it fits the chosen property
+const vKind=v=>typeof v==='boolean'?'bool':typeof v==='number'?'num':typeof v==='string'?(/^#[0-9a-f]{6}$/i.test(v)?'color':'text'):v==null?'none':'other';
+function propFits(c,v){for(const r of findTargets(c.get('target'),c.r)){const st=stOf(r,c.get('prop'));const s=st?{t:st[1],o:{}}:propIn(r,c.get('prop'));if(!s)continue;
+  const k=vKind(v);if(k==='none')return'nothing arrived';if(s.t==='trig'||s.t==='any')return'';
+  if(s.o&&s.o.s)return s.o.s.map(String).includes(String(v))?'':`must be one of: ${s.o.s.join(', ')}`;
+  if(s.t==='bool')return k==='bool'?'':'needs on/off';if(s.t==='num')return k==='num'?'':'needs a number';if(s.t==='color')return k==='color'?'':'needs a colour like #ff8800';
+  if(s.t==='text')return k==='text'||k==='num'||k==='color'?'':'needs text';return'';}return'no property picked';}
 def('PROPSET',{n:'Property Editor',cat:'data',w:220,ins:[['write','trig',undefined,{l:'Apply',h:'Fire this to make the change.'}],
+  ['data','any',undefined,{l:'Send value',h:'Wire data in here and it is applied straight away, every time it changes, as long as it is the right type for the chosen property (on/off, number, colour or text). No Apply needed.'}],
   ['target','text','',{l:'Node to change',pick:'node',h:'Pick the node from the list. It is stored as that node\'s Wireless ID.'}],
   ['prop','text','',{l:'Property',pick:'prop',h:'Pick which property of that node to change. The list shows every property it has, with its type and current value.'}],
   ['value','any','',{l:'New value',pick:'val',h:'What the property becomes. The box matches the property: on/off, a number, a colour, a choice or text. You can also wire a value in.'}],
   ['mode','text','set',{s:['set','add','subtract','toggle','append'],l:'How',pick:'mode',h:'set: replace it. add / subtract: change a number by New value. toggle: flip on/off. append: add text to the end.'}],
   ['live','bool',false,{l:'Keep applying',h:'On: applies every frame, so the property follows New value live.'}],['persist','bool',false,{l:'Save into project',h:'Off: the change lasts until the machine is reset. On: it is saved as if you had typed it in.'}],
   ['release','trig',undefined,{l:'Give back',h:'Hands the property back to its own wire or setting.'}]],
- outs:[['done','trig',undefined,{l:'Applied'}],['found','num',undefined,{l:'Nodes found',h:'How many nodes match Node to change.'}],['ok','bool',undefined,{l:'Property found',h:'On when the node has that property.'}]],
- desc:'Changes a property of another node with no wire. 1. Pick the Node to change. 2. Pick its Property. 3. Set the New value (or wire one in). 4. Fire Apply. Trigger properties (like Clear) are fired instead of set.',
+ outs:[['done','trig',undefined,{l:'Applied'}],['found','num',undefined,{l:'Nodes found',h:'How many nodes match Node to change.'}],['ok','bool',undefined,{l:'Property found',h:'On when the node has that property.'}],
+  ['wrong','trig',undefined,{l:'Wrong type',h:'Fires when Send value gets data of the wrong type. Problem says why.'}],['why','text',undefined,{l:'Problem'}]],
+ desc:'Changes a property of another node with no wire. Pick the Node to change and its Property. Then either wire data into Send value (it is applied as soon as it arrives, if it is the right type), or set New value and fire Apply. Trigger properties (like Clear) are fired instead of set.',
  on:{write:c=>{propWrite(c,0);c.fire('done');},release:c=>{for(const r of findTargets(c.get('target'),c.r)){const s=propIn(r,c.get('prop'));if(s&&r.st.__ov)delete r.st.__ov[s.k];}bump();}},
- frame:c=>{if(c.get('live'))propWrite(c,1);},
- val:{found:c=>findTargets(c.get('target'),c.r).length,ok:c=>findTargets(c.get('target'),c.r).some(r=>!!(propIn(r,c.get('prop'))||stOf(r,c.get('prop'))))}});
+ frame:c=>{if(c.get('live'))propWrite(c,1);
+  if(c.r.iw&&c.r.iw.data){const v=c.get('data'),k=JSON.stringify(v===undefined?null:v);if(c.st.dk!==undefined&&k!==c.st.dk&&v!==undefined){const why=propFits(c,v);c.st.why=why;if(why)c.fire('wrong');else{propWrite(c,0,v);c.fire('done');}}c.st.dk=k;}},
+ val:{why:c=>c.st.why||'',found:c=>findTargets(c.get('target'),c.r).length,ok:c=>findTargets(c.get('target'),c.r).some(r=>!!(propIn(r,c.get('prop'))||stOf(r,c.get('prop'))))}});
 def('PROPGET',{n:'Property Reader',cat:'data',w:220,ins:[['target','text','',{l:'Node to read',pick:'node',h:'Pick the node from the list.'}],['prop','text','',{l:'Property',pick:'propall',h:'Any setting, input, output or stored state of that node.'}]],
  outs:[['value','any'],['found','bool',undefined,{l:'Found it'}],['changed','trig']],
  desc:'Reads any property of another node with no wire: pick the node, then pick the property. Value always holds its current value.',
@@ -1650,7 +1660,8 @@ $('#insp').addEventListener('input',e=>{const t=e.target;
  if(t.matches('[data-chipname]')){const d=getDef(n);d.chip.name=t.value||'Chip';delete chipCache[d.chip.id];rerenderNode(n);renderLib();save();return;}
  if(!t.matches('[data-f]')||t.matches('[data-bool]'))return;const k=t.dataset.f,d=getDef(n),s=[...d.cfg,...ioOf(n,d).ins].find(x=>x.k===k);if(!s)return;
  let v=t.value;if(s.t==='num'||t.dataset.vt==='num'){if(v===''||isNaN(+v))return;v=+v;}if(t.dataset.vt==='bool')v=v==='true';if(s.t==='color'||t.type==='color'||t.matches('[data-hex]')){if(!/^#[0-9a-f]{6}$/i.test(v))return;const o=t.parentNode.querySelectorAll('input');o.forEach(x=>{if(x!==t)x.value=v;});}
- if(s.o.pick==='node'&&k==='target'&&n.p.target!==v){n.p.prop='';}setProp(n,k,v);if(s.o.pick&&t.tagName==='SELECT')renderInsp();});
+ if(s.o.pick==='node'&&k==='target'&&n.p.target!==v){n.p.prop='';}
+ if(n.type==='PROPSET'&&k==='prop'&&v){const m=nodeRef(n.p.target),pp=m&&propsOf(m,1).find(x=>x.k===v);const r=m&&!editing&&root&&root.R.get(m.id);if(pp&&r&&pp.t!=='trig'){try{const st=stOf(r,v);n.p.value=st?st[2](r.c):get(r,pp.k);}catch(e){}}}setProp(n,k,v);if(s.o.pick&&t.tagName==='SELECT')renderInsp();});
 $('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&byId([...sel][0]);const a=t.closest('[data-act]');
  if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();if(act==='widdef'&&n){pushUndo();delete n.wid;save();renderInsp();toast('Wireless ID is back to '+sfIdDef(n));}if(act==='cpid'&&n){const id=sfId(n);(navigator.clipboard?navigator.clipboard.writeText(id):Promise.reject()).then(()=>toast('Copied '+id),()=>toast('Wireless ID: '+id));}return;}
  if(!n)return;
