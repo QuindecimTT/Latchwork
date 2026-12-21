@@ -1790,8 +1790,8 @@ $('#dHide').onclick=()=>{PR.disp.hidden=true;placeDisp();save();};
 // ---- Pop the Display out into its own window
 function popBack(){if(!popWin)return;popWin=null;if(dscr.ownerDocument!==document||!dscr.isConnected||dscr.parentNode!==disp){$('#dh').after(dscr);}placeDisp();}
 function popOut(sx,sy){if(popWin&&!popWin.closed){popWin.focus();return;}let w=null;try{w=window.open('','sfdisplay','width='+Math.max(320,dscr.clientWidth||600)+',height='+Math.max(240,dscr.clientHeight||380)+(sx!=null?',left='+Math.round(sx)+',top='+Math.round(sy):''));}catch(e){}
- if(!w){toast('The pop-out window was blocked. Allow pop-ups for this page, or use the desktop app.');return;}
- let d;try{d=w.document;d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Signal Foundry · Display</title></head><body></body></html>');d.close();}catch(e){try{w.close();}catch(x){}toast('This page is not allowed to open its own windows here. The desktop app supports pop-out.');return;}
+ if(!w){toast('This page can\'t open new windows, so the Display stays in the app. You can still drag it, resize it or press Expand.');return;}
+ let d;try{d=w.document;d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Signal Foundry · Display</title></head><body></body></html>');d.close();}catch(e){try{w.close();}catch(x){}toast('This page can\'t open new windows, so the Display stays in the app. You can still drag it, resize it or press Expand.');return;}
  const th=document.documentElement.dataset.theme;if(th)d.documentElement.dataset.theme=th;
  for(const st of document.querySelectorAll('style,link[rel=stylesheet]'))d.head.appendChild(d.importNode(st,true));
  const css=d.createElement('style');css.textContent='html,body{margin:0;height:100%;overflow:hidden;background:#000}body>#dscr{position:fixed!important;inset:0!important;border-radius:0!important;width:auto!important;height:auto!important;box-shadow:none!important}';d.head.appendChild(css);
@@ -1810,7 +1810,7 @@ const outside=e=>e.clientX<=2||e.clientY<=2||e.clientX>=innerWidth-3||e.clientY>
 const popHint=document.createElement('div');popHint.id='popHint';document.body.appendChild(popHint);
 function popHintShow(t){if(t){popHint.textContent=t;popHint.classList.add('on');}else popHint.classList.remove('on');}
 function popHold(nd,id,on){let h=nd.querySelector(':scope>.pophold');if(!on){if(h)h.remove();return;}
- if(!h){h=document.createElement('div');h.className='pophold';h.innerHTML='<b>⧉</b><span>In its own window</span><button data-popback>Bring back</button>';nd.appendChild(h);h.querySelector('button').onclick=ev=>{ev.stopPropagation();devBack(id);};h.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))ev.stopPropagation();});}}
+ if(!h){h=document.createElement('div');h.className='pophold';h.innerHTML='<b>⧉</b><span>Popped out</span><button data-popback>Bring back</button>';nd.appendChild(h);h.querySelector('button').onclick=ev=>{ev.stopPropagation();devBack(id);};h.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))ev.stopPropagation();});}}
 function popDoc(w,title,css){const d=w.document;d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title></head><body></body></html>');d.close();
  const th=document.documentElement.dataset.theme;if(th)d.documentElement.dataset.theme=th;
  for(const st of document.querySelectorAll('style,link[rel=stylesheet]'))d.head.appendChild(d.importNode(st,true));
@@ -1820,9 +1820,9 @@ function popDoc(w,title,css){const d=w.document;d.open();d.write('<!DOCTYPE html
 function devPop(id,sx,sy){const r=RT(id),n=byId(id);if(!r||!n||!canPop(r.d))return false;const old=POPD.get(id);if(old&&!old.w.closed){old.w.focus();return true;}
  const src=nodesEl.querySelector(`.node[data-id="${id}"]`),ew=Math.max(280,(src&&src.offsetWidth||200)+110),eh=Math.max(220,(src&&src.offsetHeight||160)+110);
  let w=null;try{w=window.open('','sfdev-'+id,'width='+ew+',height='+eh+(sx!=null?',left='+Math.round(sx-ew/2)+',top='+Math.round(sy-20):''));}catch(x){}
- if(!w){toast('The new window was blocked. Allow pop-ups for this page, or use the desktop app.');return false;}
+ if(!w)return devFloat(id,sx,sy);
  let d;try{d=popDoc(w,(n.label||r.d.n)+' · Signal Foundry','html,body{margin:0;height:100%;overflow:hidden}body{background-color:var(--stage);background-image:radial-gradient(circle,var(--dot) 1.2px,transparent 1.6px);background-size:24px 24px;color:var(--ink);font:13px system-ui,sans-serif}.pwrap{position:fixed;inset:0;display:flex;align-items:safe center;justify-content:safe center;overflow:auto;padding:36px 30px 30px;box-sizing:border-box;z-index:1}.pwrap>.node{position:relative!important;left:0!important;top:0!important;flex:none;cursor:default}.pwrap>.node .nh{cursor:default}.pglow{position:fixed;pointer-events:none;border-radius:50%;display:none;z-index:0}.pback{position:fixed;top:8px;right:8px;z-index:5;font:600 12px system-ui;border:1px solid var(--ln);background:var(--p2);color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;box-shadow:0 4px 12px #0005}');}
- catch(x){try{w.close();}catch(y){}toast('This page is not allowed to open its own windows here. The desktop app supports it.');return false;}
+ catch(x){try{w.close();}catch(y){}return devFloat(id,sx,sy);}
  d.body.innerHTML='<div class="pglow"></div><div class="pwrap"></div><button class="pback">Back to board</button>';
  d.body.classList.toggle('stopped',!W.run);d.body.querySelector('.pback').onclick=()=>devBack(id);
  const P_={w,wrap:d.body.querySelector('.pwrap'),glow:d.body.querySelector('.pglow'),host:null,src:null,card:null};P_.host=P_.wrap;POPD.set(id,P_);
@@ -1832,7 +1832,7 @@ function devPop(id,sx,sy){const r=RT(id),n=byId(id);if(!r||!n||!canPop(r.d))retu
  setTimeout(()=>{try{if(w.closed||!P_.card)return;const dx=P_.card.offsetWidth+70-w.innerWidth,dy=P_.card.offsetHeight+76-w.innerHeight;if(dx>0||dy>0)w.resizeBy(Math.max(0,dx),Math.max(0,dy));}catch(x){}},150);
  toast((n.label||r.d.n)+' is in its own window now. Its wires still work. Close that window to bring it back.');return true;}
 // Keep the popped-out copy of the node card in step with the real one on the board, and draw its light or heat.
-function popSync(id,pp,r){let d;try{d=pp.w.document;}catch(x){return pp.host;}const src=editing?null:nodesEl.querySelector(`.node[data-id="${id}"]`);
+function popSync(id,pp,r){let d;try{d=pp.inapp?document:pp.w.document;}catch(x){return pp.host;}const src=editing?null:nodesEl.querySelector(`.node[data-id="${id}"]`);
  if(src&&pp.src!==src){pp.src=src;const cl=d.importNode(src,true);cl.classList.remove('sel','pk-hl');cl.removeAttribute('data-id');const ph=cl.querySelector('.pophold');if(ph)ph.remove();
   const dh=cl.querySelector('.devhost');if(dh)dh.textContent='';if(pp.card)pp.card.replaceWith(cl);else pp.wrap.appendChild(cl);pp.card=cl;pp.host=dh||pp.wrap;
   pp.sp=[...src.querySelectorAll('.pin')];pp.cp=[...cl.querySelectorAll('.pin')];pp.su=[...src.querySelectorAll('.nh,.nh *')];pp.cu=[...cl.querySelectorAll('.nh,.nh *')];}
@@ -1845,16 +1845,33 @@ function popSync(id,pp,r){let d;try{d=pp.w.document;}catch(x){return pp.host;}co
  else if(W.run&&r.d.id==='HEATER'&&get(r,'power')){I=clamp((+get(r,'heat')||0)/8,0,.9);R=Math.max(20,+get(r,'range')||0);col='#ff5a2a';}
  const g=pp.glow,e=UIE.get(id);
  if(!col||I<=0||!e||!e.isConnected||e.ownerDocument!==d){if(g.style.display!=='none')g.style.display='none';}
- else{const b=e.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
+ else{const b=e.getBoundingClientRect(),o=pp.inapp?pp.el.getBoundingClientRect():{left:0,top:0},cx=b.left+b.width/2-o.left,cy=b.top+b.height/2-o.top;
   Object.assign(g.style,{display:'block',left:(cx-R)+'px',top:(cy-R)+'px',width:2*R+'px',height:2*R+'px',opacity:String(Math.min(1,I)),
    background:`radial-gradient(circle closest-side,color-mix(in srgb,${col} 55%,transparent) 0%,color-mix(in srgb,${col} 18%,transparent) 35%,transparent 100%)`});}
  return pp.host;}
-function devBack(id,quiet){const P_=POPD.get(id);if(!P_)return;POPD.delete(id);clearInterval(P_.chk);const e=UIE.get(id);if(e){e.remove();UIE.delete(id);}try{if(!P_.w.closed)P_.w.close();}catch(x){}
+function devBack(id,quiet){const P_=POPD.get(id);if(!P_)return;POPD.delete(id);clearInterval(P_.chk);if(P_.inapp){const e=UIE.get(id);if(e){e.remove();UIE.delete(id);}P_.el.remove();const nd=nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(nd)popHold(nd,id,false);bump();renderUI();return;}const e=UIE.get(id);if(e){e.remove();UIE.delete(id);}try{if(!P_.w.closed)P_.w.close();}catch(x){}
  const nd=nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(nd)popHold(nd,id,false);bump();renderUI();}
-window.addEventListener('beforeunload',()=>{for(const P_ of POPD.values())try{P_.w.close();}catch(e){}});
+window.addEventListener('beforeunload',()=>{for(const P_ of POPD.values())try{P_.w&&P_.w.close();}catch(e){}});
+// When a real window can't open (a browser that blocks pop-ups, or an older desktop app), the device floats inside the app instead.
+// It looks the same and can be dragged anywhere over the app, side panels included.
+function devFloat(id,sx,sy){const r=RT(id),n=byId(id);if(!r||!n)return false;const src=nodesEl.querySelector(`.node[data-id="${id}"]`);
+ const el=document.createElement('div');el.className='sfloat'+(W.run?'':' stopped');el.innerHTML='<div class="pglow"></div><div class="pwrap"></div><button class="pback">Back to board</button><i class="sfrs"></i>';
+ const fw=Math.max(260,(src&&src.offsetWidth||200)+90),fh=Math.max(200,(src&&src.offsetHeight||160)+90);
+ let x=sx!=null?sx-window.screenX-fw/2:innerWidth/2-fw/2,y=sy!=null?sy-window.screenY-(outerHeight-innerHeight)-30:innerHeight/2-fh/2;
+ x=clamp(x,8,innerWidth-fw-8);y=clamp(y,8,innerHeight-fh-8);Object.assign(el.style,{left:x+'px',top:y+'px',width:fw+'px',height:fh+'px'});document.body.appendChild(el);
+ const P_={w:null,inapp:true,el,wrap:el.querySelector('.pwrap'),glow:el.querySelector('.pglow'),host:null,src:null,card:null};P_.host=P_.wrap;POPD.set(id,P_);
+ el.querySelector('.pback').onclick=()=>devBack(id);
+ el.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.pback'))return;const rs=e.target.closest('.sfrs');if(!rs&&e.target.closest('.devhost>.u'))return;e.preventDefault();
+  document.querySelectorAll('.sfloat').forEach(f=>f.style.zIndex=150);el.style.zIndex=151;const b=el.getBoundingClientRect(),sx0=e.clientX,sy0=e.clientY;el.setPointerCapture?.(e.pointerId);
+  const mv=m=>{if(rs){el.style.width=Math.max(200,b.width+m.clientX-sx0)+'px';el.style.height=Math.max(150,b.height+m.clientY-sy0)+'px';}else{el.style.left=clamp(b.left+m.clientX-sx0,-b.width+60,innerWidth-60)+'px';el.style.top=clamp(b.top+m.clientY-sy0,0,innerHeight-40)+'px';}},
+   up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);};
+  el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);});
+ bump();renderUI();
+ toast(DESK?(n.label||r.d.n)+' is floating over the app. To drag devices fully outside it, install the newest desktop app once from the Releases page.':(n.label||r.d.n)+' is floating over the app now. Drag it anywhere; its wires still work.');return true;}
+
 new MutationObserver(()=>{const th=document.documentElement.dataset.theme,st=document.body.classList.contains('stopped');
- const ws=[...POPD.values()].map(p=>p.w);if(popWin)ws.push(popWin);for(const w of ws){try{if(w.closed)continue;const d=w.document;if(th)d.documentElement.dataset.theme=th;else delete d.documentElement.dataset.theme;d.body.classList.toggle('stopped',st);}catch(e){}}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme'],subtree:false});
-new MutationObserver(()=>{const st=document.body.classList.contains('stopped');for(const p of POPD.values())try{p.w.document.body.classList.toggle('stopped',st);}catch(e){}}).observe(document.body,{attributes:true,attributeFilter:['class']});
+ const ws=[...POPD.values()].filter(p=>!p.inapp).map(p=>p.w);if(popWin)ws.push(popWin);for(const w of ws){try{if(w.closed)continue;const d=w.document;if(th)d.documentElement.dataset.theme=th;else delete d.documentElement.dataset.theme;d.body.classList.toggle('stopped',st);}catch(e){}}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme'],subtree:false});
+new MutationObserver(()=>{const st=document.body.classList.contains('stopped');for(const p of POPD.values())try{(p.inapp?p.el:p.w.document.body).classList.toggle('stopped',st);}catch(e){}}).observe(document.body,{attributes:true,attributeFilter:['class']});
 
 $('#dMax').onclick=()=>{disp.classList.toggle('max');$('#dMax').textContent=disp.classList.contains('max')?'Shrink':'Expand';};
 function setKeys(v){if(!v&&playing){setPlay(false);return;}keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}

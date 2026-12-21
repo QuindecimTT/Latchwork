@@ -934,6 +934,13 @@ body.pk-on .node:not(.pk-hl){opacity:.35;transition:opacity .12s}
 .devhost>.pophold{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:calc(100% - 16px);min-height:56px;height:calc(100% - 8px);border:2px dashed var(--ln2,#0003);border-radius:10px;color:var(--dim);font:600 12px system-ui,sans-serif;box-sizing:border-box}
 .devhost>.pophold b{font-size:18px;color:var(--ac)}
 .devhost>.pophold button{font:600 12px system-ui;border:1px solid var(--ln);background:var(--p1);color:var(--ink);border-radius:7px;padding:3px 10px;cursor:pointer}
+.sfloat{position:fixed;z-index:150;border-radius:14px;overflow:hidden;background-color:var(--stage);background-image:radial-gradient(circle,var(--dot) 1.2px,transparent 1.6px);background-size:24px 24px;box-shadow:0 0 0 1px var(--ln),0 22px 60px #000b;cursor:move;touch-action:none}
+.sfloat .pwrap{position:absolute;inset:0;display:flex;align-items:safe center;justify-content:safe center;overflow:auto;padding:36px 24px 24px;box-sizing:border-box;z-index:1}
+.sfloat .pwrap>.node{position:relative!important;left:0!important;top:0!important;flex:none}
+.sfloat .pglow{position:absolute;pointer-events:none;border-radius:50%;display:none;z-index:0}
+.sfloat .pback{position:absolute;top:8px;right:8px;z-index:5;font:600 12px system-ui;border:1px solid var(--ln);background:var(--p2);color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;box-shadow:0 4px 12px #0005}
+.sfloat .sfrs{position:absolute;right:4px;bottom:4px;width:14px;height:14px;z-index:6;cursor:nwse-resize;border-right:3px solid var(--ln2,#fff4);border-bottom:3px solid var(--ln2,#fff4);border-radius:0 0 6px 0}
+.sfloat.stopped .devhost{opacity:.55;filter:saturate(.5)}
 
 </style></head><body>
 <div id="app">
