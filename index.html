@@ -835,6 +835,36 @@ html[data-theme=glass] .d-dd .dd-h{color:#fff}html[data-theme=glass] .d-dd .dd-h
 .chl small{font-size:9px;padding:1px 6px}
 .k-fix{--kc:#ff8a73}.k-cpl{--kc:#7cc0ff}.k-dev{--kc:#ffd84a}.k-eff{--kc:#c59bff}.k-lim{--kc:#8fe3c0}.k-seq{--kc:#ffb36b}
 #chal .ch-row.more{opacity:.6}
+/* v6.6 challenge scenes */
+.d-scene{width:480px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px #0006,0 10px 30px #0007;background:#0b0f11;line-height:0}
+.d-scene .sc-none{line-height:1.4;padding:30px;color:#9fb0b6;font:13px system-ui}
+.sc-svg{width:480px;height:280px;display:block;font-family:system-ui,sans-serif}
+.sc-svg text,.sc-ic text{text-anchor:middle;font-weight:700}
+.sc-svg .sc-l{text-anchor:start}
+.sc-big{font-size:22px}.sc-sm{font-size:11px}.sc-xs{font-size:8px}.sc-n{font-size:11px;fill:#fff}
+.sc-seg{font:700 26px 'JetBrains Mono',monospace;letter-spacing:2px}
+.sc-lcd{font:700 20px 'JetBrains Mono',monospace}
+.sc-term{font:600 11px 'JetBrains Mono',monospace}
+.sc-chalk{font:italic 700 20px 'Comic Sans MS','Segoe Print',cursive}
+.sc-tag rect{fill:#0b0f11d9;stroke:#ffffff40}.sc-tag text{font-size:11px;fill:#fff}
+.sc-in{cursor:pointer}.sc-in:hover .sc-tag rect{fill:#3d9bff}
+.sc-cap rect{fill:#3d9bff}.sc-cap.ok rect{fill:#2f9a5a}.sc-cap.bad rect{fill:#d8314a}
+.sc-cap text{text-anchor:start!important;font-size:13px;fill:#fff}
+@keyframes scspin{to{transform:rotate(360deg)}}
+@keyframes scblink{50%{opacity:.25}}
+@keyframes scring{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}
+@keyframes scfloat{0%{transform:translateY(4px);opacity:.6}100%{transform:translateY(-6px);opacity:1}}
+.sc-spin{animation:scspin 1.2s linear infinite;transform-box:fill-box;transform-origin:center}
+.sc-spin.sc-fast{animation-duration:.45s}
+.sc-blink{animation:scblink .6s steps(2) infinite}
+.sc-ring{animation:scring .3s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+.sc-float{animation:scfloat 1s ease-in-out infinite alternate}
+.d-chin.skin,.d-chout.skin{min-width:120px}
+.ci-ic,.co-ic{display:block;border:0;background:#0b0f11;border-radius:10px;padding:4px;cursor:pointer;line-height:0;box-shadow:inset 0 0 0 1px #ffffff1a}
+.co-ic{cursor:default}
+.sc-ic{width:64px;height:64px;display:block}
+.d-chout.skin i{display:none}
+.ch-show{display:flex;align-items:center;gap:10px;margin:8px 0 6px}.ch-show span{font-size:12px;opacity:.7}
 
 </style></head><body>
 <div id="app">
