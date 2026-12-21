@@ -715,45 +715,60 @@ dv('SELECT',{n:'Selector Switch',w:200,ins:[['labels','text','OFF, LOW, MED, HIG
  ui:{make:id=>{const e=mkEl('d-sel');e.addEventListener('pointerdown',ev=>{const b=ev.target.closest('button'),r=RT(id);if(!b||!r||!W.run)return;ev.preventDefault();ev.stopPropagation();selSet(r.c,+b.dataset.i);});return e;},
   upd:(c,e,P)=>{place(c,e,P);sty(e,'--sc',c.get('color'));const L=selL(c),k=L.join('\u0001');if(e._k!==k){e._k=k;e.innerHTML=L.map((l,i)=>`<button data-i="${i}">${esc(l)}</button>`).join('');}const i=c.st.i|0;if(e._i!==i){e._i=i;[...e.children].forEach((b,j)=>b.classList.toggle('on',j===i));}}}});
 
-// ---- Wireless: named nodes, the Property Editor and Property Reader
+// ---- Wireless: every node has a unique Wireless ID (shown at the top of its properties). Transmitters, Receivers,
+// the Property Editor and the Property Reader find other nodes by that ID (or by the name typed above it).
 function sfId(n){return n.wid&&String(n.wid).trim()?String(n.wid).trim():sfIdDef(n);}
 function sfIdDef(n){return(String(n.type).replace(/[^A-Za-z0-9]/g,'').slice(0,8)+'-'+String(n.id).replace(/[^A-Za-z0-9]/g,'').slice(0,4)).toUpperCase();}
-function findTargets(name,self){const nm=String(name??'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),out=[];if(!nm.length||!root)return out;
- root.each(r=>{if(self&&r===self)return;const a=(r.n.label||'').trim().toLowerCase(),b=sfId(r.n).toLowerCase();if(nm.some(x=>x===b||(a&&x===a)))out.push(r);});return out;}
+const idList=s=>String(s??'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+const idMatch=(r,list)=>{const a=(r.n.label||'').trim().toLowerCase(),b=sfId(r.n).toLowerCase();return list.some(x=>x===b||(a&&x===a));};
+function findTargets(name,self){const nm=idList(name),out=[];if(!nm.length||!root)return out;root.each(r=>{if(self&&r===self)return;if(idMatch(r,nm))out.push(r);});return out;}
 const pNorm=s=>String(s??'').trim().toLowerCase().replace(/[\s_]+/g,' ');
+// a node's stored state (count, temperature, ...) is editable too, as "state:Name"
+const stOf=(r,p)=>{const m=/^state:(.+)$/i.exec(String(p??'').trim());if(!m)return null;return(STORE[r.d.id]||[]).find(x=>pNorm(x[0])===pNorm(m[1]))||null;};
 function propIn(r,p){p=pNorm(p);if(!p)return null;const a=r.io.ins;return a.find(s=>s.k.toLowerCase()===p)||a.find(s=>pNorm(lbl(s))===p)||null;}
 function propOut(r,p){p=pNorm(p);if(!p)return null;const a=r.io.outs;return a.find(s=>s.k.toLowerCase()===p)||a.find(s=>pNorm(lbl(s))===p)||null;}
 const PQ=new Set();setInterval(()=>{if(!PQ.size)return;for(const id of PQ){const n=byId(id);if(n)rerenderNode(n);}PQ.clear();renderWires();save();},400);
+const pMode=(m,cur,v,t)=>{switch(m){case'add':return co(cur,'num')+co(v,'num');case'subtract':return co(cur,'num')-co(v,'num');case'toggle':return!co(cur,'bool');case'append':return co(cur,'text')+co(v,'text');default:return v;}};
 function propWrite(c,live){const v=c.get('value'),mode=c.get('mode'),persist=c.get('persist');let n=0;
- for(const r of findTargets(c.get('target'),c.r)){const s=propIn(r,c.get('prop'));if(!s)continue;n++;
+ for(const r of findTargets(c.get('target'),c.r)){const st=stOf(r,c.get('prop'));
+  if(st){if(st[3]){n++;st[3](r.c,co(pMode(mode,st[2](r.c),v),st[1]));}continue;}
+  const s=propIn(r,c.get('prop'));if(!s)continue;n++;
   if(s.t==='trig'){if(!live){bump();const h=r.d.on[s.k];if(h)try{h(r.c);}catch(e){}}continue;}
-  const cur=get(r,s.k);let x;switch(mode){case'add':x=co(cur,'num')+co(v,'num');break;case'subtract':x=co(cur,'num')-co(v,'num');break;case'toggle':x=!co(cur,'bool');break;case'append':x=co(cur,'text')+co(v,'text');break;default:x=v;}
-  x=co(x,s.t);(r.st.__ov||(r.st.__ov={}))[s.k]=x;if(persist&&s.t!=='ui'){r.n.p=r.n.p||{};if(r.n.p[s.k]!==x){r.n.p[s.k]=x;PQ.add(r.n.id);}}}
+  let x=co(pMode(mode,get(r,s.k),v),s.t);(r.st.__ov||(r.st.__ov={}))[s.k]=x;if(persist&&s.t!=='ui'){r.n.p=r.n.p||{};if(r.n.p[s.k]!==x){r.n.p[s.k]=x;PQ.add(r.n.id);}}}
  bump();return n;}
-def('PROPSET',{n:'Property Editor',cat:'data',w:200,ins:[['write','trig'],['target','text','Example1',{l:'Write to',h:'The name of the node to change: the name typed at the top of its properties, or its wireless ID (like TEXTSCR-K3F9). Separate several names with commas.'}],
-  ['prop','text','text',{l:'Property',h:'Which property to change: its label as shown (Text colour) or its key (color). Each node lists its property names in its properties panel.'}],['value','any','Hello!',{h:'The new value. Wire anything here.'}],
-  ['mode','text','set',opt('set','add','subtract','toggle','append')],['live','bool',false,{l:'Keep writing',h:'Writes every frame, so the property follows Value live.'}],['persist','bool',false,{l:'Save change',h:'Off: the change lasts until the machine is reset. On: it is also saved into the project, as if you had typed it.'}],
-  ['release','trig',undefined,{h:'Gives the property back to its own wire or setting.'}]],
- outs:[['done','trig'],['found','num',undefined,{l:'Matches',h:'How many nodes have that name.'}],['ok','bool',undefined,{l:'Property found',h:'On when a matching node has that property.'}]],
- desc:'Changes a property of another node without a wire. Name the node you want to control (type a name such as Example1 at the top of its properties, or use its wireless ID), then put that name in Write to. When Write fires, Property on that node becomes Value. If Property is a trigger input (like Clear), Write fires it instead. The change wins over wires until Release.',
+def('PROPSET',{n:'Property Editor',cat:'data',w:220,ins:[['write','trig',undefined,{l:'Apply',h:'Fire this to make the change.'}],
+  ['target','text','',{l:'Node to change',pick:'node',h:'Pick the node from the list. It is stored as that node\'s Wireless ID.'}],
+  ['prop','text','',{l:'Property',pick:'prop',h:'Pick which property of that node to change. The list shows every property it has, with its type and current value.'}],
+  ['value','any','',{l:'New value',pick:'val',h:'What the property becomes. The box matches the property: on/off, a number, a colour, a choice or text. You can also wire a value in.'}],
+  ['mode','text','set',{s:['set','add','subtract','toggle','append'],l:'How',pick:'mode',h:'set: replace it. add / subtract: change a number by New value. toggle: flip on/off. append: add text to the end.'}],
+  ['live','bool',false,{l:'Keep applying',h:'On: applies every frame, so the property follows New value live.'}],['persist','bool',false,{l:'Save into project',h:'Off: the change lasts until the machine is reset. On: it is saved as if you had typed it in.'}],
+  ['release','trig',undefined,{l:'Give back',h:'Hands the property back to its own wire or setting.'}]],
+ outs:[['done','trig',undefined,{l:'Applied'}],['found','num',undefined,{l:'Nodes found',h:'How many nodes match Node to change.'}],['ok','bool',undefined,{l:'Property found',h:'On when the node has that property.'}]],
+ desc:'Changes a property of another node with no wire. 1. Pick the Node to change. 2. Pick its Property. 3. Set the New value (or wire one in). 4. Fire Apply. Trigger properties (like Clear) are fired instead of set.',
  on:{write:c=>{propWrite(c,0);c.fire('done');},release:c=>{for(const r of findTargets(c.get('target'),c.r)){const s=propIn(r,c.get('prop'));if(s&&r.st.__ov)delete r.st.__ov[s.k];}bump();}},
  frame:c=>{if(c.get('live'))propWrite(c,1);},
- val:{found:c=>findTargets(c.get('target'),c.r).length,ok:c=>findTargets(c.get('target'),c.r).some(r=>propIn(r,c.get('prop'))&&1)}});
-def('PROPGET',{n:'Property Reader',cat:'data',w:200,ins:[['target','text','Example1',{l:'Read from',h:'The name or wireless ID of the node to read.'}],['prop','text','text',{l:'Property',h:'Any input or output of that node, by label or key.'}]],
+ val:{found:c=>findTargets(c.get('target'),c.r).length,ok:c=>findTargets(c.get('target'),c.r).some(r=>!!(propIn(r,c.get('prop'))||stOf(r,c.get('prop'))))}});
+def('PROPGET',{n:'Property Reader',cat:'data',w:220,ins:[['target','text','',{l:'Node to read',pick:'node',h:'Pick the node from the list.'}],['prop','text','',{l:'Property',pick:'propall',h:'Any setting, input, output or stored state of that node.'}]],
  outs:[['value','any'],['found','bool',undefined,{l:'Found it'}],['changed','trig']],
- desc:'Reads any input or output of another node by its name, without a wire. Pairs with the Property Editor.',
+ desc:'Reads any property of another node with no wire: pick the node, then pick the property. Value always holds its current value.',
  frame:c=>{const v=pull(c.r,'value'),k=typeof v==='object'?JSON.stringify(v):v;if(c.st.__init&&k!==c.st.pk)c.fire('changed');c.st.pk=k;c.st.__init=1;},
- val:{value:c=>{for(const r of findTargets(c.get('target'),c.r)){const si=propIn(r,c.get('prop'));if(si)return get(r,si.k);const so=propOut(r,c.get('prop'));if(so&&so.t!=='trig')return pull(r,so.k);}return undefined;},
-  found:c=>findTargets(c.get('target'),c.r).some(r=>propIn(r,c.get('prop'))||propOut(r,c.get('prop')))}});
+ val:{value:c=>{for(const r of findTargets(c.get('target'),c.r)){const st=stOf(r,c.get('prop'));if(st)return st[2](r.c);const si=propIn(r,c.get('prop'));if(si)return get(r,si.k);const so=propOut(r,c.get('prop'));if(so&&so.t!=='trig')return pull(r,so.k);}return undefined;},
+  found:c=>findTargets(c.get('target'),c.r).some(r=>propIn(r,c.get('prop'))||propOut(r,c.get('prop'))||stOf(r,c.get('prop')))}});
 
-// ---- Wireless channels: a transmitter and receiver pair
-function radioLive(ch){let v,f=0;root&&root.each(r=>{if(!f&&r.d.id==='RADIOTX'&&get(r,'live')&&String(get(r,'channel'))===ch){v=get(r,'value');f=1;}});return f?{v}:null;}
-def('RADIOTX',{n:'Transmitter',cat:'data',w:180,ins:[['send','trig'],['channel','text','A',{h:'Any name. Receivers tuned to the same channel hear this.'}],['value','any',1],['live','bool',false,{l:'Live',h:'Receivers always see the current value, without waiting for Send.'}]],outs:[['sent','trig']],
- desc:'Sends a value and a trigger through the air on a named channel. Every Receiver on the same channel gets it: no wire needed, even across the board or inside chips.',
- on:{send:c=>{const ch=String(c.get('channel'));W.radio=W.radio||{};W.radio[ch]=c.get('value');bump();root.each(r=>{if(r.d.id==='RADIORX'&&String(get(r,'channel'))===ch)fire(r,'received');});c.fire('sent');}}});
-def('RADIORX',{n:'Receiver',cat:'data',w:180,ins:[['channel','text','A']],outs:[['value','any'],['received','trig']],
- desc:'Listens on a named channel. Received fires whenever a Transmitter on that channel sends, and Value holds what it sent.',
- val:{value:c=>{const ch=String(c.get('channel')),l=radioLive(ch);if(l)return l.v;return W.radio&&ch in W.radio?W.radio[ch]:undefined;}}});
+// ---- Transmitter and Receiver, linked by Wireless ID
+// A Receiver hears a Transmitter when the Transmitter's "Send to" names it, when its own "Listen to" names the
+// Transmitter, or (the old way, still supported) when both have the same Channel.
+function rxHears(tx,rx){const to=idList(get(tx,'to')),fr=idList(get(rx,'from'));if(to.length&&idMatch(rx,to))return true;if(fr.length&&idMatch(tx,fr))return true;
+ const a=String(get(tx,'channel')??'').trim(),b=String(get(rx,'channel')??'').trim();return!!a&&a===b;}
+function radioLive(rx){let v,f=0;root&&root.each(r=>{if(!f&&r.d.id==='RADIOTX'&&get(r,'live')&&rxHears(r,rx)){v=get(r,'value');f=1;}});return f?{v}:null;}
+def('RADIOTX',{n:'Transmitter',cat:'data',w:200,ins:[['send','trig'],['to','text','',{l:'Send to',pick:'rx',h:'Pick the Receiver to send to. It is stored as that Receiver\'s Wireless ID. To reach several Receivers at once, give them all the same Channel instead.'}],['value','any',1],['live','bool',false,{l:'Live',h:'Receivers always see the current value, without waiting for Send.'}],
+  ['channel','text','',{l:'Channel (optional)',h:'Old-style broadcast: every Receiver with the same channel name hears this too. Leave empty to use Send to only.'}]],outs:[['sent','trig'],['reach','num',undefined,{l:'Receivers reached'}]],
+ desc:'Sends a value through the air to a Receiver, with no wire. Pick the Receiver in Send to. Every Receiver has a Wireless ID at the top of its properties: that is what links them.',
+ on:{send:c=>{const v=c.get('value');let n=0;root.each(r=>{if(r.d.id==='RADIORX'&&rxHears(c.r,r)){r.st.rv=v;r.st.has=1;n++;fire(r,'received');}});c.st.n=n;bump();c.fire('sent');}},
+ val:{reach:c=>{let n=0;root&&root.each(r=>{if(r.d.id==='RADIORX'&&rxHears(c.r,r))n++;});return n;}}});
+def('RADIORX',{n:'Receiver',cat:'data',w:200,ins:[['from','text','',{l:'Listen to',pick:'tx',h:'Optional: pick a Transmitter to listen to. A Transmitter whose Send to names this Receiver is heard either way.'}],['channel','text','',{l:'Channel (optional)',h:'Old-style broadcast channel name.'}]],outs:[['value','any'],['received','trig']],
+ desc:'Hears a Transmitter. Either pick this Receiver in the Transmitter\'s Send to, or pick the Transmitter here in Listen to. Received fires on each message, and Value holds what was sent.',
+ val:{value:c=>{const l=radioLive(c.r);if(l)return l.v;return c.st.has?c.st.rv:undefined;}}});
 
 // ================= v6.3: CHALLENGE TEST NODES =================
 const chT=n=>['bool','num','text','trig'].includes(n.p.type)?n.p.type:'bool';
@@ -1275,16 +1290,16 @@ const EX={
   L(pad,'value',dd,'v1');L(pad,'entry',dd,'v2');L(pad,'key',dd,'v3');L(pad,'submitted',dd,'v4');
   N('NOTE',860,10,{text:'The screen on the right is named Example1 (see the top of its properties). Nothing is wired into it: the two Property Editors find it by that name. Type in the Text Box and press Enter, or click the Frame switch.'},'How it works');
   const tb=N('TEXTIN',860,260,{placeholder:'Type, then Enter',width:220},'Message box');
-  const pe=N('PROPSET',1140,240,{target:'Example1',prop:'Text'},'Write text');L(tb,'submitted',pe,'write');L(tb,'sent',pe,'value');
+  const pe=N('PROPSET',1140,240,{target:'Example1',prop:'text',mode:'set'},'Write text');L(tb,'submitted',pe,'write');L(tb,'sent',pe,'value');
   const sw=N('SELECT',860,470,{labels:'framed, borderless, text only',color:'#3d9bff'},'Frame switch');
-  const pe2=N('PROPSET',1200,470,{target:'Example1',prop:'Frame'},'Write frame');L(sw,'changed',pe2,'write');L(sw,'label',pe2,'value');
+  const pe2=N('PROPSET',1200,470,{target:'Example1',prop:'frame',mode:'set'},'Write frame');L(sw,'changed',pe2,'write');L(sw,'label',pe2,'value');
   N('TEXTSCR',1440,240,{text:'Hello from **Example1**',font:5,size:22,color:'#7cc0ff',bg:'#0b1622',border:'#3d9bff',width:300,align:'center'},'Example1');
   N('NOTE',-20,750,{text:'The Wave Monitor makes its own heartbeat wave. Drag the Slider to change its speed. Switch Source to signal to draw any number you wire in instead.'},'How it works');
   const fd=N('FADER',-20,940,{min:.2,max:4,step:.1,initial:1.2,label:'RATE',color:'#44c479'},'Rate');
   const crt=N('CRT',260,750,{source:'heartbeat',w:300,h:160,label:'ECG  CH1'},'Monitor');L(fd,'value',crt,'freq');
-  N('NOTE',860,750,{text:'A Transmitter sends on channel "pad" every time Enter is pressed on the Number Pad, with no wire between them. Any Receiver tuned to "pad" hears it.'},'How it works');
-  const tx=N('RADIOTX',860,940,{channel:'pad'},'Send pad number');L(pad,'entered',tx,'send');L(pad,'submitted',tx,'value');
-  const rx=N('RADIORX',1140,750,{channel:'pad'},'Hear pad number');
+  N('NOTE',860,750,{text:'The Transmitter sends every time Enter is pressed on the Number Pad, with no wire between them. Its Send to is set to the Receiver\'s Wireless ID, which links the pair.'},'How it works');
+  const rx=N('RADIORX',1140,750,{},'Hear pad number');
+  const tx=N('RADIOTX',860,940,{to:sfIdDef(rx)},'Send pad number');L(pad,'entered',tx,'send');L(pad,'submitted',tx,'value');
   const cnt=N('COUNTER',1140,860,{},'Messages heard');L(rx,'received',cnt,'inc');
   const dd2=N('DATAVIEW',1420,750,{rows:2,labels:'Received, Messages',title:'Channel pad',width:260,height:90},'Channel readout');L(rx,'value',dd2,'v1');L(cnt,'value',dd2,'v2');
   return{v:2,name:'Control Lab',g,chips:{},disp:{bg:'#0c0c0b'}};}},
@@ -1479,7 +1494,37 @@ function openChip(id){selR=null;if(!P.chips[id])return;editing=id;G=P.chips[id].
 function closeChip(){selR=null;editing=null;G=P.g;sel.clear();selW=null;changed();renderAll();requestAnimationFrame(fit);}
 
 /* ======================= INSPECTOR ======================= */
-function fieldHTML(n,s,isCfg){const v=n.p&&s.k in n.p?n.p[s.k]:s.d;const id='f_'+s.k;
+// ---- pickers: choose nodes and properties from lists instead of typing names
+const nodeRef=ref=>{const l=idList(ref);if(!l.length)return null;return G.nodes.find(m=>l.includes(sfId(m).toLowerCase()))||G.nodes.find(m=>m.label&&l.includes(m.label.trim().toLowerCase()))||null;};
+const TYN={bool:'on/off',num:'number',text:'text',color:'colour',trig:'trigger',any:'any value',ui:'UI',list:'list'};
+const sTry=f=>{try{return f();}catch(e){return'';}};
+function propsOf(m,all){const d=getDef(m);if(!d)return[];const io=ioOf(m,d);const r=!editing&&root&&root.R.get(m.id);const L=[];
+ for(const s of io.ins)if(s.t!=='ui')L.push({k:s.k,l:lbl(s),t:s.t,s,now:r&&s.t!=='trig'?sTry(()=>show(get(r,s.k),s.t)):''});
+ for(const x of STORE[m.type]||[])if(all||x[3])L.push({k:'state:'+x[0],l:x[0]+' (stored)',t:x[1],now:r?sTry(()=>shAny(x[2](r.c))):''});
+ if(all)for(const s of io.outs)if(s.t!=='trig'&&s.t!=='ui')L.push({k:s.k,l:lbl(s)+' (output)',t:s.t,now:r?sTry(()=>show(pull(r,s.k),s.t)):''});return L;}
+function pickedProp(n){const m=nodeRef(n.p.target);if(!m)return null;const k=pNorm(n.p.prop);return propsOf(m,1).find(x=>pNorm(x.k)===k||pNorm(x.l)===k)||null;}
+function pickHTML(n,s,v){const pk=s.o.pick,F=`data-f="${esc(s.k)}"`;
+ if(pk==='node'||pk==='rx'||pk==='tx'){const want=pk==='rx'?'RADIORX':pk==='tx'?'RADIOTX':null;const cur=nodeRef(v);
+  const ns=G.nodes.filter(m=>m.id!==n.id&&(!want||m.type===want)&&!['NOTE'].includes(m.type)&&getDef(m));
+  const opts=ns.map(m=>{const d=getDef(m),id=sfId(m);return`<option value="${esc(id)}"${cur===m?' selected':''}>${esc((m.label||d.n)+'  ·  '+(m.label?d.n+'  ·  ':'')+id)}</option>`;}).join('');
+  const lost=v&&!cur?`<option value="${esc(v)}" selected>${esc(v)} (not found)</option>`:'';
+  return`<select class="f" ${F}><option value="">${pk==='rx'?'Choose a Receiver…':pk==='tx'?'Nobody (optional)':'Choose a node…'}</option>${lost}${opts}</select>${want&&!ns.length?`<div class="pk-n">No ${pk==='rx'?'Receivers':'Transmitters'} on the board yet. Add one from the node list.</div>`:''}`;}
+ if(pk==='prop'||pk==='propall'){const m=nodeRef(n.p.target);if(!m)return`<select class="f" disabled><option>Pick the node first</option></select>`;
+  const L=propsOf(m,pk==='propall');const kk=pNorm(v);const has=L.some(x=>pNorm(x.k)===kk||pNorm(x.l)===kk);
+  return`<select class="f" ${F}><option value="">Choose a property…</option>${v&&!has?`<option value="${esc(v)}" selected>${esc(v)} (not found)</option>`:''}${L.map(x=>`<option value="${esc(x.k)}"${pNorm(x.k)===kk||pNorm(x.l)===kk?' selected':''}>${esc(x.l+'  ·  '+(TYN[x.t]||x.t)+(x.now!==''?'  ·  now '+scTx(x.now,14):''))}</option>`).join('')}</select>`;}
+ if(pk==='mode'){const pp=pickedProp(n),t=pp&&pp.t;const M=t==='bool'?['set','toggle']:t==='num'?['set','add','subtract']:t==='text'||t==='any'?['set','append']:['set'];
+  if(t==='trig')return`<span class="wired">Apply fires this trigger</span>`;
+  return`<select class="f" ${F}>${M.map(o=>`<option value="${o}"${o===(M.includes(v)?v:'set')?' selected':''}>${{set:'Set it to New value',toggle:'Flip it (on ↔ off)',add:'Add New value',subtract:'Subtract New value',append:'Add New value to the end'}[o]}</option>`).join('')}</select>`;}
+ if(pk==='val'){const pp=pickedProp(n);if(!pp)return`<input class="f" ${F} value="${esc(v??'')}" placeholder="Pick a property first">`;const t=pp.t,so=pp.s&&pp.s.o.s;
+  if(t==='trig')return`<span class="wired">Not needed: Apply fires ${esc(pp.l)}</span>`;
+  if(n.p.mode==='toggle')return`<span class="wired">Not needed when flipping</span>`;
+  if(so)return`<select class="f" ${F}>${so.map(o=>`<option${String(o)===String(v)?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  if(t==='bool'){const b=co(v,'bool');return`<select class="f" ${F} data-vt="bool"><option value="true"${b?' selected':''}>On</option><option value="false"${!b?' selected':''}>Off</option></select>`;}
+  if(t==='num')return`<input class="f" type="number" step="any" ${F} data-vt="num" value="${esc(v===''||v==null?0:co(v,'num'))}">`;
+  if(t==='color')return`<div class="cpk"><input type="color" ${F} value="${esc(co(v,'color'))}"><input class="f" ${F} data-hex value="${esc(co(v,'color'))}"></div>`;
+  return`<input class="f" ${F} value="${esc(v??'')}" placeholder="${esc(TYN[t]||'value')}">`;}
+ return null;}
+function fieldHTML(n,s,isCfg){const v=n.p&&s.k in n.p?n.p[s.k]:s.d;const id='f_'+s.k;if(s.o.pick){const h=pickHTML(n,s,v);if(h!=null)return h;}
  if(s.t==='trig')return`<button class="fire" data-fire="${esc(s.k)}">▶ Fire now</button>`;
  if(s.t==='ui')return`<span class="wired">Wire a UI Composer's Panel here</span>`;
  if(s.o.s)return`<select class="f" id="${id}" data-f="${esc(s.k)}">${s.o.s.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
@@ -1494,12 +1539,12 @@ function renderInsp(){const el=$('#insp');
  if(sel.size>1){el.innerHTML=`<div class="ik">Selection</div><div class="ih">${sel.size} nodes</div><p class="idesc">Package them into a reusable chip: wires that cross the edge become the chip's inputs and outputs.</p><div class="ibtns"><button class="hb on" data-act="chip">Make chip</button><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;return;}
  if(sel.size===1){const n=byId([...sel][0]);if(!n){sel.clear();return renderInsp();}const d=getDef(n);if(!d){el.innerHTML='<div class="ih">Missing chip</div><div class="ibtns"><button class="hb red" data-act="del">Delete</button></div>';return;}
   const io=ioOf(n,d),wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));const r=!editing&&root&&root.R.get(n.id);
-  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><div class="ntype">Node type: <b>${esc(d.n)}</b></div><div class="wid"><span title="Property Editors, Property Readers and other wireless nodes can find this node by its name above or by this ID.">Wireless ID</span><input class="f" data-wid value="${esc(sfId(n))}" placeholder="${esc(sfIdDef(n))}" aria-label="Wireless ID" spellcheck="false"><button class="hb" data-act="cpid" title="Copy the ID">Copy</button>${n.wid?`<button class="hb" data-act="widdef" title="Go back to ${esc(sfIdDef(n))}">Set to default</button>`:''}</div><p class="idesc">${esc(d.desc||'')}</p>`;
+  let h=`<div class="ik">${esc(CATS[d.cat])}</div><input class="f" data-label value="${esc(n.label||'')}" placeholder="${esc(d.n)}" aria-label="Node name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0"><div class="ntype">Node type: <b>${esc(d.n)}</b></div><div class="wid"><span title="This node's unique ID. Transmitters, Receivers, the Property Editor and the Property Reader list nodes by it, so they can reach this node with no wire.">Wireless ID</span><input class="f" data-wid value="${esc(sfId(n))}" placeholder="${esc(sfIdDef(n))}" aria-label="Wireless ID" spellcheck="false"><button class="hb" data-act="cpid" title="Copy the ID">Copy</button>${n.wid?`<button class="hb" data-act="widdef" title="Go back to ${esc(sfIdDef(n))}">Set to default</button>`:''}</div><p class="idesc">${esc(d.desc||'')}</p>`;
   if(d.chip)h+=`<div class="row"><label>Chip name</label><input class="f" data-chipname value="${esc(d.chip.name)}"></div><div class="ibtns"><button class="hb on" data-act="open">Open chip</button></div>`;
   h+=storeHTML(n,r);
   if(d.cfg.length)h+=`<div class="sec">Settings</div>`+d.cfg.map(s=>`<div class="row"><label title="${esc(s.o.h||'')}">${esc(lbl(s))}</label>${fieldHTML(n,s,1)}</div>`).join('');
   if(io.ins.length)h+=`<div class="sec">Inputs</div>`+io.ins.map(s=>`<div class="row t${s.t}"><label title="${esc(s.o.h||TYPES[s.t])}"><i></i>${esc(lbl(s))}</label>${wired.has(s.k)?`<span class="wired">wired${r&&s.t!=='trig'?` · now <b data-now="${esc(s.k)}">${esc(show(get(r,s.k),s.t))}</b>`:''}</span>`:fieldHTML(n,s)}</div>`).join('');
-  h+=`<details class="pnames"><summary>Property names for the Property Editor</summary><div>${io.ins.filter(s=>s.t!=='ui').map(s=>`<span><b>${esc(lbl(s))}</b> ${esc(s.k)}</span>`).join('')}${io.outs.filter(s=>s.t!=='trig').map(s=>`<span class="o"><b>${esc(lbl(s))}</b> ${esc(s.k)} · output</span>`).join('')}</div></details>`;
+  h+=`<details class="pnames"><summary>All properties of this node</summary><div>${io.ins.filter(s=>s.t!=='ui').map(s=>`<span><b>${esc(lbl(s))}</b> ${esc(s.k)}</span>`).join('')}${io.outs.filter(s=>s.t!=='trig').map(s=>`<span class="o"><b>${esc(lbl(s))}</b> ${esc(s.k)} · output</span>`).join('')}</div></details>`;
   if(io.outs.length)h+=`<div class="sec">Outputs</div><p class="idesc" style="margin-top:0">${io.outs.map(s=>`<span class="t${s.t}" style="color:var(--wc)">■</span> ${esc(lbl(s))}`).join(' &nbsp; ')}</p>`;
   h+=`<div class="ibtns"><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;el.innerHTML=h;return;}
  el.innerHTML=`<div class="ik">${editing?'Chip':'Project'}</div><input class="f" data-pname value="${esc(editing?P.chips[editing].name:P.name||'')}" aria-label="Name" style="font:700 20px Rajdhani,sans-serif;height:38px;margin:4px 0">
@@ -1603,8 +1648,8 @@ $('#insp').addEventListener('input',e=>{const t=e.target;
  if(t.matches('[data-label]')){if(editSnap){pushUndo(editSnap);editSnap=null;}n.label=t.value;rerenderNode(n);save();return;}
  if(t.matches('[data-chipname]')){const d=getDef(n);d.chip.name=t.value||'Chip';delete chipCache[d.chip.id];rerenderNode(n);renderLib();save();return;}
  if(!t.matches('[data-f]')||t.matches('[data-bool]'))return;const k=t.dataset.f,d=getDef(n),s=[...d.cfg,...ioOf(n,d).ins].find(x=>x.k===k);if(!s)return;
- let v=t.value;if(s.t==='num'){if(v===''||isNaN(+v))return;v=+v;}if(s.t==='color'){if(!/^#[0-9a-f]{6}$/i.test(v))return;const o=t.parentNode.querySelectorAll('input');o.forEach(x=>{if(x!==t)x.value=v;});}
- setProp(n,k,v);});
+ let v=t.value;if(s.t==='num'||t.dataset.vt==='num'){if(v===''||isNaN(+v))return;v=+v;}if(t.dataset.vt==='bool')v=v==='true';if(s.t==='color'||t.type==='color'||t.matches('[data-hex]')){if(!/^#[0-9a-f]{6}$/i.test(v))return;const o=t.parentNode.querySelectorAll('input');o.forEach(x=>{if(x!==t)x.value=v;});}
+ if(s.o.pick==='node'&&k==='target'&&n.p.target!==v){n.p.prop='';}setProp(n,k,v);if(s.o.pick&&t.tagName==='SELECT')renderInsp();});
 $('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&byId([...sel][0]);const a=t.closest('[data-act]');
  if(a){const act=a.dataset.act;if(act==='del')delSel();if(act==='chip')makeChip();if(act==='dup'){copySel();paste();}if(act==='open'&&n)openChip(getDef(n).chip.id);if(act==='back')closeChip();if(act==='widdef'&&n){pushUndo();delete n.wid;save();renderInsp();toast('Wireless ID is back to '+sfIdDef(n));}if(act==='cpid'&&n){const id=sfId(n);(navigator.clipboard?navigator.clipboard.writeText(id):Promise.reject()).then(()=>toast('Copied '+id),()=>toast('Wireless ID: '+id));}return;}
  if(!n)return;
@@ -2502,5 +2547,5 @@ loadProject(init&&init.g?init:EX.hello.make());
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
-window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList,scSVG,scGoal,get scPlay(){return scPlay}};
+window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList,renderInsp,scSVG,scGoal,get scPlay(){return scPlay}};
 }
