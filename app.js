@@ -1506,9 +1506,10 @@ function pickedProp(n){const m=nodeRef(n.p.target);if(!m)return null;const k=pNo
 function pickHTML(n,s,v){const pk=s.o.pick,F=`data-f="${esc(s.k)}"`;
  if(pk==='node'||pk==='rx'||pk==='tx'){const want=pk==='rx'?'RADIORX':pk==='tx'?'RADIOTX':null;const cur=nodeRef(v);
   const ns=G.nodes.filter(m=>m.id!==n.id&&(!want||m.type===want)&&!['NOTE'].includes(m.type)&&getDef(m));
-  const opts=ns.map(m=>{const d=getDef(m),id=sfId(m);return`<option value="${esc(id)}"${cur===m?' selected':''}>${esc((m.label||d.n)+'  ·  '+(m.label?d.n+'  ·  ':'')+id)}</option>`;}).join('');
-  const lost=v&&!cur?`<option value="${esc(v)}" selected>${esc(v)} (not found)</option>`:'';
-  return`<select class="f" ${F}><option value="">${pk==='rx'?'Choose a Receiver…':pk==='tx'?'Nobody (optional)':'Choose a node…'}</option>${lost}${opts}</select>${want&&!ns.length?`<div class="pk-n">No ${pk==='rx'?'Receivers':'Transmitters'} on the board yet. Add one from the node list.</div>`:''}`;}
+  const nm=m=>{const d=getDef(m);return`<b>${esc(m.label||d.n)}</b><small>${esc((m.label?d.n+' · ':'')+sfId(m))}</small>`;};
+  const none=pk==='rx'?'Choose a Receiver…':pk==='tx'?'Nobody (optional)':'Choose a node…';
+  const cap=cur?nm(cur):v?`<b>${esc(v)}</b><small>not found</small>`:`<b class="ph">${none}</b>`;
+  return`<div class="npk" data-npk="${esc(s.k)}"><button class="f npk-b" type="button">${cap}</button><div class="npk-l" hidden><div class="npk-i" data-v="">${esc(none)}</div>${ns.map(m=>`<div class="npk-i${cur===m?' on':''}" data-v="${esc(sfId(m))}" data-nid="${esc(m.id)}">${nm(m)}</div>`).join('')}</div></div>${want&&!ns.length?`<div class="pk-n">No ${pk==='rx'?'Receivers':'Transmitters'} on the board yet. Add one from the node list.</div>`:''}`;}
  if(pk==='prop'||pk==='propall'){const m=nodeRef(n.p.target);if(!m)return`<select class="f" disabled><option>Pick the node first</option></select>`;
   const L=propsOf(m,pk==='propall');const kk=pNorm(v);const has=L.some(x=>pNorm(x.k)===kk||pNorm(x.l)===kk);
   return`<select class="f" ${F}><option value="">Choose a property…</option>${v&&!has?`<option value="${esc(v)}" selected>${esc(v)} (not found)</option>`:''}${L.map(x=>`<option value="${esc(x.k)}"${pNorm(x.k)===kk||pNorm(x.l)===kk?' selected':''}>${esc(x.l+'  ·  '+(TYN[x.t]||x.t)+(x.now!==''?'  ·  now '+scTx(x.now,14):''))}</option>`).join('')}</select>`;}
@@ -1655,6 +1656,15 @@ $('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&b
  if(!n)return;
  if(t.matches('[data-bool]')){editSnap=snap();const v=!t.classList.contains('on');setProp(n,t.dataset.f,v);t.classList.toggle('on',v);t.textContent=v?'On':'Off';}
  if(t.matches('[data-fire]')){const r=!editing&&root.R.get(n.id);if(r){bump();const h=r.d.on[t.dataset.fire];h&&h(r.c);}}});
+// node picker: a custom list, so hovering a choice can light up that node on the board
+function npkHL(id){document.body.classList.toggle('pk-on',!!id);nodesEl.querySelectorAll('.node.pk-hl').forEach(x=>x.classList.remove('pk-hl'));if(id){const el=nodesEl.querySelector(`.node[data-id="${CSS.escape(id)}"]`);if(el)el.classList.add('pk-hl');}}
+function npkClose(){$('#insp').querySelectorAll('.npk-l').forEach(l=>l.hidden=true);npkHL(null);}
+$('#insp').addEventListener('click',e=>{const b=e.target.closest('.npk-b');if(b){const l=b.nextElementSibling,open=l.hidden;npkClose();l.hidden=!open;if(open){const on=l.querySelector('.on');on&&on.scrollIntoView({block:'nearest'});}e.stopPropagation();return;}
+ const it=e.target.closest('.npk-i');if(!it)return;e.stopPropagation();const n=sel.size===1&&byId([...sel][0]);const k=it.closest('.npk').dataset.npk;npkClose();if(!n)return;const v=it.dataset.v;
+ editSnap=snap();if(k==='target'&&n.p.target!==v)n.p.prop='';setProp(n,k,v);renderInsp();},true);
+$('#insp').addEventListener('mouseover',e=>{const it=e.target.closest('.npk-i');if(it)npkHL(it.dataset.nid||null);});
+$('#insp').addEventListener('mouseleave',()=>npkHL(null));
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.npk'))npkClose();},true);
 setInterval(()=>{if(sel.size!==1||editing||!root)return;const r=root.R.get([...sel][0]);if(!r)return;bump();for(const b of $('#insp').querySelectorAll('[data-now]')){const s=r.io.im[b.dataset.now];if(s){const x=show(get(r,s.k),s.t);if(b.textContent!==x)b.textContent=x;}}},200);
 
 /* ======================= POINTER ======================= */
