@@ -49,6 +49,6 @@ function win(){const w=new BrowserWindow({width:1440,height:900,minWidth:800,min
   webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
  mainWin=w;Menu.setApplicationMenu(null);w.loadFile(gameIndex());
  w.webContents.on('did-fail-load',()=>{const b=path.join(__dirname,'index.html');if(gameIndex()!==b){try{fs.unlinkSync(curFile());}catch(e){}w.loadFile(b);}});
- w.webContents.setWindowOpenHandler(({url,frameName})=>{if(frameName==='sfdisplay'&&(url===''||url==='about:blank'))return{action:'allow',overrideBrowserWindowOptions:{title:'Signal Foundry · Display',autoHideMenuBar:true,backgroundColor:'#000000',minWidth:240,minHeight:160}};if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
+ w.webContents.setWindowOpenHandler(({url,frameName})=>{if((frameName==='sfdisplay'||frameName.startsWith('sfdev-'))&&(url===''||url==='about:blank'))return{action:'allow',overrideBrowserWindowOptions:{title:'Signal Foundry',autoHideMenuBar:true,backgroundColor:'#000000',minWidth:240,minHeight:160}};if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
 if(process.platform==='win32')app.setAppUserModelId('com.signalfoundry.game');
 app.whenReady().then(win);app.on('window-all-closed',()=>app.quit());

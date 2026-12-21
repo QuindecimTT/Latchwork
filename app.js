@@ -285,7 +285,7 @@ function tgSet(r,v){if(!!r.st.on===!!v)return;r.st.on=!!v;fire(r,'changed');fire
 def('UISLD',{n:'UI Slider',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',180],['min','num',0],['max','num',100],['step','num',1],['color','color','#43d9ea'],VIS],cfg:[['initial','num',50]],outs:[['value','num'],['changed','trig']],desc:'A slider on the display.',
  init:c=>{c.st.v=c.n.p.initial??50;},val:{value:c=>c.st.v??0},
  ui:{make:id=>{const e=document.createElement('input');e.type='range';e.className='u-sl';e.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.v=+e.value;bump();fire(r,'changed');});return e;},
-  upd:(c,e,P)=>{place(c,e,P);e.min=c.get('min');e.max=c.get('max');e.step=c.get('step')||'any';sty(e,'accentColor',c.get('color'));if(document.activeElement!==e&&+e.value!==c.st.v)e.value=c.st.v;}}});
+  upd:(c,e,P)=>{place(c,e,P);e.min=c.get('min');e.max=c.get('max');e.step=c.get('step')||'any';sty(e,'accentColor',c.get('color'));if(e.ownerDocument.activeElement!==e&&+e.value!==c.st.v)e.value=c.st.v;}}});
 def('UITB',{n:'UI Text Box',cat:'ui',ins:[...UIC,['setText','text','',{l:'Text to set',h:'Text that Set puts into the box. Wire any text here.'}],['set','trig',undefined,{h:'Puts Text to set into the box.'}],['placeholder','text','Type here'],...XY(10,10),['w','num',200],['h','num',32],['clear','trig'],VIS],outs:[['text','text'],['submitted','trig',undefined,{l:'Enter pressed'}],['changed','trig']],
  desc:'A text field on the display. Enter fires Submitted.',on:{clear:c=>{c.st.t='';c.st.cl=1;},set:c=>{c.st.t=c.get('setText');c.st.sv=1;c.fire('changed');}},val:{text:c=>c.st.t||''},
  ui:{make:id=>{const e=document.createElement('input');e.className='u-tb';e.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.t=e.value;bump();fire(r,'changed');});e.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){const r=RT(id);if(r){bump();fire(r,'submitted');}}});return e;},
@@ -702,7 +702,7 @@ dv('TEXTIN',{n:'Text Box',w:200,ins:[['placeholder','text','Type here…'],['wid
  ui:{make:id=>{const e=mkEl('d-ti','<input type="text" spellcheck="false">');const i=e.firstChild;i.addEventListener('pointerdown',ev=>ev.stopPropagation());
    i.addEventListener('input',()=>{const r=RT(id);if(!r)return;r.st.t=i.value;bump();fire(r,'changed');});
    i.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){const r=RT(id);if(!r)return;r.st.s=i.value;bump();fire(r,'submitted');if(get(r,'submitClears')){i.value='';r.st.t='';fire(r,'changed');}}});return e;},
-  upd:(c,e,P)=>{place(c,e,P);const i=e.firstChild;sty(i,'width',Math.max(60,c.get('width'))+'px');if(i.placeholder!==c.get('placeholder'))i.placeholder=c.get('placeholder');i.disabled=!W.run;if(c.st.sync||(document.activeElement!==i&&i.value!==(c.st.t||''))){c.st.sync=0;i.value=c.st.t||'';}}}});
+  upd:(c,e,P)=>{place(c,e,P);const i=e.firstChild;sty(i,'width',Math.max(60,c.get('width'))+'px');if(i.placeholder!==c.get('placeholder'))i.placeholder=c.get('placeholder');i.disabled=!W.run;if(c.st.sync||(i.ownerDocument.activeElement!==i&&i.value!==(c.st.t||''))){c.st.sync=0;i.value=c.st.t||'';}}}});
 
 // ---- Selector switch: pick one of several positions
 const selL=c=>String(c.get('labels')||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,12);
@@ -798,7 +798,7 @@ dv('CHIN',{n:'Test Input',w:170,cfg:[['name','text','A'],['type','text','bool',o
    if(t==='bool'){e.classList.toggle('on',!!c.st.v);txt(b,c.st.v?'ON':'OFF');}
    else if(t==='trig'){txt(b,'PRESS');e.classList.toggle('on',performance.now()-(c.st.fl||0)<180);}
    else if(t==='num')txt(e.children[2].children[1],fmtN(+c.st.v||0));
-   else{const i=e.lastChild;if(document.activeElement!==i&&i.value!==String(c.st.v??''))i.value=String(c.st.v??'');}}}});
+   else{const i=e.lastChild;if(i.ownerDocument.activeElement!==i&&i.value!==String(c.st.v??''))i.value=String(c.st.v??'');}}}});
 dv('CHOUT',{n:'Test Output',w:170,cfg:[['name','text','Lamp'],['type','text','bool',opt('bool','num','text','trig')],['look','text','lamp',opt('lamp','value')]],
  io:n=>({ins:norm([['in',chT(n),undefined,{l:n.p.name||'Out'}]]),outs:[]}),
  desc:'A challenge output. The checker reads what you wire into it and compares it with the goal.',
@@ -1145,18 +1145,21 @@ function rebuild(){const old=root;root=new Inst(P.g,null,old&&old.R);if(old&&W.q
 function resetMachine(){envReset();worldReset();W.vars={};W.radio={};W.lists={};W.q=[];W.loop=0;root=null;rebuild();UIE.forEach(e=>e.remove());UIE.clear();bump();root.each(r=>{if(r.d.id==='START')fire(r,'go');});}
 
 /* ======================= DISPLAY ======================= */
-const dscr=$('#dscr'),UIE=new Map();let popWin=null;
+const dscr=$('#dscr'),UIE=new Map(),POPD=new Map();let popWin=null;
 function renderUI(){const dh=$('#disp').hidden&&!popWin;bump();const seen=new Set();const RQ=[];
  for(const r of root.R.values()){const u=r.d.ui;if(!u)continue;const id=r.n.id;
-  if(isBoardDev(r.d)){const nd=editing?null:nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(!nd)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
-   if(e.parentNode!==nd)nd.appendChild(e);try{u.upd(r.c,e,{board:true});}catch(err){}
+  if(isBoardDev(r.d)){const nd=editing?null:nodesEl.querySelector(`[data-id="${id}"] .devhost`);const pp=POPD.get(id);if(!nd&&!pp)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
+   const hh=pp?popSync(id,pp,r):nd;if(e.parentNode!==hh)hh.appendChild(e);try{u.upd(r.c,e,{board:true});}catch(err){}
+   if(nd)popHold(nd,id,!!pp);
+   if(pp){if(nd)RQ.push([id,nd]);continue;}
    RQ.push([id,e]);
    const n=byId(id);if(n){const L=layout.get(id),bw=Math.ceil(e.offsetWidth)+20,bh=Math.ceil(e.offsetHeight)+8;const nw=bw>r.d.w?bw:0;if(L&&(Math.abs((n.bw||0)-nw)>3||Math.abs((n.bh||80)-bh)>3)){n.bw=nw;n.bh=bh;rerenderNode(n);renderWires();}}continue;}
   if(dh)continue;seen.add(id);let e=UIE.get(id);if(!e){e=u.make(id);e.classList.add('u');e._id=id;UIE.set(id,e);}
   const pid=co(get(r,'parent'),'ui');let host=dscr,flow=false;if(pid&&pid!==id){const pe=UIE.get(pid),pr=root.R.get(pid);if(pe&&pr&&pr.d.id==='UIPANEL'&&!e.contains(pe)){host=pe._box;flow=get(pr,'layout')!=='free';}}
   if(e.parentNode!==host)host.appendChild(e);try{u.upd(r.c,e,{flow});}catch(err){}}
  const RR=new Map();for(const[id,e]of RQ){const n=byId(id);if(!n||n.min)continue;let ox=0,oy=0,el=e;while(el&&!el.classList.contains('node')){ox+=el.offsetLeft;oy+=el.offsetTop;el=el.offsetParent;}if(el)RR.set(id,{x:n.x+ox,y:n.y+oy,w:e.offsetWidth,h:e.offsetHeight});}WLD.rects=RR;
- for(const[id,e]of UIE)if(!seen.has(id)){if(!dh||isBoardDev(RT(id)?.d)){e.remove();UIE.delete(id);}}}
+ for(const[id,e]of UIE)if(!seen.has(id)){if(!dh||isBoardDev(RT(id)?.d)){e.remove();UIE.delete(id);}}
+ for(const id of [...POPD.keys()])if(!root.R.has(id))devBack(id,true);}
 let keysOn=false;
 const keyName=e=>e.code==='Space'?'Space':e.key.length===1?e.key.toUpperCase():e.key;
 function keyEv(e,down){const k=keyName(e);let hit=GAMEKEYS.has(e.code)&&root&&(()=>{let f=false;root.each(r=>{if(r.d.id==='PLAYER')f=true;});return f;})();root.each(r=>{if(r.d.id!=='KEY')return;const want=String(get(r,'key')).trim();if(want.toUpperCase()!==k.toUpperCase()&&want!==e.code)return;hit=true;if(down&&r.st.h)return;r.st.h=down?1:0;bump();fire(r,down?'pressed':'released');});return hit;}
@@ -1684,7 +1687,7 @@ setInterval(()=>{if(sel.size!==1||editing||!root)return;const r=root.R.get([...s
 function nodeTargets(nid){if(nid&&!sel.has(nid))selectOnly(nid);return G.nodes.filter(n=>sel.has(n.id));}
 function openCtx(cx,cy,nid){closeCtx();const el=$('#ctx'),r=$('#mid').getBoundingClientRect();let h='';
  if(nid&&byId(nid)){const ns=nodeTargets(nid),many=ns.length>1,allOff=ns.every(n=>n.off),allMin=ns.every(n=>n.min);const sfx=many?` (${ns.length})`:'';
-  h=`<b>${many?ns.length+' nodes':esc(ns[0].label||getDef(ns[0])?.n||'Node')}</b>${isTouchUI()&&!many?'<button data-cx="edit">Edit properties</button>':''}${isTouchUI()?'<button data-cx="selm">Select more…</button>':''}<button data-cx="dup">Duplicate${sfx}<small>Ctrl D</small></button><button data-cx="min">${allMin?'Expand':'Collapse'}${sfx}<small>dbl-click title</small></button><button data-cx="off">${allOff?'Enable':'Disable'}${sfx}</button>${many?`<button data-cx="chip">Make chip<small>Ctrl G</small></button>`:''}<button data-cx="del" class="dz">Delete${sfx}<small>Del</small></button>`;}
+  h=`<b>${many?ns.length+' nodes':esc(ns[0].label||getDef(ns[0])?.n||'Node')}</b>${isTouchUI()&&!many?'<button data-cx="edit">Edit properties</button>':''}${isTouchUI()?'<button data-cx="selm">Select more…</button>':''}<button data-cx="dup">Duplicate${sfx}<small>Ctrl D</small></button><button data-cx="min">${allMin?'Expand':'Collapse'}${sfx}<small>dbl-click title</small></button><button data-cx="off">${allOff?'Enable':'Disable'}${sfx}</button>${!many&&!editing&&canPop(RT(ns[0].id)?.d)?(POPD.has(ns[0].id)?'<button data-cx="popb">Bring back to board</button>':'<button data-cx="pop">Open in its own window<small>drag off edge</small></button>'):''}${many?`<button data-cx="chip">Make chip<small>Ctrl G</small></button>`:''}<button data-cx="del" class="dz">Delete${sfx}<small>Del</small></button>`;}
  else{const p=toWorld(cx,cy);el._p=p;h=`<b>Board</b><button data-cx="add">Add node…<small>Space</small></button>${clipB?'<button data-cx="paste">Paste<small>Ctrl V</small></button>':''}<button data-cx="region">Add region</button><button data-cx="fit">Fit view<small>F</small></button>`;}
  el.innerHTML=h;el.classList.add('on');el.style.left=clamp(cx-r.left,4,r.width-210)+'px';el.style.top=clamp(cy-r.top,4,r.height-el.offsetHeight-6)+'px';el._c=[cx,cy];}
 function closeCtx(){const el=$('#ctx');if(el)el.classList.remove('on');}
@@ -1719,7 +1722,7 @@ stage.addEventListener('pointerdown',e=>{const t=e.target;
  drag={k:'box',sx:e.clientX,sy:e.clientY,p0:p,add:e.shiftKey||e.ctrlKey||e.metaKey||selMode};});
 window.addEventListener('pointermove',e=>{if(!drag)return;
  if(drag.k==='pan'){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;setView();}
- else if(drag.k==='node'){const p=toWorld(e.clientX,e.clientY);drag.moved=true;for(const o of drag.o){o.n.x=p.x-o.dx;o.n.y=p.y-o.dy;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}if(drag.wp.length){const o=drag.o[0];shiftPts(drag.wp,o.n.x-o.x0,o.n.y-o.y0);}renderWires();}
+ else if(drag.k==='node'){const p=toWorld(e.clientX,e.clientY);drag.moved=true;{const one=drag.o.length===1&&RT(drag.o[0].n.id),ok=one&&canPop(one.d);popHintShow(outside(e)?(ok?'Let go to give '+(drag.o[0].n.label||one.d.n)+' its own window':drag.o.length>1?'Drag one device at a time to give it its own window':'Only devices like lamps, screens and buttons can get their own window'):'');}for(const o of drag.o){o.n.x=p.x-o.dx;o.n.y=p.y-o.dy;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}if(drag.wp.length){const o=drag.o[0];shiftPts(drag.wp,o.n.x-o.x0,o.n.y-o.y0);}renderWires();}
  else if(drag.k==='wire'){drag.pt=toWorld(e.clientX,e.clientY);renderWires();}
  else if(drag.k==='wgrab'&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6){const g=drag,before=snap();G.wires=G.wires.filter(x=>x!==g.w);selW=null;changed();
   drag=g.near==='t'?{k:'wire',from:g.w.f,t:g.ta,anchor:g.pa,pt:toWorld(e.clientX,e.clientY),before}:{k:'wire',to:g.w.t,t:g.tz,anchor:g.pz,pt:toWorld(e.clientX,e.clientY),before};renderWires();}
@@ -1733,6 +1736,8 @@ window.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;s
  if(d.k==='pan'&&d.btn===2&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<5){openCtx(e.clientX,e.clientY,d.nid);return;}
  if(d.k==='wpt'){if(d.moved){pushUndo(d.before);save();}else{selW=d.w.id;sel.clear();nodesEl.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));renderInsp();}renderWires();}
  if(d.k==='wgrab'||d.k==='wbend'){selW=d.w.id;sel.clear();nodesEl.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));renderWires();renderInsp();}
+ if(d.k==='node')popHintShow('');
+ if(d.k==='node'&&d.moved&&d.o.length===1&&outside(e)&&canPop(RT(d.o[0].n.id)?.d)){const o=d.o[0];o.n.x=o.x0;o.n.y=o.y0;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}if(d.wp.length)shiftPts(d.wp,0,0);renderNodes();renderWires();devPop(o.n.id,e.screenX,e.screenY);return;}
  if(d.k==='node'&&d.moved){for(const o of d.o){o.n.x=Math.round(o.n.x/10)*10;o.n.y=Math.round(o.n.y/10)*10;if(o.el){o.el.style.left=o.n.x+'px';o.el.style.top=o.n.y+'px';}}if(d.wp.length){const o=d.o[0];shiftPts(d.wp,o.n.x-o.x0,o.n.y-o.y0);}pushUndo(d.before);renderWires();save();}
  if(d.k==='reg'&&d.moved){const sx=Math.round(d.r.x/10)*10-d.r.x,sy=Math.round(d.r.y/10)*10-d.r.y;d.r.x+=sx;d.r.y+=sy;for(const o of d.o){o.n.x+=sx;o.n.y+=sy;}shiftPts(d.wp,d.r.x-d.rx,d.r.y-d.ry);pushUndo(d.before);renderNodes();renderWires();save();}
  if(d.k==='rres'){d.r.w=Math.round(d.r.w/10)*10;d.r.h=Math.round(d.r.h/10)*10;pushUndo(d.before);renderRegions();save();}
@@ -1784,7 +1789,7 @@ $('#bDisp').onclick=()=>{if(popWin&&!popWin.closed){popWin.close();popBack();ret
 $('#dHide').onclick=()=>{PR.disp.hidden=true;placeDisp();save();};
 // ---- Pop the Display out into its own window
 function popBack(){if(!popWin)return;popWin=null;if(dscr.ownerDocument!==document||!dscr.isConnected||dscr.parentNode!==disp){$('#dh').after(dscr);}placeDisp();}
-function popOut(){if(popWin&&!popWin.closed){popWin.focus();return;}let w=null;try{w=window.open('','sfdisplay','width='+Math.max(320,dscr.clientWidth||600)+',height='+Math.max(240,dscr.clientHeight||380));}catch(e){}
+function popOut(sx,sy){if(popWin&&!popWin.closed){popWin.focus();return;}let w=null;try{w=window.open('','sfdisplay','width='+Math.max(320,dscr.clientWidth||600)+',height='+Math.max(240,dscr.clientHeight||380)+(sx!=null?',left='+Math.round(sx)+',top='+Math.round(sy):''));}catch(e){}
  if(!w){toast('The pop-out window was blocked. Allow pop-ups for this page, or use the desktop app.');return;}
  let d;try{d=w.document;d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Signal Foundry · Display</title></head><body></body></html>');d.close();}catch(e){try{w.close();}catch(x){}toast('This page is not allowed to open its own windows here. The desktop app supports pop-out.');return;}
  const th=document.documentElement.dataset.theme;if(th)d.documentElement.dataset.theme=th;
@@ -1797,7 +1802,59 @@ function popOut(){if(popWin&&!popWin.closed){popWin.focus();return;}let w=null;t
  const chk=setInterval(()=>{if(w.closed){clearInterval(chk);if(popWin===w)popBack();}},500);
  toast('The Display is in its own window now. Close that window to bring it back.');}
 window.addEventListener('beforeunload',()=>{try{popWin&&popWin.close();}catch(e){}});
-$('#dPop').onclick=popOut;
+$('#dPop').onclick=()=>popOut();
+/* ===== v6.10: drag a device (or the Display) past the edge of the window to give it its own window ===== */
+const NOPOP=new Set(['SCENE','CHIN','CHOUT','PLAYER','COIN','SPIKES','ENEMY','GOAL','CHECKPT','ZONE','PLATFORM','BIN','PLATE','LASER','BUMPER','DROPPER','MAGNET']);
+const canPop=d=>isBoardDev(d)&&!NOPOP.has(d.id);
+const outside=e=>e.clientX<=2||e.clientY<=2||e.clientX>=innerWidth-3||e.clientY>=innerHeight-3;
+const popHint=document.createElement('div');popHint.id='popHint';document.body.appendChild(popHint);
+function popHintShow(t){if(t){popHint.textContent=t;popHint.classList.add('on');}else popHint.classList.remove('on');}
+function popHold(nd,id,on){let h=nd.querySelector(':scope>.pophold');if(!on){if(h)h.remove();return;}
+ if(!h){h=document.createElement('div');h.className='pophold';h.innerHTML='<b>⧉</b><span>In its own window</span><button data-popback>Bring back</button>';nd.appendChild(h);h.querySelector('button').onclick=ev=>{ev.stopPropagation();devBack(id);};h.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))ev.stopPropagation();});}}
+function popDoc(w,title,css){const d=w.document;d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title></head><body></body></html>');d.close();
+ const th=document.documentElement.dataset.theme;if(th)d.documentElement.dataset.theme=th;
+ for(const st of document.querySelectorAll('style,link[rel=stylesheet]'))d.head.appendChild(d.importNode(st,true));
+ const c=d.createElement('style');c.textContent=css;d.head.appendChild(c);
+ const kd=e=>{if(e.target.closest&&e.target.closest('input,textarea,select'))return;KH.add(e.code);if(keyEv(e,true))e.preventDefault();},ku=e=>{KH.delete(e.code);keyEv(e,false);};
+ w.addEventListener('keydown',kd);w.addEventListener('keyup',ku);w.addEventListener('blur',()=>KH.clear());return d;}
+function devPop(id,sx,sy){const r=RT(id),n=byId(id);if(!r||!n||!canPop(r.d))return false;const old=POPD.get(id);if(old&&!old.w.closed){old.w.focus();return true;}
+ const src=nodesEl.querySelector(`.node[data-id="${id}"]`),ew=Math.max(280,(src&&src.offsetWidth||200)+110),eh=Math.max(220,(src&&src.offsetHeight||160)+110);
+ let w=null;try{w=window.open('','sfdev-'+id,'width='+ew+',height='+eh+(sx!=null?',left='+Math.round(sx-ew/2)+',top='+Math.round(sy-20):''));}catch(x){}
+ if(!w){toast('The new window was blocked. Allow pop-ups for this page, or use the desktop app.');return false;}
+ let d;try{d=popDoc(w,(n.label||r.d.n)+' · Signal Foundry','html,body{margin:0;height:100%;overflow:hidden}body{background-color:var(--stage);background-image:radial-gradient(circle,var(--dot) 1.2px,transparent 1.6px);background-size:24px 24px;color:var(--ink);font:13px system-ui,sans-serif}.pwrap{position:fixed;inset:0;display:flex;align-items:safe center;justify-content:safe center;overflow:auto;padding:36px 30px 30px;box-sizing:border-box;z-index:1}.pwrap>.node{position:relative!important;left:0!important;top:0!important;flex:none;cursor:default}.pwrap>.node .nh{cursor:default}.pglow{position:fixed;pointer-events:none;border-radius:50%;display:none;z-index:0}.pback{position:fixed;top:8px;right:8px;z-index:5;font:600 12px system-ui;border:1px solid var(--ln);background:var(--p2);color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;box-shadow:0 4px 12px #0005}');}
+ catch(x){try{w.close();}catch(y){}toast('This page is not allowed to open its own windows here. The desktop app supports it.');return false;}
+ d.body.innerHTML='<div class="pglow"></div><div class="pwrap"></div><button class="pback">Back to board</button>';
+ d.body.classList.toggle('stopped',!W.run);d.body.querySelector('.pback').onclick=()=>devBack(id);
+ const P_={w,wrap:d.body.querySelector('.pwrap'),glow:d.body.querySelector('.pglow'),host:null,src:null,card:null};P_.host=P_.wrap;POPD.set(id,P_);
+ w.addEventListener('pagehide',()=>{if(POPD.get(id)===P_)devBack(id,true);});
+ P_.chk=setInterval(()=>{if(w.closed&&POPD.get(id)===P_)devBack(id,true);},500);
+ bump();renderUI();
+ setTimeout(()=>{try{if(w.closed||!P_.card)return;const dx=P_.card.offsetWidth+70-w.innerWidth,dy=P_.card.offsetHeight+76-w.innerHeight;if(dx>0||dy>0)w.resizeBy(Math.max(0,dx),Math.max(0,dy));}catch(x){}},150);
+ toast((n.label||r.d.n)+' is in its own window now. Its wires still work. Close that window to bring it back.');return true;}
+// Keep the popped-out copy of the node card in step with the real one on the board, and draw its light or heat.
+function popSync(id,pp,r){let d;try{d=pp.w.document;}catch(x){return pp.host;}const src=editing?null:nodesEl.querySelector(`.node[data-id="${id}"]`);
+ if(src&&pp.src!==src){pp.src=src;const cl=d.importNode(src,true);cl.classList.remove('sel','pk-hl');cl.removeAttribute('data-id');const ph=cl.querySelector('.pophold');if(ph)ph.remove();
+  const dh=cl.querySelector('.devhost');if(dh)dh.textContent='';if(pp.card)pp.card.replaceWith(cl);else pp.wrap.appendChild(cl);pp.card=cl;pp.host=dh||pp.wrap;
+  pp.sp=[...src.querySelectorAll('.pin')];pp.cp=[...cl.querySelectorAll('.pin')];pp.su=[...src.querySelectorAll('.nh,.nh *')];pp.cu=[...cl.querySelectorAll('.nh,.nh *')];}
+ if(src&&pp.card){const k=src.className.replace(/\b(sel|pk-hl)\b/g,'').trim();if(pp.card.className!==k)pp.card.className=k;
+  for(let i=0;i<pp.sp.length;i++){const a=pp.sp[i],b=pp.cp[i];if(!b)continue;if(b.className!==a.className)b.className=a.className;
+   const as=a.querySelector('.sk'),bs=b.querySelector('.sk');if(as&&bs&&bs.className!==as.className)bs.className=as.className;
+   const au=a.querySelector('u'),bu=b.querySelector('u');if(au&&bu){if(bu.textContent!==au.textContent)bu.textContent=au.textContent;if(bu.className!==au.className)bu.className=au.className;}}}
+ let col=null,I=0,R=0;
+ if(W.run&&r.d.id==='LAMP'&&get(r,'on')){I=clamp(+get(r,'brightness')||0,0,2);R=Math.max(20,+get(r,'range')||0);col=co(get(r,'color'),'color');}
+ else if(W.run&&r.d.id==='HEATER'&&get(r,'power')){I=clamp((+get(r,'heat')||0)/8,0,.9);R=Math.max(20,+get(r,'range')||0);col='#ff5a2a';}
+ const g=pp.glow,e=UIE.get(id);
+ if(!col||I<=0||!e||!e.isConnected||e.ownerDocument!==d){if(g.style.display!=='none')g.style.display='none';}
+ else{const b=e.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
+  Object.assign(g.style,{display:'block',left:(cx-R)+'px',top:(cy-R)+'px',width:2*R+'px',height:2*R+'px',opacity:String(Math.min(1,I)),
+   background:`radial-gradient(circle closest-side,color-mix(in srgb,${col} 55%,transparent) 0%,color-mix(in srgb,${col} 18%,transparent) 35%,transparent 100%)`});}
+ return pp.host;}
+function devBack(id,quiet){const P_=POPD.get(id);if(!P_)return;POPD.delete(id);clearInterval(P_.chk);const e=UIE.get(id);if(e){e.remove();UIE.delete(id);}try{if(!P_.w.closed)P_.w.close();}catch(x){}
+ const nd=nodesEl.querySelector(`[data-id="${id}"] .devhost`);if(nd)popHold(nd,id,false);bump();renderUI();}
+window.addEventListener('beforeunload',()=>{for(const P_ of POPD.values())try{P_.w.close();}catch(e){}});
+new MutationObserver(()=>{const th=document.documentElement.dataset.theme,st=document.body.classList.contains('stopped');
+ const ws=[...POPD.values()].map(p=>p.w);if(popWin)ws.push(popWin);for(const w of ws){try{if(w.closed)continue;const d=w.document;if(th)d.documentElement.dataset.theme=th;else delete d.documentElement.dataset.theme;d.body.classList.toggle('stopped',st);}catch(e){}}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme'],subtree:false});
+new MutationObserver(()=>{const st=document.body.classList.contains('stopped');for(const p of POPD.values())try{p.w.document.body.classList.toggle('stopped',st);}catch(e){}}).observe(document.body,{attributes:true,attributeFilter:['class']});
 
 $('#dMax').onclick=()=>{disp.classList.toggle('max');$('#dMax').textContent=disp.classList.contains('max')?'Shrink':'Expand';};
 function setKeys(v){if(!v&&playing){setPlay(false);return;}keysOn=v;$('#dFocus').classList.toggle('on',v);dscr.classList.toggle('focus',v);if(v)toast('Keys go to the machine now. Press Esc to give them back to the editor.');}
@@ -1816,8 +1873,9 @@ dscr.addEventListener('pointerup',adEnd);dscr.addEventListener('pointercancel',a
 let dd=null;
 $('#dh').addEventListener('pointerdown',e=>{if(e.target.closest('button')||disp.classList.contains('max'))return;const r=disp.getBoundingClientRect(),m=$('#mid').getBoundingClientRect();dd={k:'m',sx:e.clientX,sy:e.clientY,x:r.left-m.left,y:r.top-m.top};e.preventDefault();});
 $('#drs').addEventListener('pointerdown',e=>{dd={k:'r',sx:e.clientX,sy:e.clientY,w:disp.offsetWidth,h:disp.offsetHeight};e.preventDefault();e.stopPropagation();});
-window.addEventListener('pointermove',e=>{if(!dd)return;const m=$('#mid').getBoundingClientRect();if(dd.k==='m'){PR.disp.x=clamp(dd.x+e.clientX-dd.sx,-disp.offsetWidth+80,m.width-80);PR.disp.y=clamp(dd.y+e.clientY-dd.sy,0,m.height-30);}else{PR.disp.w=Math.max(200,dd.w+e.clientX-dd.sx);PR.disp.h=Math.max(140,dd.h+e.clientY-dd.sy);}placeDisp();});
-window.addEventListener('pointerup',()=>{if(dd){dd=null;save();}});
+window.addEventListener('pointermove',e=>{if(!dd)return;const m=$('#mid').getBoundingClientRect();if(dd.k==='m'){popHintShow(outside(e)?'Let go to give the Display its own window':'');PR.disp.x=clamp(dd.x+e.clientX-dd.sx,-disp.offsetWidth+80,m.width-80);PR.disp.y=clamp(dd.y+e.clientY-dd.sy,0,m.height-30);}else{PR.disp.w=Math.max(200,dd.w+e.clientX-dd.sx);PR.disp.h=Math.max(140,dd.h+e.clientY-dd.sy);}placeDisp();});
+window.addEventListener('pointerup',e=>{if(dd){const k=dd.k;dd=null;popHintShow('');if(k==='m'&&outside(e)){PR.disp.x=null;placeDispSafe();popOut(e.screenX-200,e.screenY-20);}save();}});
+function placeDispSafe(){const m=$('#mid').getBoundingClientRect();if(PR.disp.x==null){PR.disp.x=Math.max(0,m.width-PR.disp.w-20);PR.disp.y=60;}placeDisp();}
 const DESK=window.sfDesktop||null;let pm=null;
 function pauseMenu(msg){if(!pm){pm={wasRun:W.run};setRun(false);}
  modal(`<h2>Paused</h2><p class="pmv" id="pmVer">${DESK?'Signal Foundry desktop':'Signal Foundry · web version'}</p>${msg?`<p class="pmm">${esc(msg)}</p>`:''}
@@ -1861,7 +1919,7 @@ ${DESK?'<p style="margin-bottom:4px">Saved files</p><div class="plist" id="pfile
 $('#bProj').onclick=()=>projModal();
 const _pm0=projModal;projModal=function(msg){_pm0(msg);if(DESK)DESK.listProjects().then(l=>{const e=$('#pfiles');if(e)e.innerHTML=l.map(f=>`<div><span>${esc(f.name)}</span><button data-pa="file" data-k="${esc(f.file)}">Load</button></div>`).join('')||'<div><span style="color:var(--dim)">No files yet. Save from the pause menu (Esc).</span></div>';}).catch(()=>{});};
 $('#bMenu').onclick=()=>pauseMenu();
-$('#ctx').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;const k=b.dataset.cx,el=$('#ctx');closeCtx();if(k==='edit'){openSheet('insp');return;}if(k==='selm'){setSelMode(true);return;}const ns=G.nodes.filter(n=>sel.has(n.id));
+$('#ctx').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;const k=b.dataset.cx,el=$('#ctx');closeCtx();if(k==='edit'){openSheet('insp');return;}if(k==='selm'){setSelMode(true);return;}const ns=G.nodes.filter(n=>sel.has(n.id));if(k==='pop'&&ns[0]){devPop(ns[0].id);return;}if(k==='popb'&&ns[0]){devBack(ns[0].id);return;}
  if(k==='dup'){copySel();paste();}else if(k==='del')delSel();else if(k==='min')toggleNodes(ns,'min');else if(k==='off')toggleNodes(ns,'off');else if(k==='chip')makeChip();
  else if(k==='add')openQA(el._c[0],el._c[1]);else if(k==='paste')paste(el._p);else if(k==='region')addNode('REGION',el._p.x,el._p.y);else if(k==='fit')fit();});
 nodesEl.addEventListener('dblclick',e=>{const h=e.target.closest('.nh');if(!h||e.target.closest('button'))return;const n=byId(h.closest('.node').dataset.id);if(n)toggleNodes([n],'min');});
@@ -2739,7 +2797,7 @@ ${gFig(gBoard(560,150,gNode(20,40,120,'Lever',[],[['On','bool','on',1]],{h:48})+
 <p><b>Send value</b> is a second input that applies whatever arrives right away, but only if it is the right type. Wrong data is refused, <b>Wrong type</b> fires and <b>Problem</b> says why. The <b>Property Reader</b> works the other way round: pick a node and a property, and Value always holds it.</p>`},
 {id:'display',g:'Advanced',t:'The Display and UI nodes',b:()=>`
 <p>Nodes in the <b>UI</b> group (Button, Label, Slider, Text Box and more) appear on the <b>Display</b>, a separate screen. Open it with <b>Display</b> in the top bar.</p>
-<table class="gtab"><tr><th>Display button</th><th>What it does</th></tr><tr><td>Arrange</td><td>Drag things on the Display to place them exactly.</td></tr><tr><td>Keys</td><td>Sends your keyboard to On Key nodes, for games. Esc turns it off.</td></tr><tr><td>Pop out</td><td>Moves the Display into its own window, which you can put on another monitor.</td></tr><tr><td>Expand</td><td>Makes the Display fill the board area.</td></tr></table>
+<table class="gtab"><tr><th>Display button</th><th>What it does</th></tr><tr><td>Arrange</td><td>Drag things on the Display to place them exactly.</td></tr><tr><td>Keys</td><td>Sends your keyboard to On Key nodes, for games. Esc turns it off.</td></tr><tr><td>Pop out</td><td>Moves the Display into its own window, which you can put on another monitor. Dragging the Display's title bar past the edge of the app does the same. Devices work this way too: drag a lamp, screen, button or dial off the edge, or right-click it and choose Open in its own window. Its wires keep working, and a dashed placeholder marks its spot on the board.</td></tr><tr><td>Expand</td><td>Makes the Display fill the board area.</td></tr></table>
 <p>To group UI nodes, wire their violet <b>UI</b> output into a <b>UI Composer</b>'s Panel input and set its layout to row, column or grid. Composers can go inside other Composers.</p>
 <p>Devices (Lamp, Lever, Door, Fan, Gauge…) are different: they live on the board itself, not on the Display, and the World group adds physics such as balls, platforms and conveyors. In Play mode the board becomes the game screen.</p>`},
 {id:'world',g:'Advanced',t:'Devices, the world and the game kit',b:()=>`
@@ -2790,5 +2848,5 @@ loadProject(init&&init.g?init:EX.hello.make());
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
-window.__sf={get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList,renderInsp,guideOpen,scSVG,scGoal,get scPlay(){return scPlay}};
+window.__sf={devPop,devBack,POPD,get drag(){return drag},D,WLD,get P(){return P},get root(){return root},W,loadProject,EX,fire,get,pull,bump,rebuild,makeChip,sel,openChip,closeChip,get G(){return G},CHAL,startChal,runChal,chList,renderInsp,guideOpen,scSVG,scGoal,get scPlay(){return scPlay}};
 }
