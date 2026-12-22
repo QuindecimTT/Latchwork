@@ -1,7 +1,7 @@
 {
   "name": "signal-foundry",
   "productName": "Signal Foundry",
-  "version": "6.10.1",
+  "version": "6.11.0",
   "description": "A sandbox node editor: wire logic gates, clocks, variables and UI into working machines.",
   "main": "main.js",
   "author": "QuindecimTT",
