@@ -22,7 +22,8 @@ function co(v,t){switch(t){
  case'color':if(typeof v==='string'){const x=v.trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(x))return x;if(/^#[0-9a-f]{3}$/.test(x))return'#'+x[1]+x[1]+x[2]+x[2]+x[3]+x[3];if(CNAME[x])return CNAME[x];}if(typeof v==='number'){const g=clamp(v,0,255);return rgbHex(g,g,g);}if(typeof v==='boolean')return v?'#ffffff':'#000000';return'#000000';
  case'ui':return v==null?'':String(v);
  default:return v;}}
-const okLink=(a,b)=>a===b||(a!=='trig'&&b!=='trig'&&a!=='ui'&&b!=='ui');
+// a value (round socket) may also drive an arrow input: it fires each time the value switches on
+const okLink=(a,b)=>a===b||(b==='trig'&&a!=='ui')||(a!=='trig'&&b!=='trig'&&a!=='ui'&&b!=='ui');
 const show=(v,t)=>{if(t==='trig')return'';if(v===undefined)return'';if(t==='bool'||typeof v==='boolean')return co(v,'bool')?'on':'off';if(t==='text'||typeof v==='string'){const s=String(v);return t==='color'?s:'"'+(s.length>14?s.slice(0,13)+'…':s).replace(/\n/g,' ')+'"';}if(typeof v==='number')return fmtN(v);return'';};
 
 /* ======================= SCRIPT LANGUAGE ======================= */
@@ -1450,9 +1451,10 @@ const W={vars:{},lists:{},stamp:1,depth:0,q:[],now:0,run:true,loop:0};
 const bump=()=>{W.stamp++;};
 class Inst{constructor(g,host,prev,depth=0){this.g=g;this.host=host;this.R=new Map();
  for(const n of g.nodes){if(n.off)continue;const d=getDef(n);if(!d)continue;const o=prev&&prev.get(n.id);const r={n,d,io:ioOf(n,d),st:o&&o.d===d?o.st:{},iw:{},ow:{},memo:{},ms:0,last:{},busy:{},inst:this,fl:{}};r.c=mkc(r);this.R.set(n.id,r);}
- for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;if(!z.iw[w.t[1]])z.iw[w.t[1]]=[a,w.f[1],w];(z.iwl||(z.iwl={}))[w.t[1]]=[...(z.iwl&&z.iwl[w.t[1]]||[]),[a,w.f[1],w]];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);}
+ for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;if(!z.iw[w.t[1]])z.iw[w.t[1]]=[a,w.f[1],w];(z.iwl||(z.iwl={}))[w.t[1]]=[...(z.iwl&&z.iwl[w.t[1]]||[]),[a,w.f[1],w]];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);if(z.io.im[w.t[1]].t==='trig'&&a.io.om[w.f[1]].t!=='trig')(this.edges||(this.edges=[])).push([a,w.f[1],z,w.t[1],w]);}
  for(const r of this.R.values()){if(!r.st.__i){r.st.__i=1;try{r.d.init&&r.d.init(r.c);}catch(e){}}if(r.d.chip&&depth<12)r.st.sub=new Inst(r.d.chip.g,r,r.st.sub&&r.st.sub.R,depth+1);}}
- frame(dt){for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
+ frame(dt){if(this.edges)for(const[a,k,z,ik,w]of this.edges){let v;try{v=!!co(pull(a,k),'bool');}catch(e){continue;}const p=w._pv;w._pv=v;if(v&&p===false){w._t=performance.now();bump();const h=z.d.on[ik];if(h&&W.depth<300){W.depth++;try{h(z.c);}catch(e){}finally{W.depth--;}}}}
+ for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
  each(f){for(const r of this.R.values()){f(r);if(r.st.sub)r.st.sub.each(f);}}}
 function mkc(r){return{r,n:r.n,get st(){return r.st;},get:k=>get(r,k),fire:k=>fire(r,k),wired:k=>!!r.iw[k]};}
 function get(r,k){const s=r.io.im[k];if(!s)return undefined;const ov=r.st.__ov;if(ov&&k in ov)return co(ov[k],s.t);const w=r.iw[k];let v;if(w&&s.t==='bool'&&r.iwl&&r.iwl[k].length>1)return r.iwl[k].some(x=>co(pull(x[0],x[1]),'bool'));if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
@@ -3087,7 +3089,7 @@ ${gFig(gBoard(560,170,gNode(170,30,220,'Counter',[['Inc','trig'],['Reset','trig'
 <p>A wire always runs from an <b>output</b> (right side of a node) to an <b>input</b> (left side). Most types convert into each other automatically. The table shows which outputs can go into which inputs.</p>
 <table class="gtab gmat"><tr><th>output ↓ / input →</th>${['trig','bool','num','text','color','any','ui'].map(t=>`<th><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,t)}</svg></th>`).join('')}</tr>
 ${['trig','bool','num','text','color','any','ui'].map(a=>`<tr><th><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,a)}</svg> ${TYPES[a]}</th>${['trig','bool','num','text','color','any','ui'].map(b=>`<td class="${okLink(a,b)?'y':'n'}">${okLink(a,b)?'✓':'✕'}</td>`).join('')}</tr>`).join('')}</table>
-<p><b>Triggers only connect to triggers</b>, and <b>UI only connects to UI</b>. Everything else mixes freely. If two sockets don't fit, the wire won't stick when you let go.</p>
+<p><b>Any value can drive a trigger input.</b> Wire an on/off, number or text output into an arrow input and the trigger fires each time that value switches on (off to on, 0 to a number, empty to some text). So a gate's output can count up a Counter or clock a flip-flop directly. A trigger output still only goes into trigger inputs, and <b>UI only connects to UI</b>. Everything else mixes freely. If two sockets don't fit, the wire won't stick when you let go.</p>
 <h3>How values convert</h3>
 <table class="gtab"><tr><th>From</th><th>Into on/off</th><th>Into number</th><th>Into text</th><th>Into colour</th></tr>
 <tr><td>on/off</td><td>—</td><td>on = 1, off = 0</td><td>"true" / "false"</td><td>on = white, off = black</td></tr>
