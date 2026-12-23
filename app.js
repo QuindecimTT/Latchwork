@@ -1748,10 +1748,12 @@ function renderRegions(){G.regions=G.regions||[];$('#regions').innerHTML=G.regio
 function renderNodes(){renderRegions();layout.clear();nodesEl.innerHTML=G.nodes.map(nodeHTML).join('');liveEls=null;liveNow();}
 function liveNow(){try{if(root&&!editing){live();renderUI();}}catch(e){}}
 function rerenderNode(n){const el=nodesEl.querySelector(`[data-id="${n.id}"]`);if(!el){renderNodes();return;}const t=document.createElement('div');t.innerHTML=nodeHTML(n);el.replaceWith(t.firstElementChild);liveEls=null;liveNow();}
-function wpathP(a,pts,z){if(!pts||!pts.length)return wpath(a,z);const L=[a,...pts,z];let d=`M${a.x} ${a.y}`;
- for(let i=1;i<L.length-1;i++){const P0=L[i-1],P1=L[i],P2=L[i+1];const l1=Math.hypot(P1.x-P0.x,P1.y-P0.y)||1,l2=Math.hypot(P2.x-P1.x,P2.y-P1.y)||1;const r=Math.min(14,l1/2,l2/2);
-  const ax=P1.x-(P1.x-P0.x)/l1*r,ay=P1.y-(P1.y-P0.y)/l1*r,bx=P1.x+(P2.x-P1.x)/l2*r,by=P1.y+(P2.y-P1.y)/l2*r;d+=`L${ax} ${ay}Q${P1.x} ${P1.y} ${bx} ${by}`;}
- return d+`L${z.x} ${z.y}`;}
+function wpathP(a,pts,z){if(!pts||!pts.length)return wpath(a,z);const L=[a,...pts,z],n=L.length,T=[];
+ // smooth curve that passes exactly through every bend point (Catmull-Rom), leaving and entering sockets horizontally
+ for(let i=0;i<n;i++){if(i===0||i===n-1){const o=i===0?L[1]:L[n-2],d=Math.max(30,Math.hypot(o.x-L[i].x,o.y-L[i].y)*.9);T.push({x:d,y:0});}
+  else T.push({x:(L[i+1].x-L[i-1].x)*.5,y:(L[i+1].y-L[i-1].y)*.5});}
+ let d=`M${a.x} ${a.y}`;for(let i=0;i<n-1;i++){const P=L[i],Q=L[i+1];d+=`C${P.x+T[i].x/3} ${P.y+T[i].y/3} ${Q.x-T[i+1].x/3} ${Q.y-T[i+1].y/3} ${Q.x} ${Q.y}`;}
+ return d;}
 function wEnds(w){const a=byId(w.f[0]),z=byId(w.t[0]);return a&&z?[sockPos(a,'o',w.f[1]),sockPos(z,'i',w.t[1])]:null;}
 function segIndex(w,p){const e=wEnds(w);const L=[e[0],...(w.pts||[]),e[1]];let bi=0,bd=1e9;for(let i=0;i<L.length-1;i++){const A=L[i],B=L[i+1],vx=B.x-A.x,vy=B.y-A.y,l=vx*vx+vy*vy||1;const t=clamp(((p.x-A.x)*vx+(p.y-A.y)*vy)/l,0,1);const dd=Math.hypot(A.x+vx*t-p.x,A.y+vy*t-p.y);if(dd<bd){bd=dd;bi=i;}}return bi;}
 function movePt(w,i,p){const e=wEnds(w);const L=[e[0],...w.pts,e[1]];const nb=[L[i],L[i+2]];let x=Math.round(p.x/10)*10,y=Math.round(p.y/10)*10;const tol=12/view.z;
@@ -1760,7 +1762,7 @@ const wpath=(a,z)=>{const dx=Math.max(40,Math.abs(z.x-a.x)*.5);return`M${a.x} ${
 let wEls=new Map();
 function inWires(ids){return G.wires.filter(w=>w.pts&&ids.has(w.f[0])&&ids.has(w.t[0])).map(w=>({w,o:w.pts.map(q=>({...q}))}));}
 function shiftPts(list,dx,dy){for(const x of list)x.w.pts=x.o.map(q=>({x:q.x+dx,y:q.y+dy}));}
-function renderDots(m){const g=document.getElementById('wdots');let h='';for(const w of G.wires){if(!w.pts||!w.pts.length||!m.has(w.f[0])||!m.has(w.t[0]))continue;const La=layout.get(w.f[0]);const t=La&&La.io.om[w.f[1]]?La.io.om[w.f[1]].t:'any';w.pts.forEach((q,i)=>{h+=`<circle class="wp t${t}${selW===w.id?' sel':''}" data-wp="${w.id}:${i}" cx="${q.x}" cy="${q.y}" r="5"/>`;});}if(g._h!==h){g._h=h;g.innerHTML=h;}}
+function renderDots(m){const g=document.getElementById('wdots');let h='';for(const w of G.wires){if(!w.pts||!w.pts.length||!m.has(w.f[0])||!m.has(w.t[0]))continue;const La=layout.get(w.f[0]);const t=La&&La.io.om[w.f[1]]?La.io.om[w.f[1]].t:'any';w.pts.forEach((q,i)=>{h+=`<g class="wp t${t}${selW===w.id?' sel':''}" data-wp="${w.id}:${i}"><circle class="wph" cx="${q.x}" cy="${q.y}" r="10"/><circle class="wpd" cx="${q.x}" cy="${q.y}" r="3.2"/></g>`;});}if(g._h!==h){g._h=h;g.innerHTML=h;}}
 function renderWires(){const m=new Map(G.nodes.map(n=>[n.id,n]));const NS='http://www.w3.org/2000/svg';const keep=new Set();if(!wEls)wEls=new Map();
  for(const w of G.wires){const a=m.get(w.f[0]),z=m.get(w.t[0]);if(!a||!z)continue;const La=layout.get(a.id)||nodeLayout(a);const s=La.io.om[w.f[1]];const t=s?s.t:'any';const d=wpathP(sockPos(a,'o',w.f[1]),w.pts,sockPos(z,'i',w.t[1]));
   let e=wEls.get(w.id);if(!e||!e.isConnected){e=document.createElementNS(NS,'g');e.dataset.w=w.id;for(const c of['hit','gl','co','fl']){const pth=document.createElementNS(NS,'path');pth.setAttribute('class',c);e.appendChild(pth);}wg.insertBefore(e,wg.querySelector('.tmp'));wEls.set(w.id,e);e._d='';e._on=e._fi=undefined;}
