@@ -1637,8 +1637,8 @@ def('MEMGRID',{n:'Memory Grid',cat:'cpu',w:280,ins:[['address','num',0],['data',
  val:{out:c=>{const m=c.st.m;const a=(Math.floor(co(c.get('address'),'num'))%256+256)%256;return m?m[a]|0:0;}},
  ui:{make:()=>{const e=mkEl('d-mem','<div class="mg"></div><span></span>');e.querySelector('.mg').innerHTML=rg(256).map(()=>'<i></i>').join('');return e;},
   upd:(c,e,P)=>{place(c,e,P);const m=c.st.m||[],a=(Math.floor(co(c.get('address'),'num'))%256+256)%256,cs=e.querySelector('.mg').children;
-   for(let i=0;i<256;i++){const v=m[i]|0,el=cs[i],k=v+(i===a?'a':'')+(i===c.st.w&&performance.now()-(c.st.wt||0)<300?'w':'');if(el._k!==k){el._k=k;el.style.setProperty('--v',v?Math.max(.3,v/255):0);el.className=(i===a?'a ':'')+(k.includes('w')?'w':'')+(v?' nz':'');el.title=hx2(i)+': '+v;}}
-   const t='['+hx2(a)+'] = '+(m[a]|0);const sp=e.querySelector('span');if(sp.textContent!==t)sp.textContent=t;}}});
+   for(let i=0;i<256;i++){const v=m[i]|0,el=cs[i],k=v+(i===a?'a':'')+(i===c.st.w&&performance.now()-(c.st.wt||0)<300?'w':'');if(el._k!==k){el._k=k;el.style.setProperty('--v',v?Math.max(.3,v/255):0);el.className=(i===a?'a ':'')+(k.includes('w')?'w':'')+(v?' nz':'');el.title='Cell '+i+' = '+v;}}
+   const t='Cell '+a+' = '+(m[a]|0);const sp=e.querySelector('span');if(sp.textContent!==t)sp.textContent=t;}}});
 
 def('TERM',{n:'Terminal',cat:'cpu',w:300,ins:[['value','any',0],['print','trig',undefined,{l:'Print number'}],['printChar','trig',undefined,{l:'Print letter',h:'Prints Value as a character code: 65 is A, 32 is a space, 10 starts a new line.'}],['printText','trig',undefined,{l:'Print text'}],['newline','trig',undefined,{l:'New line'}],['clear','trig'],['color','color','#4dff88']],
  outs:[['text','text'],['length','num']],desc:'A green-screen text terminal. Print numbers, letters from character codes, or whole text.',
