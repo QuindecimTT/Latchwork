@@ -1651,8 +1651,8 @@ const SEG7={0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',
 def('SEVSEG',{n:'7-Segment Display',cat:'cpu',w:200,ins:[['value','num',0],['digits','num',3,{h:'1 to 6 digits.'}],['hex','bool',false,{l:'Show hex'}],['color','color','#ff3b30']],outs:[['shown','text']],
  desc:'Glowing 7-segment digits, like an old calculator or a lab instrument. Shows a number in decimal or hex.',
  val:{shown:c=>segText(c)},
- ui:{make:()=>mkEl('d-seg'),upd:(c,e,P)=>{place(c,e,P);const s=segText(c),col=c.get('color'),k=s+col;if(e._k===k)return;e._k=k;e.style.setProperty('--sc',col);
-   e.innerHTML=s.split('').map(ch=>{const on=SEG7[ch.toLowerCase()]??'';return`<div class="sg">${'abcdefg'.split('').map(x=>`<i class="s${x}${on.includes(x)?' on':''}"></i>`).join('')}</div>`;}).join('');}}});
+ ui:{make:()=>mkEl('d-sv'),upd:(c,e,P)=>{place(c,e,P);const s=segText(c),col=c.get('color'),k=s+col;if(e._k===k)return;e._k=k;e.style.setProperty('--sc',col);
+   e.innerHTML=s.split('').map(ch=>{const on=SEG7[ch.toLowerCase()]??'';return`<div class="svd">${'abcdefg'.split('').map(x=>`<i class="s${x}${on.includes(x)?' on':''}"></i>`).join('')}</div>`;}).join('');}}});
 function segText(c){const n=clamp(Math.floor(+c.get('digits')||3),1,6);let v=Math.floor(co(c.get('value'),'num'));const hex=!!co(c.get('hex'),'bool');let s=v<0?'-'+Math.abs(v).toString(hex?16:10):v.toString(hex?16:10);if(s.length>n)s=s.slice(-n);return s.padStart(n,' ');}
 
 // big program editor
