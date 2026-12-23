@@ -1,7 +1,9 @@
 const {app,BrowserWindow,Menu,ipcMain,shell,net}=require('electron');
 const path=require('path'),fs=require('fs');
 const crypto=require('crypto');
-const REPO='QuindecimTT/Signal-Foundry';
+const REPO='QuindecimTT/Latchwork',OLD_REPO='QuindecimTT/Signal-Foundry';
+// The game was called Signal Foundry before v6.14. Keep its data folder so saved boards and settings carry over.
+app.setPath('userData',path.join(app.getPath('appData'),'Signal Foundry'));
 const SHELL='2.6.0'; // version of this desktop wrapper's features; game updates that need a newer wrapper ask for a new .exe
 const gameRoot=()=>path.join(app.getPath('userData'),'game');
 const curFile=()=>path.join(gameRoot(),'current.json');
@@ -9,11 +11,14 @@ function installed(){try{const c=JSON.parse(fs.readFileSync(curFile(),'utf8'));c
 const gameVersion=()=>{const i=installed();return i?i.version:app.getVersion();};
 const gameIndex=()=>{const i=installed();return i?i.index:path.join(__dirname,'index.html');};
 let mainWin=null;
-async function latestRelease(){const r=await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`,{headers:{'User-Agent':'SignalFoundry-Updater','Accept':'application/vnd.github+json'}});if(r.status===404)return null;if(!r.ok)throw new Error('GitHub answered '+r.status);return r.json();}
-async function getBuf(url){const r=await net.fetch(url,{headers:{'User-Agent':'SignalFoundry-Updater'}});if(!r.ok)throw new Error('Download failed ('+r.status+')');return Buffer.from(await r.arrayBuffer());}
+async function latestRelease(){const q=repo=>net.fetch(`https://api.github.com/repos/${repo}/releases/latest`,{headers:{'User-Agent':'Latchwork-Updater','Accept':'application/vnd.github+json'}});let r=await q(REPO);if(r.status===404)r=await q(OLD_REPO);if(r.status===404)return null;if(!r.ok)throw new Error('GitHub answered '+r.status);return r.json();}
+async function getBuf(url){const r=await net.fetch(url,{headers:{'User-Agent':'Latchwork-Updater'}});if(!r.ok)throw new Error('Download failed ('+r.status+')');return Buffer.from(await r.arrayBuffer());}
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const RELEASES=`https://github.com/${REPO}/releases`;
-const saveDir=()=>{const d=path.join(app.getPath('documents'),'Signal Foundry');fs.mkdirSync(d,{recursive:true});return d;};
+const saveDir=()=>{const d=path.join(app.getPath('documents'),'Latchwork');fs.mkdirSync(d,{recursive:true});return d;};
+// Copy saves from the old Documents\Signal Foundry folder into Documents\Latchwork once. The old folder is left as it is.
+function moveOldSaves(){try{const old=path.join(app.getPath('documents'),'Signal Foundry');if(!fs.existsSync(old))return;const d=saveDir();
+ for(const f of fs.readdirSync(old)){if(!f.toLowerCase().endsWith('.sfproj'))continue;const to=path.join(d,f);if(!fs.existsSync(to))fs.copyFileSync(path.join(old,f),to);}}catch(e){}}
 const safeName=n=>String(n||'My machine').replace(/[<>:"/\\|?*\x00-\x1f]/g,'').replace(/[. ]+$/,'').trim().slice(0,80)||'My machine';
 const newer=(a,b)=>{const pa=String(a).replace(/^v/,'').split('.').map(x=>parseInt(x)||0),pb=String(b).replace(/^v/,'').split('.').map(x=>parseInt(x)||0);for(let i=0;i<3;i++){if((pa[i]||0)!==(pb[i]||0))return(pa[i]||0)>(pb[i]||0);}return false;};
 
@@ -37,7 +42,7 @@ ipcMain.handle('sf:apply',async()=>{try{const j=await latestRelease();if(!j)retu
   fs.writeFileSync(curFile(),JSON.stringify({version:ver}));
   setTimeout(()=>{if(mainWin&&!mainWin.isDestroyed())mainWin.loadFile(gameIndex());},300);return{ok:true,version:ver};}
  catch(err){return{error:'Update failed: '+(err&&err.message||err)};}});
-ipcMain.handle('sf:open',(e,url)=>{url=String(url);if(url.startsWith(`https://github.com/${REPO}/`))shell.openExternal(url);});
+ipcMain.handle('sf:open',(e,url)=>{url=String(url);if(url.startsWith(`https://github.com/${REPO}/`)||url.startsWith(`https://github.com/${OLD_REPO}/`))shell.openExternal(url);});
 ipcMain.handle('sf:quit',()=>app.quit());
 ipcMain.handle('sf:http',async(e,q)=>{try{const url=String(q&&q.url||'');if(!/^https?:\/\//i.test(url))return{error:'The URL must start with http:// or https://'};
   const method=['GET','POST','PUT','PATCH','DELETE'].includes(q.method)?q.method:'POST';const headers={};for(const[k,v]of Object.entries(q.headers||{}))headers[String(k)]=String(v);
@@ -45,10 +50,10 @@ ipcMain.handle('sf:http',async(e,q)=>{try{const url=String(q&&q.url||'');if(!/^h
   try{const r=await net.fetch(url,{method,headers,body:method==='GET'||method==='DELETE'||q.body==null?undefined:String(q.body),signal:ac.signal});const text=(await r.text()).slice(0,1000000);return{status:r.status,ok:r.ok,text};}finally{clearTimeout(to);}}
  catch(err){return{error:err&&err.name==='AbortError'?'Timed out':'Could not reach it: '+(err&&err.message||err)};}});
 
-function win(){const w=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:560,backgroundColor:'#1d1c1a',title:'Signal Foundry',autoHideMenuBar:true,
+function win(){const w=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:560,backgroundColor:'#1d1c1a',title:'Latchwork',autoHideMenuBar:true,
   webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
  mainWin=w;Menu.setApplicationMenu(null);w.loadFile(gameIndex());
  w.webContents.on('did-fail-load',()=>{const b=path.join(__dirname,'index.html');if(gameIndex()!==b){try{fs.unlinkSync(curFile());}catch(e){}w.loadFile(b);}});
- w.webContents.setWindowOpenHandler(({url,frameName})=>{if((frameName==='sfdisplay'||frameName.startsWith('sfdev-'))&&(url===''||url==='about:blank'))return{action:'allow',overrideBrowserWindowOptions:{title:'Signal Foundry',autoHideMenuBar:true,backgroundColor:'#000000',minWidth:240,minHeight:160}};if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
+ w.webContents.setWindowOpenHandler(({url,frameName})=>{if((frameName==='sfdisplay'||frameName.startsWith('sfdev-'))&&(url===''||url==='about:blank'))return{action:'allow',overrideBrowserWindowOptions:{title:'Latchwork',autoHideMenuBar:true,backgroundColor:'#000000',minWidth:240,minHeight:160}};if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});}
 if(process.platform==='win32')app.setAppUserModelId('com.signalfoundry.game');
-app.whenReady().then(win);app.on('window-all-closed',()=>app.quit());
+app.whenReady().then(()=>{moveOldSaves();win();});app.on('window-all-closed',()=>app.quit());
