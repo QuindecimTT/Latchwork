@@ -22,8 +22,9 @@ function co(v,t){switch(t){
  case'color':if(typeof v==='string'){const x=v.trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(x))return x;if(/^#[0-9a-f]{3}$/.test(x))return'#'+x[1]+x[1]+x[2]+x[2]+x[3]+x[3];if(CNAME[x])return CNAME[x];}if(typeof v==='number'){const g=clamp(v,0,255);return rgbHex(g,g,g);}if(typeof v==='boolean')return v?'#ffffff':'#000000';return'#000000';
  case'ui':return v==null?'':String(v);
  default:return v;}}
-// a value (round socket) may also drive an arrow input: it fires each time the value switches on
-const okLink=(a,b)=>a===b||(b==='trig'&&a!=='ui')||(a!=='trig'&&b!=='trig'&&a!=='ui'&&b!=='ui');
+const okLink=(a,b)=>b==='pulse'?a!=='ui':a===b||(a!=='trig'&&b!=='trig'&&a!=='ui'&&b!=='ui');
+// an input marked pulse (Counter Inc/Dec) is an Any socket that also takes trigger wires
+const tIn=s=>s&&s.o&&s.o.pulse?'pulse':s.t;
 const show=(v,t)=>{if(t==='trig')return'';if(v===undefined)return'';if(t==='bool'||typeof v==='boolean')return co(v,'bool')?'on':'off';if(t==='text'||typeof v==='string'){const s=String(v);return t==='color'?s:'"'+(s.length>14?s.slice(0,13)+'…':s).replace(/\n/g,' ')+'"';}if(typeof v==='number')return fmtN(v);return'';};
 
 /* ======================= SCRIPT LANGUAGE ======================= */
@@ -73,7 +74,7 @@ function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=
 /* ======================= NODE LIBRARY ======================= */
 const CATS={ev:'Events & timing',game:'Game kit',world:'World',motion:'Motion',logic:'Logic',adv:'Advanced logic',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
 const D={};
-const S=(k,t,d,o)=>({k,t,d:d===undefined?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
+const S=(k,t,d,o)=>({k,t,d:d===undefined&&!(o&&o.pulse)?({trig:undefined,bool:false,num:0,text:'',color:'#ffffff',ui:'',any:''})[t]:d,o:o||{}});
 const norm=a=>(a||[]).map(x=>Array.isArray(x)?S(...x):x);
 function def(id,o){o.id=id;o.cat=o.cat||'misc';o.w=o.w||168;o.ins=norm(o.ins);o.outs=norm(o.outs);o.cfg=norm(o.cfg);o.val=o.val||{};o.on=o.on||{};D[id]=o;}
 const opt=(...s)=>({s});
@@ -128,8 +129,9 @@ def('STEPR',{n:'Step Router',cat:'ev',w:190,cfg:[['lanes','num',4,{h:'How many i
 const sqN=c=>clamp((c.n.p.steps??4)|0,1,16);
 function sqGo(c,d){const n=sqN(c);let i=(c.st.i|0)+d;if(c.get('loop'))i=(i+n)%n;else i=clamp(i,0,n-1);c.st.i=i;sqFire(c);}
 function sqFire(c){c.fire('onStep');c.fire('s'+((c.st.i|0)+1));}
-def('COUNTER',{n:'Counter',cat:'ev',ins:[['inc','trig'],['dec','trig'],['reset','trig'],['set','trig'],['setTo','num',0,{l:'Set to'}],['step','num',1],['min','num',0],['max','num',100],['wrap','bool',false],['start','num',0]],outs:[['value','num'],['hitMax','trig'],['hitMin','trig']],
- desc:'Counts up and down between Min and Max.',init:c=>{c.st.v=c.get('start');},
+def('COUNTER',{n:'Counter',cat:'ev',ins:[['inc','any',undefined,{pulse:1}],['dec','any',undefined,{pulse:1}],['reset','trig'],['set','trig'],['setTo','num',0,{l:'Set to'}],['step','num',1],['min','num',0],['max','num',100],['wrap','bool',false],['start','num',0]],outs:[['value','num'],['hitMax','trig'],['hitMin','trig']],
+ desc:'Counts up and down between Min and Max. Inc and Dec take a trigger, or any value: they count once each time it switches on.',init:c=>{c.st.v=c.get('start');},
+ frame:c=>{for(const[k,dir]of[['inc',1],['dec',-1]]){const L=c.r.iwl&&c.r.iwl[k];if(!L||!L.some(([a,ak])=>a.io.om[ak]&&a.io.om[ak].t!=='trig'))continue;const v=!!co(c.get(k),'bool'),p=c.st['pv'+k];c.st['pv'+k]=v;if(v&&p===false)ctr(c,dir*c.get('step'));}},
  on:{inc:c=>ctr(c,c.get('step')),dec:c=>ctr(c,-c.get('step')),reset:c=>{c.st.v=c.get('start');},set:c=>{c.st.v=c.get('setTo');}},val:{value:c=>c.st.v??c.get('start')}});
 function ctr(c,d){const a=c.get('min'),b=c.get('max');let v=(c.st.v??c.get('start'))+d;if(v>b){v=c.get('wrap')?a:b;c.fire('hitMax');}else if(v<a){v=c.get('wrap')?b:a;c.fire('hitMin');}c.st.v=v;if(v===b&&d>0)c.fire('hitMax');if(v===a&&d<0)c.fire('hitMin');}
 def('RANDOM',{n:'Random',cat:'ev',ins:[['roll','trig'],['min','num',0],['max','num',100],['whole','bool',true]],outs:[['value','num'],['rolled','trig']],desc:'Picks a new random number each time Roll fires.',
@@ -1451,10 +1453,9 @@ const W={vars:{},lists:{},stamp:1,depth:0,q:[],now:0,run:true,loop:0};
 const bump=()=>{W.stamp++;};
 class Inst{constructor(g,host,prev,depth=0){this.g=g;this.host=host;this.R=new Map();
  for(const n of g.nodes){if(n.off)continue;const d=getDef(n);if(!d)continue;const o=prev&&prev.get(n.id);const r={n,d,io:ioOf(n,d),st:o&&o.d===d?o.st:{},iw:{},ow:{},memo:{},ms:0,last:{},busy:{},inst:this,fl:{}};r.c=mkc(r);this.R.set(n.id,r);}
- for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;if(!z.iw[w.t[1]])z.iw[w.t[1]]=[a,w.f[1],w];(z.iwl||(z.iwl={}))[w.t[1]]=[...(z.iwl&&z.iwl[w.t[1]]||[]),[a,w.f[1],w]];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);if(z.io.im[w.t[1]].t==='trig'&&a.io.om[w.f[1]].t!=='trig')(this.edges||(this.edges=[])).push([a,w.f[1],z,w.t[1],w]);}
+ for(const w of g.wires){const a=this.R.get(w.f[0]),z=this.R.get(w.t[0]);if(!a||!z||!a.io.om[w.f[1]]||!z.io.im[w.t[1]])continue;if(!z.iw[w.t[1]])z.iw[w.t[1]]=[a,w.f[1],w];(z.iwl||(z.iwl={}))[w.t[1]]=[...(z.iwl&&z.iwl[w.t[1]]||[]),[a,w.f[1],w]];(a.ow[w.f[1]]||(a.ow[w.f[1]]=[])).push([z,w.t[1],w]);}
  for(const r of this.R.values()){if(!r.st.__i){r.st.__i=1;try{r.d.init&&r.d.init(r.c);}catch(e){}}if(r.d.chip&&depth<12)r.st.sub=new Inst(r.d.chip.g,r,r.st.sub&&r.st.sub.R,depth+1);}}
- frame(dt){if(this.edges)for(const[a,k,z,ik,w]of this.edges){let v;try{v=!!co(pull(a,k),'bool');}catch(e){continue;}const p=w._pv;w._pv=v;if(v&&p===false){w._t=performance.now();bump();const h=z.d.on[ik];if(h&&W.depth<300){W.depth++;try{h(z.c);}catch(e){}finally{W.depth--;}}}}
- for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
+ frame(dt){for(const r of this.R.values()){if(r.d.frame){bump();try{r.d.frame(r.c,dt);}catch(e){}}if(r.st.sub)r.st.sub.frame(dt);}}
  each(f){for(const r of this.R.values()){f(r);if(r.st.sub)r.st.sub.each(f);}}}
 function mkc(r){return{r,n:r.n,get st(){return r.st;},get:k=>get(r,k),fire:k=>fire(r,k),wired:k=>!!r.iw[k]};}
 function get(r,k){const s=r.io.im[k];if(!s)return undefined;const ov=r.st.__ov;if(ov&&k in ov)return co(ov[k],s.t);const w=r.iw[k];let v;if(w&&s.t==='bool'&&r.iwl&&r.iwl[k].length>1)return r.iwl[k].some(x=>co(pull(x[0],x[1]),'bool'));if(w)v=pull(w[0],w[1]);else v=r.n.p&&k in r.n.p?r.n.p[k]:s.d;return co(v,s.t);}
@@ -1734,7 +1735,7 @@ const isCl=(n,io)=>n.cl===undefined||n.cl===null?io.ins.length>5&&!(getDef(n)||{
 const byId=id=>G.nodes.find(n=>n.id===id);
 const curDef=n=>getDef(n);
 function nodeLayout(n){const d=getDef(n);if(!d)return{ins:[],outs:[],w:160,h:40,d:null,io:{ins:[],outs:[],im:{},om:{}}};const io=ioOf(n,d);const wired=new Set(G.wires.filter(w=>w.t[0]===n.id).map(w=>w.t[1]));
- const cl=isCl(n,io);const ins=io.ins.filter(s=>!cl||wired.has(s.k)||s.t==='trig'),rows=Math.max(ins.length,io.outs.length,d.x||isBoardDev(d)?0:1);const bd=isBoardDev(d);const xh=bd?(n.bh||80):d.x?(typeof d.x.h==='function'?d.x.h(n):d.x.h):0;
+ const cl=isCl(n,io);const ins=io.ins.filter(s=>!cl||wired.has(s.k)||s.t==='trig'||(s.o&&s.o.pulse)),rows=Math.max(ins.length,io.outs.length,d.x||isBoardDev(d)?0:1);const bd=isBoardDev(d);const xh=bd?(n.bh||80):d.x?(typeof d.x.h==='function'?d.x.h(n):d.x.h):0;
  if(n.min)return{d,io,ins:[],outs:[],w:Math.max(110,Math.min(d.w,8*((n.label||d.n).length)+56)),rows:0,xh:0,h:HH,wired,min:1};
  return{d,io,ins,outs:io.outs,w:bd?Math.max(d.w,n.bw||0):d.w,rows,xh,h:HH+PAD*2+rows*RH+(xh?xh+6:0),wired};}
 const sockPos=(n,k,key)=>{const L=layout.get(n.id)||nodeLayout(n);if(L.min)return{x:n.x+(k==='o'?L.w:0),y:n.y+HH/2};const i=(k==='o'?L.outs:L.ins).findIndex(s=>s.k===key);return{x:n.x+(k==='o'?L.w:0),y:n.y+HH+PAD+Math.max(0,i)*RH+RH/2};};
@@ -1799,12 +1800,12 @@ $('#q').addEventListener('input',renderLib);
 let qa=null;
 function openQA(cx,cy,pend){const r=$('#mid').getBoundingClientRect();const el=$('#qa');el.style.left=clamp(cx-r.left,4,r.width-280)+'px';el.style.top=clamp(cy-r.top,4,r.height-340)+'px';el.classList.add('on');qa={p:toWorld(cx,cy),pend,hi:0};$('#qai').value='';fillQA();$('#qai').focus();}
 function qaList(){const q=$('#qai').value.trim().toLowerCase();let ds=allDefs().filter(d=>d.cat!=='misc'||!qa.pend).filter(d=>!q||(d.n+' '+CATS[d.cat]).toLowerCase().includes(q));
- if(qa&&qa.pend){ds=ds.filter(d=>{const io=ioOf({p:{},type:d.id},d);return(qa.pend.from?io.ins:io.outs).some(s=>okLink(qa.pend.t,s.t));});}
+ if(qa&&qa.pend){ds=ds.filter(d=>{const io=ioOf({p:{},type:d.id},d);return qa.pend.from?io.ins.some(s=>okLink(qa.pend.t,tIn(s))):io.outs.some(s=>okLink(s.t,qa.pend.t));});}
  return ds.sort((a,b)=>(q&&a.n.toLowerCase().startsWith(q)?0:1)-(q&&b.n.toLowerCase().startsWith(q)?0:1)).slice(0,40);}
 function fillQA(){const ds=qaList();qa.list=ds;qa.hi=clamp(qa.hi,0,Math.max(0,ds.length-1));$('#qal').innerHTML=ds.map((d,i)=>`<button class="c-${d.cat}${i===qa.hi?' hi':''}" data-i="${i}"><i></i>${esc(d.n)}<small>${CATS[d.cat].split(' ')[0]}</small></button>`).join('')||'<div style="padding:8px 10px;color:var(--dim);font-size:13px">Nothing matches</div>';}
 function closeQA(){$('#qa').classList.remove('on');qa=null;}
 function pickQA(i){const d=qa&&qa.list[i];if(!d)return;const p=qa.p,pend=qa.pend;closeQA();const n=addNode(d.id,p.x,p.y-12,!!pend);
- if(n&&pend){const io=ioOf(n,getDef(n));if(pend.from){const s=io.ins.find(s=>okLink(pend.t,s.t));if(s)link(pend.from,[n.id,s.k]);}else{const s=io.outs.find(s=>okLink(s.t,pend.t));if(s){n.x-=getDef(n).w;link([n.id,s.k],pend.to);}}renderNodes();renderWires();changed();}}
+ if(n&&pend){const io=ioOf(n,getDef(n));if(pend.from){const s=io.ins.find(s=>okLink(pend.t,tIn(s)));if(s)link(pend.from,[n.id,s.k]);}else{const s=io.outs.find(s=>okLink(s.t,pend.t));if(s){n.x-=getDef(n).w;link([n.id,s.k],pend.to);}}renderNodes();renderWires();changed();}}
 $('#qai').addEventListener('input',()=>{qa.hi=0;fillQA();});
 $('#qai').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')closeQA();else if(e.key==='ArrowDown'){qa.hi++;fillQA();e.preventDefault();}else if(e.key==='ArrowUp'){qa.hi--;fillQA();e.preventDefault();}else if(e.key==='Enter')pickQA(qa.hi);});
 $('#qal').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)pickQA(+b.dataset.i);});
@@ -1817,7 +1818,7 @@ function addNode(type,x,y,quiet){if(type==='REGION'){pushUndo();G.regions=G.regi
  if(type==='CIN'||type==='COUT'){const used=new Set(G.nodes.filter(m=>m.type===type).map(m=>m.p.name));let i=1,b=type==='CIN'?'in':'out';while(used.has(b+i))i++;n.p.name=b+i;}
  {const dd=getDef(n);if(dd&&dd.ui&&!isBoardDev(dd)&&dd.ins.some(s=>s.k==='x')){const k=G.nodes.filter(m=>{const md=getDef(m);return md&&md.ui&&!isBoardDev(md);}).length;n.p.x=20+(k%8)*28;n.p.y=20+(k%8)*22+Math.floor(k/8)*12;}}
  G.nodes.push(n);sel.clear();sel.add(n.id);selW=null;if(!quiet){renderNodes();renderWires();changed();renderInsp();}return n;}
-function link(f,t){const zn=byId(t[0]),zs=zn&&ioOf(zn,getDef(zn)).im[t[1]];const multi=zs&&(zs.t==='trig'||zs.t==='bool');G.wires=G.wires.filter(w=>!(w.t[0]===t[0]&&w.t[1]===t[1]&&(!multi||(w.f[0]===f[0]&&w.f[1]===f[1]))));G.wires.push({id:uid(),f,t});}
+function link(f,t){const zn=byId(t[0]),zs=zn&&ioOf(zn,getDef(zn)).im[t[1]];const multi=zs&&(zs.t==='trig'||zs.t==='bool'||(zs.o&&zs.o.pulse));G.wires=G.wires.filter(w=>!(w.t[0]===t[0]&&w.t[1]===t[1]&&(!multi||(w.f[0]===f[0]&&w.f[1]===f[1]))));G.wires.push({id:uid(),f,t});}
 function delSel(){if(selR){pushUndo();G.regions=(G.regions||[]).filter(r=>r.id!==selR);selR=null;renderRegions();save();renderInsp();return;}if(selW){pushUndo();G.wires=G.wires.filter(w=>w.id!==selW);selW=null;renderWires();changed();renderInsp();return;}if(!sel.size)return;pushUndo();
  G.nodes=G.nodes.filter(n=>!sel.has(n.id));G.wires=G.wires.filter(w=>!sel.has(w.f[0])&&!sel.has(w.t[0]));sel.clear();renderNodes();renderWires();changed();renderInsp();}
 function restore(s){selR=null;const cur=editing;P=JSON.parse(s);for(const k in chipCache)delete chipCache[k];editing=cur&&P.chips[cur]?cur:null;G=editing?P.chips[editing].g:P.g;sel.clear();selW=null;renderAll();changed();}
@@ -1885,7 +1886,7 @@ function pickHTML(n,s,v){const pk=s.o.pick,F=`data-f="${esc(s.k)}"`;
   return`<input class="f" ${F} value="${esc(v??'')}" placeholder="${esc(TYN[t]||'value')}">`;}
  return null;}
 function fieldHTML(n,s,isCfg){const v=n.p&&s.k in n.p?n.p[s.k]:s.d;const id='f_'+s.k;if(s.o.pick){const h=pickHTML(n,s,v);if(h!=null)return h;}
- if(s.t==='trig')return`<button class="fire" data-fire="${esc(s.k)}">▶ Fire now</button>`;
+ if(s.t==='trig'||(s.o&&s.o.pulse))return`<button class="fire" data-fire="${esc(s.k)}">▶ Fire now</button>`;
  if(s.t==='ui')return`<span class="wired">Wire a UI Composer's Panel here</span>`;
  if(s.o.s)return`<select class="f" id="${id}" data-f="${esc(s.k)}">${s.o.s.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
  if(s.t==='bool')return`<button class="tgb${v?' on':''}" data-f="${esc(s.k)}" data-bool>${v?'On':'Off'}</button>`;
@@ -2050,7 +2051,7 @@ stage.addEventListener('pointerdown',e=>{const t=e.target;
  const pin=t.closest('.pin');if(pin&&(t.closest('.sk')||(e.pointerType==='touch'&&!pin.closest('.node.min')))){const n=byId(pin.closest('.node').dataset.id),k=pin.dataset.k,key=pin.dataset.p,L=layout.get(n.id);const s=(k==='o'?L.io.om:L.io.im)[key];
   if(k==='o')drag={k:'wire',from:[n.id,key],t:s.t,anchor:sockPos(n,'o',key),pt:p,sx:e.clientX,sy:e.clientY};
   else{const ex=G.wires.find(w=>w.t[0]===n.id&&w.t[1]===key);if(ex&&e.pointerType==='touch'){const a=byId(ex.f[0]);drag={k:'wgrab',w:ex,near:'t',sx:e.clientX,sy:e.clientY,pa:sockPos(a,'o',ex.f[1]),pz:sockPos(n,'i',key),ta:layout.get(a.id).io.om[ex.f[1]]?.t||'any',tz:s.t};renderWires();return;}if(ex){const before=snap();G.wires=G.wires.filter(w=>w!==ex);const a=byId(ex.f[0]);const sa=layout.get(a.id).io.om[ex.f[1]];drag={k:'wire',from:ex.f,t:sa?sa.t:s.t,anchor:sockPos(a,'o',ex.f[1]),pt:p,before};changed();}
-   else drag={k:'wire',to:[n.id,key],t:s.t,anchor:sockPos(n,'i',key),pt:p,sx:e.clientX,sy:e.clientY};}
+   else drag={k:'wire',to:[n.id,key],t:tIn(s),anchor:sockPos(n,'i',key),pt:p,sx:e.clientX,sy:e.clientY};}
   renderWires();return;}
  const nd=t.closest('.node');if(nd){const id=nd.dataset.id;if(e.shiftKey||e.ctrlKey||e.metaKey||selMode){selectOnly(id,true);return;}if(!sel.has(id))selectOnly(id);
   drag={k:'node',ids:[...sel],o:[...sel].map(i=>{const n=byId(i);return{n,x0:n.x,y0:n.y,dx:p.x-n.x,dy:p.y-n.y,el:nodesEl.querySelector(`[data-id="${i}"]`)};}),wp:inWires(sel),before:snap(),moved:false};return;}
@@ -2089,7 +2090,7 @@ window.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;s
   for(const n of G.nodes){const L=layout.get(n.id);if(L&&n.x<x1&&n.x+L.w>x0&&n.y<y1&&n.y+L.h>y0)sel.add(n.id);}selectOnly(null,true);}
  if(d.k==='wire'){const el=document.elementFromPoint(e.clientX,e.clientY);const pin=el&&el.closest&&el.closest('.pin');let done=false;
   if(pin&&stage.contains(pin)){const n=byId(pin.closest('.node').dataset.id),k=pin.dataset.k,key=pin.dataset.p,L=layout.get(n.id);const s=(k==='o'?L.io.om:L.io.im)[key];
-   if(d.from&&k==='i'&&okLink(d.t,s.t)){pushUndo(d.before);link(d.from,[n.id,key]);done=true;}else if(d.to&&k==='o'&&okLink(s.t,d.t)){pushUndo(d.before);link([n.id,key],d.to);done=true;}}
+   if(d.from&&k==='i'&&okLink(d.t,tIn(s))){pushUndo(d.before);link(d.from,[n.id,key]);done=true;}else if(d.to&&k==='o'&&okLink(s.t,d.t)){pushUndo(d.before);link([n.id,key],d.to);done=true;}}
   if(!done&&!d.before&&wireTapped(d,e)){return;}
   if(!done&&d.before)pushUndo(d.before);
   if(!done&&!d.before&&!(pin)&&stage.contains(el)){renderWires();changed();openQA(e.clientX,e.clientY,{from:d.from,to:d.to,t:d.t});return;}
@@ -2357,7 +2358,7 @@ function setPend(p){nodesEl.querySelectorAll('.pin.pend').forEach(x=>x.classList
 stage.addEventListener('pointerdown',e=>{if(!pendW||TP.size>1)return;const q=sockAt(e.target);
  if(q&&q.s){e.stopImmediatePropagation();e.preventDefault();const p=pendW;setPend(null);
   if(q.n.id===p.nid&&q.key===p.key&&q.k===p.k)return;
-  if(p.k==='o'&&q.k==='i'&&okLink(p.t,q.s.t)){pushUndo();link([p.nid,p.key],[q.n.id,q.key]);renderNodes();renderWires();changed();renderInsp();return;}
+  if(p.k==='o'&&q.k==='i'&&okLink(p.t,tIn(q.s))){pushUndo();link([p.nid,p.key],[q.n.id,q.key]);renderNodes();renderWires();changed();renderInsp();return;}
   if(p.k==='i'&&q.k==='o'&&okLink(q.s.t,p.t)){pushUndo();link([q.n.id,q.key],[p.nid,p.key]);renderNodes();renderWires();changed();renderInsp();return;}
   toast('Those sockets don\'t fit together. Match the colours: tap an output, then an input.');return;}
  setPend(null);},true);
@@ -3090,7 +3091,7 @@ ${gFig(gBoard(560,170,gNode(170,30,220,'Counter',[['Inc','trig'],['Reset','trig'
 <p>A wire always runs from an <b>output</b> (right side of a node) to an <b>input</b> (left side). Most types convert into each other automatically. The table shows which outputs can go into which inputs.</p>
 <table class="gtab gmat"><tr><th>output ↓ / input →</th>${['trig','bool','num','text','color','any','ui'].map(t=>`<th><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,t)}</svg></th>`).join('')}</tr>
 ${['trig','bool','num','text','color','any','ui'].map(a=>`<tr><th><svg viewBox="-12 -12 24 24" class="gsk">${gSock(0,0,a)}</svg> ${TYPES[a]}</th>${['trig','bool','num','text','color','any','ui'].map(b=>`<td class="${okLink(a,b)?'y':'n'}">${okLink(a,b)?'✓':'✕'}</td>`).join('')}</tr>`).join('')}</table>
-<p><b>Any value can drive a trigger input.</b> Wire an on/off, number or text output into an arrow input and the trigger fires each time that value switches on (off to on, 0 to a number, empty to some text). So a gate's output can count up a Counter or clock a flip-flop directly. A trigger output still only goes into trigger inputs, and <b>UI only connects to UI</b>. Everything else mixes freely. If two sockets don't fit, the wire won't stick when you let go.</p>
+<p><b>Triggers only connect to triggers</b>, and <b>UI only connects to UI</b>. Everything else mixes freely. The one exception is the Counter: its Inc and Dec inputs take any wire, a trigger or a value, and count once each time the value switches on. If two sockets don't fit, the wire won't stick when you let go.</p>
 <h3>How values convert</h3>
 <table class="gtab"><tr><th>From</th><th>Into on/off</th><th>Into number</th><th>Into text</th><th>Into colour</th></tr>
 <tr><td>on/off</td><td>—</td><td>on = 1, off = 0</td><td>"true" / "false"</td><td>on = white, off = black</td></tr>
