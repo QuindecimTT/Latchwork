@@ -5552,8 +5552,19 @@ GUIDE.push({id:'script',g:'Getting started',t:'Scripts: code in four languages',
 ${scPinsFig()}
 <p>Read the values on the input wires with <code>input.a</code>, <code>input.b</code> and <code>input.t</code>. Send results out with <code>print()</code>, <code>output.text</code>, <code>output.number</code>, <code>output.o1</code> and <code>emit()</code>. Keep values between runs in <code>memory</code>. These names are the same in every language.</p>
 <p>Press <b>⤢ Edit code</b> on a Script node for the full code editor: line numbers, colours, live input values, suggestions when you type <code>input</code> or <code>output</code>, examples, and a cheat sheet.</p>
-<div class="gtip"><b>The full Script guide</b> explains every pin, every language and the editor, with examples you can run on the page. <a data-sgopen>Open the Script guide</a></div>`});
-document.addEventListener('click',e=>{if(e.target.closest('[data-sgopen]')){e.preventDefault();scGuideOpen();}});
+<div class="gtip"><b>The full Script guide</b> explains every pin, every language and the editor. Every section is in this Guide too, under <b>Scripting guide</b> in the list on the left: start with <a data-gp="sg-welcome">What the Script node is</a>. Or <a data-sgopen>open the Script guide in full screen</a>, where every example has a ▶ Run button.</div>`});
+// The whole Script guide also lives in the main Guide, one page per section, under "Scripting guide".
+function gsgLang(){return SLANG[SCGS.lang]?SCGS.lang:(SLANG[PR.sglang]?PR.sglang:'Latchscript');}
+function gsgEx(id){const x=SCG.ex[id];if(!x)return'';const l=gsgLang(),ins=Object.entries(x.in||{});
+ return`<div class="sgex"><div class="sgexh"><span class="sglang" style="--lc:${SLANG[l].col}">${l}</span><span class="sgin">${ins.length?`Inputs for this example: ${ins.map(([k,v])=>`<code>input.${k} = ${esc(JSON.stringify(v))}</code>`).join(' ')}`:'No inputs needed'}</span><span class="sgb"><button class="go" data-sgopen="${id}" data-sgex="1">▶ Run it in the Script guide</button></span></div><pre class="sgcode l-${SLANG[l].k}">${scHL(x[l],l)}</pre>${x.note?`<p class="sgnote">${esc(x.note)}</p>`:''}</div>`;}
+function gsgBar(sid){const l=gsgLang();return`<div class="gsgbar"><span>Show code in</span>${SLANGS.map(n=>`<button data-gsgl="${n}" class="${n===l?'on':''}" style="--lc:${SLANG[n].col}">${n}</button>`).join('')}<a data-sgopen="${sid}">Open in the full Script guide ↗</a></div>`;}
+{const at=GUIDE.findIndex(p=>p.id==='script')+1;const pages=SCG.sec.map(sc=>({id:'sg-'+sc.id,g:'Scripting guide',t:sc.t,b:()=>`<div class="gsg">${gsgBar(sc.id)}${sc.h.replace(/<!--ex:(\w+)-->/g,(m,id)=>gsgEx(id)).replace('<!--pins-->',scPinsFig())}</div>`}));GUIDE.splice(at,0,...pages);
+ const ord=[];for(const p of GUIDE)if(!ord.includes(p.g))ord.push(p.g);ord.splice(ord.indexOf('Scripting guide'),1);ord.splice(ord.indexOf('Getting started')+1,0,'Scripting guide');
+ const sorted=GUIDE.map((p,i)=>[p,i]).sort((x,y)=>ord.indexOf(x[0].g)-ord.indexOf(y[0].g)||x[1]-y[1]).map(x=>x[0]);GUIDE.length=0;GUIDE.push(...sorted);}
+document.addEventListener('click',e=>{const l=e.target.closest('[data-gsgl]');if(l){SCGS.lang=l.dataset.gsgl;PR.sglang=SCGS.lang;save();const pg=$('#guide .gpage'),top=pg?pg.scrollTop:0;guideShow(guideCur);if(pg)pg.scrollTop=top;}});
+document.addEventListener('click',e=>{const o=e.target.closest('[data-sgopen]');if(!o)return;e.preventDefault();const v=o.dataset.sgopen;
+ if(o.dataset.sgex){const sec=SCG.sec.find(s=>s.h.includes('<!--ex:'+v+'-->'));scGuideOpen(sec&&sec.id,gsgLang());setTimeout(()=>{const ex=document.querySelector('#scg .sgex[data-ex="'+v+'"]');if(ex){ex.scrollIntoView({block:'center'});ex.classList.add('flash');setTimeout(()=>ex.classList.remove('flash'),1200);}},80);return;}
+ scGuideOpen(v||null,gsgLang());});
 window.__sf7={diskFile,scriptExec,SLANGS,SLANG,SCG,langNeed,langReady,JSX,PYX,SCEX,SCSTART,scHL,scSetLang,get SE(){return SE;}};
 
 /*</617b>*/
