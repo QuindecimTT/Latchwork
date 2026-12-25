@@ -1961,6 +1961,41 @@ const EX={
   const hot=N('COMPARE',260,760,{op:'>',b:35});L(th,'temp',hot,'a');const ch=N('CHANGE',520,860);L(hot,'out',ch,'value');const cf=N('CONFETTI',780,900);L(ch,'rose',cf,'fire');
   const pn=N('PIANO',0,1000,{keys:13,keyW:24});const bp=N('BEEP',320,1040,{ms:220,wave:'triangle',volume:0.15});L(pn,'freq',bp,'freq');L(pn,'pressed',bp,'play');
   return{v:2,name:'Devices lab',g,chips:{},disp:{bg:'#050809'}};}},
+ lesson1:{learn:1,name:'Lesson 1 · Your first circuit',make(){return lessonMk('Lesson 1 · Your first circuit','#ff9431',(row,N,L,T)=>{
+  row('LESSON 1: YOUR FIRST CIRCUIT\n\nWelcome! Every machine in Latchwork is made of nodes (these cards) joined by wires.\n\nThe machine is already running: look for Running at the top of the screen.',0);
+  row('Click the switch on the Switch node and watch the Lamp light up.\n\nThe Switch remembers on or off. Its On output (the round dot on its right edge) is wired to the Lamp\'s On input (the round dot on its left edge). When the switch is on, the wire glows and the lamp lights.',200,y=>{const sw=N('SWITCH',280,y,{},'Switch'),lp=N('LAMP',580,y,{color:'#ffd84a'},'Lamp');L(sw,'on',lp,'on');});
+  row('A PUSH BUTTON is only on while you hold it down.\n\nPress and hold PUSH: this lamp stays lit only while you hold.\n\nSwitch = stays where you put it.\nPush button = only while held.',160,y=>{const pb=N('PUSH',280,y,{},'Push Button'),lp=N('LAMP',580,y,{color:'#3df0ff'},'Second lamp');L(pb,'on',lp,'on');});
+  row('TRY IT YOURSELF\n\n1. Click the wire between Switch and Lamp, then press Delete.\n2. Drag from the Switch\'s On dot to the Lamp\'s On dot to wire it again.\n3. Wire the Switch\'s Off output instead. Now the lamp is lit when the switch is OFF.\n4. Add a node: double-click empty board (or press Space) and type lamp.\n\nNext: Lesson 2 · Logic gates, in the Projects menu.',0);});}},
+ lesson2:{learn:1,name:'Lesson 2 · Logic gates',make(){return lessonMk('Lesson 2 · Logic gates','#3d9bff',(row,N,L,T)=>{let A,B;
+  row('LESSON 2: LOGIC GATES\n\nGates look at on/off inputs and decide one on/off output.\n\nFlip switches A and B, and watch the lamps in the rows below. Each lamp is driven by a different gate.',420,y=>{A=N('SWITCH',280,y,{},'A');B=N('SWITCH',280,y+220,{},'B');});
+  const g=(type,text,col,lab)=>row(text,150,y=>{const x=N(type,320,y+10,{},type);if(type==='NOT')L(A,'on',x,'in');else{L(A,'on',x,'a');L(B,'on',x,'b');}const l=N('LAMP',560,y,{color:col},lab);L(x,'out',l,'on');});
+  g('NOT','NOT flips its input.\n\nA on → lamp off.\nA off → lamp on.','#ff5fa8','NOT A');
+  g('AND','AND is on only when A AND B are both on.\n\noff + off → off\non + off → off\noff + on → off\non + on → ON','#ffd84a','A AND B');
+  g('OR','OR is on when A OR B (or both) is on.\n\noff + off → off\non + off → ON\noff + on → ON\non + on → ON','#3df0ff','A OR B');
+  g('XOR','XOR (exclusive or) is on when exactly ONE input is on.\n\noff + off → off\non + off → ON\noff + on → ON\non + on → off','#8fe35a','A XOR B');
+  row('TRY IT YOURSELF\n\nAdd a NAND and a NOR gate (Space, then type nand) and wire them up the same way.\n\nPuzzle: can you make an AND gate out of NOT and OR gates only?\n\nNext: Lesson 3.',0);});}},
+ lesson3:{learn:1,name:'Lesson 3 · Triggers and counting',make(){return lessonMk('Lesson 3 · Triggers and counting','#9b7bff',(row,N,L,T)=>{
+  row('LESSON 3: TRIGGERS AND COUNTING\n\nThere are two kinds of signal.\n\nROUND dots carry a VALUE that is always there: on/off, a number or some text.\n\nARROW dots carry a TRIGGER: a single moment, like a tap on the shoulder.',0);
+  row('Press FIRE on Press me. Each press sends one trigger along the arrow wire, and the Counter adds 1. Its Value (a round dot) shows on the display.\n\nReset sends a trigger to the Counter\'s Reset.',330,y=>{const p=N('PULSE',280,y,{},'Press me'),rs=N('PULSE',280,y+170,{},'Reset'),c=N('COUNTER',520,y,{max:999},'Counter'),d=N('SEG7',780,y,{digits:3,size:40},'Display');L(p,'go',c,'inc');L(rs,'go',c,'reset');L(c,'value',d,'value');});
+  row('A CLOCK MAKES TRIGGERS BY ITSELF\n\nThe Clock fires its Tick output once a second, so this counter counts on its own.\n\nClock on is a VALUE wired into the clock\'s Enabled input. Turn it off and the clock waits.',360,y=>{const cs=N('SWITCH',280,y,{initial:true},'Clock on'),ck=N('CLOCK',280,y+220,{interval:1000},'Clock'),c2=N('COUNTER',520,y,{max:999},'Seconds'),d2=N('SEG7',780,y,{digits:3,size:40,color:'#3df0ff'},'Seconds display');L(cs,'on',ck,'enabled');L(ck,'tick',c2,'inc');L(c2,'value',d2,'value');});
+  row('TRY IT YOURSELF\n\n1. Wire Press me\'s Fire output into the Seconds counter\'s Inc as well.\n2. Change the Clock\'s Interval to 250 to count four times a second.\n3. Set a Counter\'s Max to 10 and turn on Wrap.\n\nNext: Lesson 4 · Memory.',0);});}},
+ lesson4:{learn:1,name:'Lesson 4 · Memory',make(){return lessonMk('Lesson 4 · Memory','#44c479',(row,N,L,T)=>{
+  row('LESSON 4: MEMORY\n\nMemory means a circuit remembers something after the input has gone away.\n\nComputers store every bit like this, billions of times over.',0);
+  row('SR LATCH\n\nPress Set: the lamp turns on and STAYS on, even though Set was only a moment.\n\nPress Reset to turn it off again.',330,y=>{const s=N('PULSE',280,y,{},'Set'),r=N('PULSE',280,y+170,{},'Reset'),sr=N('SRL',520,y+60,{},'SR Latch'),l=N('LAMP',760,y+40,{color:'#ff9431'},'Remembered');L(s,'go',sr,'set');L(r,'go',sr,'reset');L(sr,'q',l,'on');});
+  row('T FLIP-FLOP\n\nEvery press of Flip swaps the lamp between on and off. A light with one button works like this.',150,y=>{const f=N('PULSE',280,y,{},'Flip'),tf=N('TFF',520,y,{},'T Flip-Flop'),l=N('LAMP',760,y,{color:'#9b7bff'},'Flipped');L(f,'go',tf,'t');L(tf,'q',l,'on');});
+  row('D FLIP-FLOP\n\nSet the Data switch, then press Save. The lamp copies Data at that moment and keeps it, even when you change Data afterwards.',400,y=>{const dsw=N('SWITCH',280,y,{},'Data'),sv=N('PULSE',280,y+230,{},'Save'),df=N('DFF',520,y+80,{},'D Flip-Flop'),l=N('LAMP',760,y+60,{color:'#44c479'},'Saved bit');L(dsw,'on',df,'d');L(sv,'go',df,'clock');L(df,'q',l,'on');});
+  row('TRY IT YOURSELF\n\nBuild an SR latch from two NOR gates, each output wired back into the other gate.\n\nWant lots of memory at once? Try the Memory Grid in the CPU kit, or open Showcase → Memory Module.\n\nNext: Lesson 5 · Timing.',0);});}},
+ lesson5:{learn:1,name:'Lesson 5 · Timing and sequences',make(){return lessonMk('Lesson 5 · Timing and sequences','#19b5c9',(row,N,L,T)=>{
+  row('LESSON 5: TIMING AND SEQUENCES\n\nThe Clock ticks, and the Sequencer moves one step on each tick: 0, 1, 2, 3, then back to 0.\n\nEach Compare checks whether the step equals its number and lights its lamp. The result is a running light.',560,y=>{const ck=N('CLOCK',280,y,{interval:350},'Clock'),sq=N('SEQ',280,y+220,{steps:4,values:'0,1,2,3'},'Sequencer');L(ck,'tick',sq,'next');const cols=['#ff5b23','#ffd84a','#44c479','#3d9bff'];
+   for(let i=0;i<4;i++){const c=N('COMPARE',540,y+i*140,{op:'=',b:i},'Step '+i+'?'),l=N('LAMP',780,y+i*140,{color:cols[i],size:34},'Light '+(i+1));L(sq,'step',c,'a');L(c,'out',l,'on');}});
+  row('DELAY\n\nPress Go. The Delay waits 1 second, then fires, and the T Flip-Flop flips the lamp.\n\nDelays are how machines wait: a door that closes after 3 seconds, a timer, a beep after a pause.',200,y=>{const go=N('PULSE',280,y,{},'Go'),dl=N('DELAY',500,y,{time:1,unit:'s'},'Wait 1 second'),tf=N('TFF',720,y,{},'Flip'),lp=N('LAMP',940,y,{color:'#ff5fa8'},'Late lamp');L(go,'go',dl,'in');L(dl,'out',tf,'t');L(tf,'q',lp,'on');});
+  row('TRY IT YOURSELF\n\n1. Change the Clock Interval to 100 for a fast chase.\n2. Set the Sequencer to 8 steps and add more Compare and Lamp pairs.\n3. Change the Delay to 3 seconds.\n\nNext: Lesson 6 · Scripts and disks.',0);});}},
+ lesson6:{learn:1,name:'Lesson 6 · Scripts and disks',make(){return lessonMk('Lesson 6 · Scripts and disks','#ff5fa8',(row,N,L,T)=>{
+  row('LESSON 6: SCRIPTS AND DISKS\n\nThe Script node runs a few lines of code every time its Run input fires.\n\nPress FIRE on Roll! The script picks a number from 1 to 6, prints a message and outputs the number.',520,y=>{const go=N('PULSE',280,y,{},'Roll!'),sc=N('SCRIPT',500,y,{code:LIBSEED_DICE},'Dice script'),tm=N('TERM',820,y,{},'Screen'),sg=N('SEG7',820,y+380,{digits:1,size:56,color:'#9b7bff'},'Dice');
+   sc.p.disk={t:'Dice Roller',a:'Latchwork',c:'#9b7bff',h:diskHash(LIBSEED_DICE)};L(go,'go',sc,'run');L(go,'go',tm,'clear');L(sc,'out',tm,'value');L(sc,'done',tm,'printText');L(sc,'num',sg,'value');});
+  row('THE SCRIPT LANGUAGE\n\nprint "text" shows text\nclear empties the text\nout 5 sets the Num output\nemit fires the Emit output\nx = 3 makes a variable\nif … else … end\nrepeat 3 … end\nrand(6) is a random number 0 to 5\n\nInputs a, b and t can be used as names.',0);
+  row('DISKS\n\nThe strip under the Script node is a disk drive. It holds the Dice Roller disk.\n\nClick the drive to eject it, insert a different disk, or save your own script as a disk.\n\nOpen Library at the top to find disks other makers shared, and to share yours. Program ROMs take disks too.',0);
+  row('TRY IT YOURSELF\n\n1. Click the drive and insert the Coin Flip disk (save it from the Library first).\n2. Edit the script: change rand(6) to rand(20) for a 20-sided die.\n3. Save it as your own disk, then upload it in the Library.',0);});}},
  blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
 function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#050809'};for(const k in chipCache)delete chipCache[k];editing=null;G=P.g;undoS=[];redoS=[];sel.clear();selW=null;
  resetMachine();renderAll();requestAnimationFrame(fit);save();if(typeof chRes!=='undefined'){chRes=null;renderChal();}}
@@ -2537,7 +2572,9 @@ let toastT=0;function toast(t){const w=$('#warn');w.textContent=t;w.classList.ad
 function projModal(msg){const s=slots();modal(`<h2>Projects</h2><p>${msg?esc(msg):'Your board saves automatically in this browser. Keep named copies here, start from an example, or move a project between computers with Export and Import.'}</p>
 <div class="row"><label>Save as</label><div style="display:flex;gap:6px"><input class="f" id="pnm" value="${esc(P.name||'My machine')}"><button class="hb on" data-pa="save">Save</button></div></div>
 <div class="plist">${Object.keys(s).map(k=>`<div><span>${esc(k)}</span><button data-pa="load" data-k="${esc(k)}">Load</button><button data-pa="delslot" data-k="${esc(k)}">Delete</button></div>`).join('')||'<div><span style="color:var(--dim)">No saved projects yet</span></div>'}</div>
-${DESK?'<p style="margin-bottom:4px">Saved files</p><div class="plist" id="pfiles"><div><span style="color:var(--dim)">Loading…</span></div></div>':''}<p style="margin-bottom:4px">Examples</p><div class="plist">${Object.entries(EX).filter(([k])=>!SHOWX[k]).map(([k,x])=>`<div><span>${esc(x.name)}</span><button data-pa="ex" data-k="${k}">Open</button></div>`).join('')}</div>
+${DESK?'<p style="margin-bottom:4px">Saved files</p><div class="plist" id="pfiles"><div><span style="color:var(--dim)">Loading…</span></div></div>':''}<p style="margin-bottom:4px">Start fresh</p><div class="plist"><div class="pdef"><span>Empty board <em>Default</em></span><button data-pa="ex" data-k="blank">Open</button></div></div>
+<p style="margin-bottom:4px">Learn the basics <small style="color:var(--dim)">step-by-step projects full of notes</small></p><div class="plist">${Object.entries(EX).filter(([k,x])=>x.learn).map(([k,x])=>`<div><span>${esc(x.name)}</span><button data-pa="ex" data-k="${k}">Open</button></div>`).join('')}</div>
+<p style="margin-bottom:4px">Examples</p><div class="plist">${Object.entries(EX).filter(([k,x])=>!SHOWX[k]&&!x.learn&&k!=='blank').map(([k,x])=>`<div><span>${esc(x.name)}</span><button data-pa="ex" data-k="${k}">Open</button></div>`).join('')}</div>
 <div class="rw"><button class="hb" data-pa="export">Export</button><button class="hb" data-pa="import">Import</button><button class="hb" data-close>Close</button></div>`);}
 $('#bProj').onclick=()=>projModal();
 const _pm0=projModal;projModal=function(msg){_pm0(msg);if(DESK)DESK.listProjects().then(l=>{const e=$('#pfiles');if(e)e.innerHTML=l.map(f=>`<div><span>${esc(f.name)}</span><button data-pa="file" data-k="${esc(f.file)}">Load</button></div>`).join('')||'<div><span style="color:var(--dim)">No files yet. Save from the pause menu (Esc).</span></div>';}).catch(()=>{});};
@@ -3495,6 +3532,12 @@ GUIDE.push({id:'computer',g:'Advanced',t:'Build a computer',b:()=>`<p class="gle
 <h3>Moving around</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. Double-click empty space to reset the camera. The bar at the top has <b>Auto-rotate</b>, <b>Top</b> (almost straight down), <b>Low</b> (a dramatic low angle), <b>Reset</b> and <b>Exit 3D</b>. Esc also leaves 3D.</p>
 <h3>Using your machine in 3D</h3><p>Switches, buttons, sliders and other controls on nodes still work, so you can play with a machine from any angle. Click a node to select it and see it in the inspector. Building and moving nodes happens in the normal flat view.</p>
 <h3>Themes</h3><p>3D uses your theme's colours. The floor takes the board colour, the blocks take each node's colour, and the theme's background becomes the sky.</p>`});
+GUIDE.push({id:'library',g:'Getting started',t:'Library, disks and Storage',b:()=>`<p class="glead">Press <b>Library</b> in the top bar to find projects and disks made by other makers, and to share your own.</p>
+<h3>Disks</h3><p>A disk holds a whole script. Script nodes and Program ROMs have a disk drive along their bottom edge. Click it to insert a disk, eject it, load a disk file someone sent you, or save the code that is in there as a new disk. Ejecting puts back the code that was there before.</p>
+<h3>Browsing</h3><p><b>Discover</b> shows a pick of the week and the newest uploads. <b>Projects</b> and <b>Disks</b> can be searched, sorted and filtered by tag. Open anything to read about it, peek at a disk's code, give it a thumbs up, comment, save it to Storage, download it as a file, or report it.</p>
+<h3>Uploading</h3><p>The <b>Upload</b> tab shares your current board, a project file, a disk from any Script or Program ROM on your board, pasted code, or a disk file. Add a title, a description, tags and a label colour for disks.</p>
+<h3>Storage</h3><p>Your shelf of saved projects and disks, plus everything you have uploaded. Insert or open anything from there, download it, or import files.</p>
+<h3>Learning projects</h3><p>Open <b>Projects</b> for six lessons under <b>Learn the basics</b>. Each one is a small working board covered in notes that explain what is going on and give you things to try.</p>`});
 function guideShow(id,q){const p=GUIDE.find(x=>x.id===id)||GUIDE[0];guideCur=p.id;const i=GUIDE.indexOf(p),pv=GUIDE[i-1],nx=GUIDE[i+1];
  const pg=$('#guide .gpage');pg.innerHTML=`<div class="gcrumb">${esc(p.g)}</div><h2>${esc(p.t)}</h2>${p.b()}<div class="gpn">${pv?`<a data-gp="${pv.id}">← ${esc(pv.t)}</a>`:'<span></span>'}${nx?`<a data-gp="${nx.id}">${esc(nx.t)} →</a>`:''}</div>`;pg.scrollTop=0;
  $('#guide .gnav').querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.dataset.gp===p.id));}
@@ -3914,10 +3957,279 @@ window.addEventListener('resize',()=>{if(V3.on)v3Apply();});
   if(k==='exit')v3Exit();else if(k==='top')v3Tween({pitch:8,yaw:0,z:f.z,px:f.px,py:0},600);else if(k==='low')v3Tween({pitch:72,z:f.z*1.15},600);else v3Tween({yaw:-22,pitch:52,z:f.z,px:f.px,py:f.py},600);});
  const hb=document.createElement('button');hb.className='hb';hb.id='h3d';hb.title='Look at your machine in 3D (Esc to leave)';hb.textContent='3D';$('#hF').after(hb);hb.onclick=()=>V3.on?v3Exit():v3Enter();}
 
+// ---------- v6.15 Disks and the Library ----------
+// A disk is a whole script packed up so it can be shared:
+// {fmt:'latchwork-disk',v:1,dtype:'script'|'sf8',title,author,desc,color,code}
+const DISKK={SCRIPT:{dtype:'script',key:'code',def:()=>D.SCRIPT.ins[5].d,what:'Script'},PROGROM:{dtype:'sf8',key:'program',def:()=>SF8DEF,what:'SF-8 program'}};
+const DTYPE={script:'Script disk',sf8:'SF-8 program disk'};
+const DCOL=['#ff5b23','#ffb020','#44c479','#19b5c9','#3d9bff','#9b7bff','#ff5fa8','#e8e2d6','#2a2f3a'];
+function diskHash(s){s=String(s||'');let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return(h>>>0).toString(36);}
+function lessonMk(name,color,build){const{g,N,L,T}=smk();const nh=t=>Math.min(600,16+String(t).split('\n').reduce((a,l)=>a+Math.max(1,Math.ceil(l.length/25)),0)*18)+34;let y=0;
+ const row=(text,h,f)=>{T(0,y,text);if(f)f(y);y+=Math.max(nh(text),h)+50;};build(row,N,L,T);
+ let x1=0;for(const n of g.nodes){const d=D[n.type];x1=Math.max(x1,n.x+((d&&d.w)||200));}
+ g.regions.push({id:uid(),title:name,color,x:-40,y:-60,w:x1+80,h:y+40});return{v:2,name,g,chips:{},disp:{bg:'#050809'}};}
+const LIBSEED_DICE='clear\nr = rand(6) + 1\nprint "You rolled a " + r + "!"\nif r == 6\n  print "Lucky six!"\nend\nout r';
+function libDl(name,text){const b=new Blob([text],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+const fileSafe=s=>String(s||'untitled').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'untitled';
+function libPickFile(cb){const i=document.createElement('input');i.type='file';i.accept='.lwdisk,.lwproj,.json,.txt';i.onchange=()=>{const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>cb(String(r.result),f.name);r.readAsText(f);};i.click();}
+function diskParse(text){const j=JSON.parse(text);if(!j||j.fmt!=='latchwork-disk'||!DTYPE[j.dtype]||typeof j.code!=='string')throw Error('not a disk');return{dtype:j.dtype,title:String(j.title||'Untitled disk').slice(0,60),author:String(j.author||'Unknown maker').slice(0,40),desc:String(j.desc||'').slice(0,600),color:/^#[0-9a-f]{6}$/i.test(j.color)?j.color:'#3d9bff',code:j.code.slice(0,20000)};}
+const diskFile=d=>JSON.stringify({fmt:'latchwork-disk',v:1,dtype:d.dtype,title:d.title,author:d.author,desc:d.desc||'',color:d.color,code:d.code},null,1);
+
+// ---- the floppy picture ----
+function diskSVG(d,big){const c=d.color||'#3d9bff',lab=esc(String(d.title||'').slice(0,big?26:20)),au=esc(String(d.author||'').slice(0,22)),t=d.dtype==='sf8'?'SF-8':'SCRIPT';
+ return`<svg class="flop" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="fg${big?1:0}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs>
+ <path d="M8 4h96l12 12v96a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="${c}"/><path d="M8 4h96l12 12v96a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="url(#fg${big?1:0})"/>
+ <rect x="30" y="4" width="56" height="34" rx="2" fill="#c9ced6"/><rect x="34" y="4" width="48" height="30" fill="#aeb4bd"/><rect x="64" y="9" width="11" height="21" rx="1.5" fill="#3b4048"/>
+ <rect x="16" y="52" width="88" height="58" rx="3" fill="#f7f3ea"/><path d="M16 64h88M16 76h88M16 88h88M16 100h88" stroke="#d9e3f2" stroke-width="1"/><rect x="16" y="52" width="88" height="7" rx="3" fill="${c}" opacity=".85"/>
+ <text x="22" y="74" class="fl1">${lab}</text><text x="22" y="90" class="fl2">${au}</text><text x="98" y="104" text-anchor="end" class="fl3">${t}</text></svg>`;}
+
+// ---- a little map of a project's board, used as its picture ----
+const MMC={logic:'#3d9bff',adv:'#5c8dff',ev:'#ff9431',dev:'#ffd84a',game:'#ff5b5b',world:'#44c479',motion:'#19b5c9',cpu:'#44c479',math:'#9b7bff',text:'#ff5fa8',data:'#00c2a8',color:'#ff7ad9',ui:'#7bdcff',comp:'#b68cff',chip:'#c9c2b4',misc:'#f3e3a0'};
+const mmCache=new Map();
+function miniMap(p,key){if(key&&mmCache.has(key))return mmCache.get(key);const g=(p&&p.g)||{nodes:[],wires:[]};const B=new Map();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+ for(const n of g.nodes||[]){const d=D[n.type],w=+(n.p&&n.p.w)||(d&&d.w)||160,h=d?Math.min(520,60+((d.ins||[]).length+(d.outs||[]).length)*9+(d.ui?140:0)):80;B.set(n.id,{x:n.x,y:n.y,w,h,c:MMC[(d&&d.cat)||'chip']||'#c9c2b4'});x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+w);y1=Math.max(y1,n.y+h);}
+ for(const r of g.regions||[]){x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h);}
+ if(x0>x1){x0=0;y0=0;x1=800;y1=500;}const pad=60,vw=x1-x0+pad*2,vh=y1-y0+pad*2;
+ let s=`<svg class="mmap" viewBox="${x0-pad} ${y0-pad} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">`;
+ for(const r of g.regions||[])s+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="24" fill="${r.color||'#888'}" opacity=".13" stroke="${r.color||'#888'}" stroke-opacity=".4" stroke-width="4"/>`;
+ for(const w of g.wires||[]){const a=B.get(w.f[0]),b=B.get(w.t[0]);if(!a||!b)continue;const ax=a.x+a.w,ay=a.y+a.h/2,bx=b.x,by=b.y+b.h/2,m=Math.max(40,Math.abs(bx-ax)/2);s+=`<path d="M${ax} ${ay}C${ax+m} ${ay} ${bx-m} ${by} ${bx} ${by}" fill="none" stroke="${a.c}" stroke-opacity=".75" stroke-width="5"/>`;}
+ for(const b of B.values())s+=`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" fill="#f3f0e9" opacity=".92"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="16" rx="8" fill="${b.c}"/>`;
+ s+='</svg>';if(key)mmCache.set(key,s);return s;}
+
+// ---- the Library "server" ----
+// Everything is kept in this browser for now. LibAPI is the only part that touches the data,
+// and every call is async, so it can later be pointed at a real cloud server without changing the screens.
+const LIBK='latchwork-library-v1';let LIBS=null;
+const libNow=()=>Date.now(),DAY=864e5;
+function libSeed(S){const t=libNow(),it=(o)=>S.items.push(Object.assign({likes:0,downloads:0,tags:[],desc:'',seed:1},o));
+ const sf=(id,title,author,desc,code,color,likes,dls,age,tags)=>it({id,kind:'disk',dtype:'sf8',title,author,desc,code,color,likes,downloads:dls,created:t-age*DAY,tags:['SF-8',...tags]});
+ const sc=(id,title,author,desc,code,color,likes,dls,age,tags)=>it({id,kind:'disk',dtype:'script',title,author,desc,code,color,likes,downloads:dls,created:t-age*DAY,tags:['Script',...tags]});
+ const pj=(id,title,author,desc,ref,likes,dls,age,tags)=>it({id,kind:'project',title,author,desc,ref,likes,downloads:dls,created:t-age*DAY,tags});
+ sf('d-fib','Fibonacci','pixel_pete','Prints the Fibonacci numbers until they no longer fit in 8 bits. A classic first program.',SF8EX.fib.s,'#ffb020',41,128,9,['maths','classic']);
+ sf('d-hello','Hello, World!','sf8_club','The very first program everyone writes. Prints HELLO, WORLD! one letter at a time.',SF8EX.hello.s,'#44c479',37,203,12,['beginner','text']);
+ sf('d-alpha','Alphabet','ada_wires','Prints A to Z using a loop and a compare. Short and sweet.','; Print the alphabet, A to Z.\n        LDA 65          ; 65 is the letter A\nloop:   OUTC\n        INC\n        CMP 91          ; one past Z\n        JNZ loop\n        HLT','#ff5fa8',18,54,4,['beginner','text','loops']);
+ sf('d-pow2','Powers of Two','bitflipper','Doubles a number with SHL until it overflows: 1 2 4 8 16 32 64 128.','; Double A until it shifts out of 8 bits.\n        LDA 1\nloop:   OUT\n        STA [0]\n        LDA \' \'\n        OUTC\n        LDA [0]\n        SHL             ; times two\n        JNZ loop        ; 128 doubled is 0 in 8 bits\n        HLT','#3d9bff',22,61,6,['maths','bits']);
+ sf('d-squares','Square Numbers','ada_wires','Every square number is a sum of odd numbers: 1, 1+3, 1+3+5… This disk uses that trick, because the SF-8 cannot multiply.','; Squares are sums of odd numbers: 1, 1+3, 1+3+5 ...\nsq = 0\nodd = 1\n        LDA 0\n        STA [sq]\n        LDA 1\n        STA [odd]\nloop:   LDA [sq]\n        ADD [odd]\n        JC done         ; too big for 8 bits\n        STA [sq]\n        OUT\n        LDA \' \'\n        OUTC\n        LDA [odd]\n        ADD 2\n        STA [odd]\n        JMP loop\ndone:   HLT','#9b7bff',15,33,2,['maths']);
+ sf('d-down','Countdown','rocketfuel','Counts down from 10 and shouts GO!',SF8EX.down.s,'#ff5b23',27,90,15,['beginner']);
+ sf('d-mul','Multiply by Adding','sf8_club','No multiply instruction? No problem. Adds 7 six times.',SF8EX.mul.s,'#19b5c9',12,40,20,['maths']);
+ sc('d-dice','Dice Roller','Latchwork','Rolls a six-sided die every time Run fires. Outputs the number too, so wire Num into a display.',LIBSEED_DICE,'#9b7bff',33,141,10,['games','random']);
+ sc('d-coin','Coin Flip','lucky_lou','Heads or tails? Outputs 1 for heads and 0 for tails.','clear\nif rand(2) == 0\n  print "Heads!"\n  out 1\nelse\n  print "Tails!"\n  out 0\nend','#ffb020',19,77,7,['games','random']);
+ sc('d-fizz','FizzBuzz Counter','bitflipper','Each run counts one higher. Multiples of 3 say Fizz, multiples of 5 say Buzz, and both say FizzBuzz.','clear\nn = runs\nif n % 15 == 0\n  print "FizzBuzz"\nelse\n  if n % 3 == 0\n    print "Fizz"\n  else\n    if n % 5 == 0\n      print "Buzz"\n    else\n      print n\n    end\n  end\nend\nout n','#44c479',24,58,5,['maths','classic']);
+ sc('d-rocket','Rocket Launch','rocketfuel','Wire a Clock into Run. Counts down from 10, then prints LIFTOFF and fires Emit once. Press Reset on the Script to try again.','clear\nleft = 10 - runs\nif left > 0\n  print "T-minus " + left\nelse\n  if left == 0\n    print "LIFTOFF!"\n    emit\n  else\n    print "In orbit"\n  end\nend\nout max(left, 0)','#ff5b23',29,66,3,['games','timers']);
+ sc('d-code','Secret Code Checker','vault_rat','Feed a number into input a. If it matches 4217 the script prints ACCESS GRANTED and fires Emit, so you can wire Emit to a door.','clear\nif a == 4217\n  print "ACCESS GRANTED"\n  emit\n  out 1\nelse\n  print "WRONG CODE"\n  out 0\nend','#2a2f3a',21,49,8,['security','doors']);
+ sc('d-fortune','Fortune Teller','madame_ohm','Ask it a yes or no question, then press Run.','clear\nf = rand(6)\nif f == 0\n  print "It is certain."\nend\nif f == 1\n  print "Ask again later."\nend\nif f == 2\n  print "The wires say yes."\nend\nif f == 3\n  print "Very doubtful."\nend\nif f == 4\n  print "Signs point to yes."\nend\nif f == 5\n  print "My circuits say no."\nend\nout f','#ff5fa8',17,38,1,['games','random']);
+ sc('d-avg','Running Average','dataduck','Each run adds input a to a total and prints the average so far. Handy with sensors.','if runs == 1\n  total = 0\nend\ntotal = total + a\navg = total / runs\nclear\nprint "Average: " + round(avg * 10) / 10\nout avg','#00c2a8',9,21,11,['maths','sensors']);
+ pj('p-paint','Paint Pad','ada_wires','Draw on an LED matrix with your mouse. Colour picker included.','paint',26,97,6,['art','devices']);
+ pj('p-motion','Motion Lab','gearhead','Pistons, servo arms and sliders all moving to the beat of a clock.','motion',18,52,13,['motion','world']);
+ pj('p-world','Gadget World','gearhead','Balls, conveyors, lamps and doors. A physics playground for your logic.','world',31,120,16,['world','physics']);
+ pj('p-runner','Coin Runner','pixel_pete','A whole platform game made only of nodes. Arrow keys to run, Space to jump.','runner',44,210,18,['games']);
+ pj('p-lab','Control Lab','dataduck','Knobs, sliders, gauges and scopes wired together. Great for learning the control nodes.','lab',12,35,9,['devices','controls']);
+ pj('p-devices','Devices Lab','sparky','Every display device in one place: matrices, gauges, beepers and a piano.','devices',15,44,4,['devices','sound']);
+ const C=(id,a,txt,age)=>{(S.comments[id]=S.comments[id]||[]).push({id:uid(),author:a,text:txt,t:t-age*36e5,seed:1});};
+ C('d-fib','bitflipper','Loaded this into the Homebrew Computer and it worked first time. Love watching the RAM light up.',50);C('d-fib','rocketfuel','The JC trick to stop at 255 is clever.',20);
+ C('d-hello','newbie_nova','My first disk ever! It printed HELLO, WORLD! and I may have cheered.',70);
+ C('d-dice','lucky_lou','Wired Num into a 7-segment display. Instant board game dice.',30);C('d-dice','madame_ohm','Rolled six sixes in a row. Is this rigged?',8);
+ C('d-rocket','gearhead','Hooked Emit to a Piston and launched a ball across the board. 10/10.',12);
+ C('d-squares','sf8_club','Sums of odd numbers! Never knew that.',5);
+ C('p-runner','sparky','Can\'t believe this is all logic nodes.',90);C('p-runner','newbie_nova','Took me 20 minutes to beat. Then I opened it up to see how it works.',40);
+ C('p-world','ada_wires','The conveyor bit is so satisfying.',60);
+ C('d-code','vault_rat','Change 4217 to your own code, obviously.',25);}
+function libLoad(){if(LIBS)return LIBS;try{LIBS=JSON.parse(localStorage.getItem(LIBK));}catch(e){}
+ if(!LIBS||!Array.isArray(LIBS.items))LIBS={items:[],comments:{},liked:{},reports:{},storage:[],v:1};
+ if(!LIBS.seeded){libSeed(LIBS);LIBS.seeded=1;libSave();}return LIBS;}
+function libSave(){try{localStorage.setItem(LIBK,JSON.stringify(LIBS));return true;}catch(e){libToast('Storage on this device is full. Remove something from Storage and try again.');return false;}}
+const libLag=v=>new Promise(r=>setTimeout(()=>r(v),90+Math.random()*240));
+function libPayload(it){if(it.kind==='project'){if(it.ref&&EX[it.ref])return EX[it.ref].make();return clone(it.project);}return{dtype:it.dtype,title:it.title,author:it.author,desc:it.desc,color:it.color,code:it.code};}
+const LibAPI={
+ async list(o={}){const S=libLoad();let a=S.items.filter(x=>!S.reports[x.id]&&(!o.kind||x.kind===o.kind));
+  if(o.tag)a=a.filter(x=>(x.tags||[]).includes(o.tag));if(o.q){const q=o.q.toLowerCase();a=a.filter(x=>(x.title+' '+x.author+' '+x.desc+' '+(x.tags||[]).join(' ')).toLowerCase().includes(q));}
+  const lk=x=>x.likes+(S.liked[x.id]?1:0),sorts={popular:(p,q)=>lk(q)*3+q.downloads-(lk(p)*3+p.downloads),new:(p,q)=>q.created-p.created,downloads:(p,q)=>q.downloads-p.downloads,liked:(p,q)=>lk(q)-lk(p)};
+  a.sort(sorts[o.sort]||sorts.popular);return libLag(a.map(x=>libView(x)));},
+ async get(id){const S=libLoad(),x=S.items.find(i=>i.id===id);return libLag(x?libView(x):null);},
+ async upload(o){const S=libLoad();const x={id:'u-'+uid(),kind:o.kind,dtype:o.dtype,title:o.title,author:libMe(),desc:o.desc,tags:o.tags,color:o.color,code:o.code,project:o.project,likes:0,downloads:0,created:libNow(),mine:1};
+  S.items.push(x);if(!libSave()){S.items.pop();throw Error('full');}return libLag(libView(x));},
+ async remove(id){const S=libLoad();S.items=S.items.filter(x=>!(x.id===id&&x.mine));delete S.comments[id];libSave();return libLag(true);},
+ async comments(id){const S=libLoad();return libLag((S.comments[id]||[]).slice().sort((a,b)=>a.t-b.t));},
+ async comment(id,text){const S=libLoad();const c={id:uid(),author:libMe(),text:String(text).slice(0,500),t:libNow(),mine:1};(S.comments[id]=S.comments[id]||[]).push(c);libSave();return libLag(c);},
+ async uncomment(id,cid){const S=libLoad();S.comments[id]=(S.comments[id]||[]).filter(c=>!(c.id===cid&&c.mine));libSave();return libLag(true);},
+ async like(id){const S=libLoad();if(S.liked[id])delete S.liked[id];else S.liked[id]=1;libSave();return libLag(!!S.liked[id]);},
+ async report(id,reason,note){const S=libLoad();S.reports[id]={reason,note:String(note||'').slice(0,300),t:libNow()};libSave();return libLag(true);},
+ async download(id){const S=libLoad(),x=S.items.find(i=>i.id===id);if(!x)throw Error('gone');x.downloads++;libSave();return libLag(libPayload(x));},
+ async keep(id){const S=libLoad(),x=S.items.find(i=>i.id===id);if(!x)throw Error('gone');if(S.storage.some(s=>s.from===id))return libLag(true);
+  const p=libPayload(x);S.storage.push({sid:uid(),from:id,kind:x.kind,dtype:x.dtype,title:x.title,author:x.author,desc:x.desc,color:x.color,code:x.code,project:x.kind==='project'?p:undefined,t:libNow()});if(!libSave()){S.storage.pop();throw Error('full');}return libLag(true);},
+ async keepLocal(o){const S=libLoad();const s=Object.assign({sid:uid(),t:libNow()},o);S.storage.push(s);if(!libSave()){S.storage.pop();throw Error('full');}return libLag(s);},
+ async unkeep(sid){const S=libLoad();S.storage=S.storage.filter(s=>s.sid!==sid);libSave();return libLag(true);},
+ async storage(){return libLag(libLoad().storage.slice().sort((a,b)=>b.t-a.t));}};
+function libView(x){const S=libLoad();return Object.assign({},x,{likesN:x.likes+(S.liked[x.id]?1:0),liked:!!S.liked[x.id],nComments:(S.comments[x.id]||[]).length,saved:S.storage.some(s=>s.from===x.id)});}
+function libMe(){if(!PR.maker){PR.maker='maker_'+(100+Math.floor(Math.random()*900));save();}return PR.maker;}
+const libAgo=t=>{const s=(libNow()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';const d=Math.floor(s/86400);return d<30?d+(d===1?' day ago':' days ago'):new Date(t).toLocaleDateString();};
+
+// ---- disks in nodes ----
+function diskOf(n){const k=DISKK[n.type];return k?{k,code:n.p[k.key]??k.def()}:null;}
+function diskInsert(id,d){const n=byId(id);if(!n)return false;const k=DISKK[n.type];if(!k)return false;if(d.dtype!==k.dtype){toast('That is a '+DTYPE[d.dtype].toLowerCase()+'. This '+k.what+' slot needs a '+DTYPE[k.dtype].toLowerCase()+'.');return false;}
+ pushUndo();if(!n.p.disk)n.p.diskPrev=n.p[k.key]===undefined?null:n.p[k.key];n.p[k.key]=d.code;n.p.disk={t:d.title,a:d.author,c:d.color,h:diskHash(d.code)};
+ rerenderNode(n);changed();renderInsp();toast('Inserted "'+d.title+'" into '+(n.label||D[n.type].n)+'.');return true;}
+function diskEject(id){const n=byId(id);if(!n||!n.p.disk)return;const k=DISKK[n.type];pushUndo();const was=n.p.disk.t;
+ if(n.p.diskPrev===null||n.p.diskPrev===undefined)delete n.p[k.key];else n.p[k.key]=n.p.diskPrev;delete n.p.diskPrev;delete n.p.disk;rerenderNode(n);changed();renderInsp();toast('Ejected "'+was+'".');}
+const _nodeHTML6=nodeHTML;nodeHTML=function(n){const h=_nodeHTML6(n);const k=DISKK[n.type];if(!k||!h.endsWith('</div>'))return h;const d=n.p.disk,ed=d&&diskHash(n.p[k.key]??k.def())!==d.h;
+ const slot=`<div class="dslot${d?' in':''}" data-dslot title="${d?'Disk drive: click to eject, swap or save':'Disk drive: click to insert a disk'}" style="--dc:${d?esc(d.c):'#555'}"><i class="dsk"></i><span>${d?`<b>${esc(d.t)}</b> · ${esc(d.a)}${ed?' · <em>edited</em>':''}`:'Empty drive · insert a disk'}</span><u>${d?'⏏':'+'}</u></div>`;
+ return h.slice(0,-6)+slot+'</div>';};
+nodesEl.addEventListener('pointerdown',e=>{const s=e.target.closest('[data-dslot]');if(!s)return;e.preventDefault();e.stopPropagation();const id=s.closest('.node').dataset.id;diskModal(id);},true);
+function diskModal(id,msg){const n=byId(id);if(!n)return;const k=DISKK[n.type],d=n.p.disk;
+ LibAPI.storage().then(st=>{const mine=st.filter(s=>s.kind==='disk'&&s.dtype===k.dtype);
+  modal(`<h2>Disk drive</h2><p>${msg?esc(msg):`${esc(n.label||D[n.type].n)} takes ${DTYPE[k.dtype].toLowerCase()}s. A disk loads a whole ${k.dtype==='sf8'?'program':'script'} in one go.`}</p>
+  ${d?`<div class="dkcur">${diskSVG({title:d.t,author:d.a,color:d.c,dtype:k.dtype})}<div><b>${esc(d.t)}</b><small>by ${esc(d.a)}</small><div class="rw" style="justify-content:flex-start;margin:10px 0 0"><button class="hb on" data-dk="eject" data-id="${id}">⏏ Eject</button></div></div></div>`:''}
+  <p style="margin:14px 0 6px"><b>Your disks</b> <small style="color:var(--dim)">from Library Storage</small></p>
+  <div class="dkgrid">${mine.map(s=>`<button class="dkpick" data-dk="ins" data-id="${id}" data-sid="${s.sid}">${diskSVG(s)}<span>${esc(s.title)}</span></button>`).join('')||'<p style="color:var(--dim);margin:4px 0">No disks yet. Find some in the Library, load a disk file, or save this one.</p>'}</div>
+  <div class="rw" style="flex-wrap:wrap"><button class="hb" data-dk="file" data-id="${id}">Load disk file…</button><button class="hb" data-dk="savedisk" data-id="${id}">Save as a disk</button><button class="hb" data-dk="lib">Open Library</button><button class="hb" data-close>Close</button></div>`,'dkmodal');});}
+function diskSaveForm(id){const n=byId(id);if(!n)return;const k=DISKK[n.type],d=n.p.disk;
+ modal(`<h2>Save as a disk</h2><p>Packs the ${k.dtype==='sf8'?'program':'script'} in ${esc(n.label||D[n.type].n)} into a disk in your Library Storage. From there you can insert it anywhere, download it as a file, or upload it for other makers.</p>
+ <div class="row"><label>Disk name</label><input class="f" id="dkT" maxlength="40" value="${esc(d?d.t:(n.label||'My '+(k.dtype==='sf8'?'program':'script')))}"></div>
+ <div class="row"><label>Description</label><textarea class="f" id="dkD" maxlength="400" style="min-height:70px" placeholder="What does it do? How should it be wired?"></textarea></div>
+ <div class="row"><label>Label colour</label><div class="dkcols">${DCOL.map((c,i)=>`<button data-dkc="${c}" class="${(d?d.c:DCOL[4])===c?'on':''}" style="background:${c}"></button>`).join('')}</div></div>
+ <div class="rw"><button class="hb on" data-dk="dosave" data-id="${id}">Save disk</button><button class="hb" data-dk="back" data-id="${id}">Back</button></div>`,'dkmodal');}
+document.addEventListener('click',e=>{const c=e.target.closest('[data-dkc]');if(c){c.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===c));return;}
+ const b=e.target.closest('[data-dk]');if(!b)return;const id=b.dataset.id,a=b.dataset.dk;
+ if(a==='eject'){diskEject(id);closeModal();}
+ else if(a==='ins'){const s=libLoad().storage.find(x=>x.sid===b.dataset.sid);if(s&&diskInsert(id,s))closeModal();}
+ else if(a==='file')libPickFile(t=>{try{const d=diskParse(t);if(diskInsert(id,d))closeModal();}catch(err){diskModal(id,'That file is not a Latchwork disk.');}});
+ else if(a==='savedisk')diskSaveForm(id);
+ else if(a==='back')diskModal(id);
+ else if(a==='lib'){closeModal();libOpen('disks');}
+ else if(a==='dosave'){const n=byId(id);if(!n)return;const k=DISKK[n.type],code=n.p[k.key]??k.def(),title=($('#dkT').value.trim()||'Untitled disk').slice(0,40),col=($('.dkcols .on')||{}).dataset?.dkc||DCOL[4];
+  LibAPI.keepLocal({kind:'disk',dtype:k.dtype,title,author:libMe(),desc:$('#dkD').value.trim(),color:col,code,own:1}).then(()=>{pushUndo();if(!n.p.disk)n.p.diskPrev=null;n.p.disk={t:title,a:libMe(),c:col,h:diskHash(code)};rerenderNode(n);changed();diskModal(id,'Saved "'+title+'" to your Storage. It is in the drive now.');}).catch(()=>{});}});
+
+// ---- the Library screen ----
+let LX={tab:'discover',q:'',sort:'popular',tag:'',item:null,busy:0,up:null};
+function libToast(t){const el=$('#libx .lxtoast');if(!el){toast(t);return;}el.textContent=t;el.classList.add('on');clearTimeout(libToast.t);libToast.t=setTimeout(()=>el.classList.remove('on'),3000);}
+function libOpen(tab){libLoad();if(tab){LX.tab=tab;LX.item=null;}let el=$('#libx');if(!el){el=document.createElement('div');el.id='libx';el.hidden=true;document.body.appendChild(el);
+  el.addEventListener('click',libClick);el.addEventListener('input',e=>{if(e.target.id==='lxq'){LX.q=e.target.value;clearTimeout(libOpen.t);libOpen.t=setTimeout(libBody,160);}});
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lxc'&&(e.ctrlKey||e.metaKey)){e.preventDefault();el.querySelector('[data-lx="post"]')?.click();}});}
+ el.hidden=false;document.body.classList.add('show-on');libRender();requestAnimationFrame(()=>el.classList.add('on'));}
+function libClose(){const el=$('#libx');if(!el)return;el.classList.remove('on');document.body.classList.remove('show-on');setTimeout(()=>{if(!el.classList.contains('on'))el.hidden=true;},220);}
+window.addEventListener('keydown',e=>{const el=$('#libx');if(!el||el.hidden)return;e.stopPropagation();if(e.key==='Escape'){e.preventDefault();if($('#libx .lxsheet'))libSheet(null);else if(LX.item){LX.item=null;libBody();}else libClose();}},true);
+function libRender(){const el=$('#libx'),S=libLoad(),st=S.storage.length;
+ const tabs=[['discover','Discover'],['projects','Projects'],['disks','Disks'],['upload','Upload'],['storage','Storage',st]];
+ el.innerHTML=`<div class="lxw"><header class="lxh"><div class="lxlogo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#14161f" stroke="#43d9ea" stroke-width="2"/><rect x="10" y="9" width="20" height="9" rx="1.5" fill="#43d9ea"/><rect x="21" y="10.5" width="5" height="6" fill="#14161f"/><rect x="10" y="22" width="20" height="10" rx="2" fill="#f7f3ea"/></svg><div><small>LatchNet</small><h1>Library</h1></div></div>
+ <nav class="lxtabs">${tabs.map(([k,t,n])=>`<button data-lxt="${k}" class="${LX.tab===k?'on':''}">${t}${n?`<i>${n}</i>`:''}</button>`).join('')}</nav>
+ <div class="lxme"><span class="lxon"><b></b>Online</span><button data-lx="maker" title="Change your maker name">${esc(libMe())} ✎</button></div><button class="lxx" data-lx="close" title="Close (Esc)">✕</button></header>
+ <div class="lxtick"><div>${libTicker()}</div></div><main class="lxbody"></main><div class="lxtoast"></div><footer class="lxfoot">Preview build: the Library lives on this device for now. Cloud sync across devices is on its way.</footer></div>`;
+ libBody();}
+function libTicker(){const S=libLoad(),a=S.items.slice().sort((p,q)=>q.created-p.created).slice(0,8);const s=a.map(x=>`<span>${x.kind==='disk'?'💾':'🧩'} <b>${esc(x.title)}</b> by ${esc(x.author)}</span>`).join('<em>✦</em>');return s+'<em>✦</em>'+s;}
+function libBody(){const b=$('#libx .lxbody');if(!b)return;if(LX.item){libDetail(LX.item);return;}
+ b.innerHTML='<div class="lxload"><i></i><i></i><i></i></div>';
+ if(LX.tab==='discover')libDiscover(b);else if(LX.tab==='projects'||LX.tab==='disks')libBrowse(b,LX.tab==='projects'?'project':'disk');else if(LX.tab==='upload')libUpload(b);else libStorage(b);}
+function libCard(x){const art=x.kind==='disk'?`<div class="lxart disk">${diskSVG(x)}</div>`:`<div class="lxart proj">${miniMap(libThumbSrc(x),x.id)}<span class="cart"></span></div>`;
+ return`<button class="lxcard ${x.kind}" data-lxi="${x.id}">${art}<div class="lxmeta"><b>${esc(x.title)}</b><small>${x.kind==='disk'?(x.dtype==='sf8'?'SF-8 program':'Script')+' · ':''}by ${esc(x.author)}${x.mine?' <em>you</em>':''}</small>
+ <div class="lxst"><span class="${x.liked?'on':''}">👍 ${x.likesN}</span><span>⬇ ${x.downloads}</span><span>💬 ${x.nComments}</span>${x.saved?'<span class="sv">★ saved</span>':''}</div></div></button>`;}
+function libThumbSrc(x){if(x.kind!=='project')return null;if(x.ref&&EX[x.ref]){if(!mmCache.has(x.id))return EX[x.ref].make();return null;}return x.project;}
+async function libDiscover(b){const[all,pj,dk]=await Promise.all([LibAPI.list({sort:'popular'}),LibAPI.list({kind:'project',sort:'new'}),LibAPI.list({kind:'disk',sort:'new'})]);if(LX.tab!=='discover'||LX.item)return;
+ const top=all[0],tags={};all.forEach(x=>(x.tags||[]).forEach(t=>tags[t]=(tags[t]|0)+1));
+ b.innerHTML=`${top?`<section class="lxhero" data-lxi="${top.id}"><div class="lxhart">${top.kind==='disk'?diskSVG(top,1):miniMap(libThumbSrc(top),top.id)}</div><div class="lxhtx"><small>⭐ Maker's pick of the week</small><h2>${esc(top.title)}</h2><p>${esc(top.desc)}</p><div class="lxst"><span>👍 ${top.likesN}</span><span>⬇ ${top.downloads}</span><span>by ${esc(top.author)}</span></div><button class="lxbtn hot">Take a look →</button></div></section>`:''}
+ <h3 class="lxsec">Fresh projects <button data-lxt="projects">See all</button></h3><div class="lxrow">${pj.slice(0,6).map(libCard).join('')}</div>
+ <h3 class="lxsec">Fresh disks <button data-lxt="disks">See all</button></h3><div class="lxrow">${dk.slice(0,8).map(libCard).join('')}</div>
+ <h3 class="lxsec">Browse by tag</h3><div class="lxchips">${Object.entries(tags).sort((a,b)=>b[1]-a[1]).slice(0,16).map(([t,n])=>`<button data-lxtag="${esc(t)}">#${esc(t)} <i>${n}</i></button>`).join('')}</div>`;}
+async function libBrowse(b,kind){const a=await LibAPI.list({kind,q:LX.q,sort:LX.sort,tag:LX.tag});if(LX.item||(LX.tab!=='projects'&&LX.tab!=='disks'))return;
+ const sorts=[['popular','🔥 Popular'],['new','✨ Newest'],['liked','👍 Most liked'],['downloads','⬇ Most downloaded']];
+ const keep=$('#lxq')&&document.activeElement===$('#lxq');
+ b.innerHTML=`<div class="lxbar"><div class="lxsearch"><input id="lxq" placeholder="Search ${kind==='disk'?'disks':'projects'}, makers and tags" value="${esc(LX.q)}" spellcheck="false"></div><div class="lxchips">${sorts.map(([k,t])=>`<button data-lxs="${k}" class="${LX.sort===k?'on':''}">${t}</button>`).join('')}</div>${LX.tag?`<button class="lxtagon" data-lxtag="">#${esc(LX.tag)} ✕</button>`:''}</div>
+ <div class="lxgrid">${a.map(libCard).join('')||`<div class="lxempty">Nothing matches that yet. <button data-lxt="upload">Be the first to upload one</button></div>`}</div>`;
+ if(keep){const q=$('#lxq');q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
+async function libDetail(id){const b=$('#libx .lxbody');const[x,cm]=await Promise.all([LibAPI.get(id),LibAPI.comments(id)]);if(LX.item!==id)return;
+ if(!x){b.innerHTML='<div class="lxempty">This item is no longer in the Library. <button data-lx="back">Back</button></div>';return;}
+ const isD=x.kind==='disk';
+ b.innerHTML=`<button class="lxback" data-lx="back">← Back</button><article class="lxdet"><div class="lxdart ${isD?'disk':'proj'}">${isD?diskSVG(x,1):miniMap(libThumbSrc(x),x.id)}</div>
+ <div class="lxdtx"><small>${isD?DTYPE[x.dtype]:'Project'} · ${libAgo(x.created)}</small><h2>${esc(x.title)}</h2><div class="lxby">by <b>${esc(x.author)}</b>${x.mine?' <em>you</em>':''}</div>
+ <p>${esc(x.desc||'No description.')}</p><div class="lxchips">${(x.tags||[]).map(t=>`<button data-lxtag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>
+ <div class="lxacts"><button class="lxbtn hot" data-lx="use">${isD?'💾 Insert disk':'▶ Open project'}</button><button class="lxbtn ${x.saved?'on':''}" data-lx="keep">${x.saved?'★ In Storage':'☆ Save to Storage'}</button>
+ <button class="lxbtn ${x.liked?'on':''}" data-lx="like">👍 ${x.likesN}</button><button class="lxbtn" data-lx="dl">⬇ Download file</button>${x.mine?'<button class="lxbtn" data-lx="del">🗑 Delete upload</button>':'<button class="lxbtn ghost" data-lx="report">⚑ Report</button>'}</div>
+ <div class="lxnums"><span><b>${x.downloads}</b> downloads</span><span><b>${x.likesN}</b> thumbs up</span><span><b>${cm.length}</b> comments</span></div>
+ ${isD?`<details class="lxcode"><summary>Peek at the code</summary><pre>${esc(x.code)}</pre></details>`:''}</div></article>
+ <section class="lxcom"><h3>Comments</h3>${cm.map(c=>`<div class="lxc"><div class="lxav" style="--h:${parseInt(diskHash(c.author),36)%360}">${esc(c.author[0]||'?').toUpperCase()}</div><div><b>${esc(c.author)}</b><small>${libAgo(c.t)}</small>${c.mine?`<button class="lxcdel" data-lx="uncom" data-cid="${c.id}">delete</button>`:''}<p>${esc(c.text)}</p></div></div>`).join('')||'<p class="lxdim">No comments yet. Say something nice!</p>'}
+ <div class="lxcform"><div class="lxav" style="--h:${parseInt(diskHash(libMe()),36)%360}">${esc(libMe()[0]).toUpperCase()}</div><textarea id="lxc" maxlength="500" placeholder="Write a comment as ${esc(libMe())}…"></textarea><button class="lxbtn hot" data-lx="post">Post</button></div></section>`;}
+function libSheet(h){const w=$('#libx .lxw');let s=$('#libx .lxsheet');if(!h){if(s)s.remove();return;}if(!s){s=document.createElement('div');s.className='lxsheet';w.appendChild(s);}s.innerHTML=`<div class="lxsc">${h}</div>`;}
+function libSaveBoard(){if(G.nodes.length&&!P.chal){const s=slots();const nm=(P.name||'My machine')+' (saved)';s[nm]=clone(P);setSlots(s);return nm;}return null;}
+function libOpenProject(p,name){const kept=libSaveBoard();if(P.chal)chStash();pushUndo();delete p.showcase;loadProject(p);libClose();setRun(true);setTimeout(fit,60);toast((name||'Project')+' is open.'+(kept?' Your last board was saved in Projects as "'+kept+'".':''));}
+function libInsertSheet(d){const k=Object.entries(DISKK).find(([t,v])=>v.dtype===d.dtype),type=k[0],ns=G.nodes.filter(n=>n.type===type);
+ libSheet(`<h3>Insert "${esc(d.title)}"</h3><p>Pick a ${esc(D[type].n)} on your board, or add a new one with this disk already inside.</p><div class="lxpick">${ns.map(n=>`<button data-lx="insto" data-id="${n.id}">${esc(n.label||D[type].n)}${n.p.disk?` <small>holds ${esc(n.p.disk.t)}</small>`:''}</button>`).join('')}<button data-lx="insnew" class="new">＋ New ${esc(D[type].n)}</button></div><div class="rw"><button class="lxbtn" data-lx="sheetx">Cancel</button></div>`);libSheet.d=d;}
+function libClick(e){const t=e.target,el=$('#libx');
+ const tb=t.closest('[data-lxt]');if(tb){LX.tab=tb.dataset.lxt;LX.item=null;libSheet(null);libRender();return;}
+ const tg=t.closest('[data-lxtag]');if(tg){LX.tag=tg.dataset.lxtag;LX.item=null;if(LX.tab!=='disks')LX.tab=LX.tab==='projects'?'projects':(tg.dataset.lxtag&&libLoad().items.filter(x=>(x.tags||[]).includes(tg.dataset.lxtag)).every(x=>x.kind==='disk')?'disks':'projects');libRender();return;}
+ const so=t.closest('[data-lxs]');if(so){LX.sort=so.dataset.lxs;libBody();return;}
+ const ci=t.closest('[data-lxi]');if(ci&&!t.closest('[data-lx]')){LX.item=ci.dataset.lxi;libBody();$('#libx .lxbody').scrollTop=0;return;}
+ const sc=t.closest('[data-lxc]');if(sc){sc.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===sc));return;}
+ const b=t.closest('[data-lx]');if(!b)return;const a=b.dataset.lx,id=LX.item;
+ const run=(p,ok)=>{b.disabled=true;p.then(ok).catch(err=>{libToast(err&&err.message==='full'?'Storage on this device is full.':'Something went wrong. Try again.');}).finally(()=>{b.disabled=false;});};
+ switch(a){
+  case'close':libClose();break;case'back':LX.item=null;libBody();break;case'sheetx':libSheet(null);break;
+  case'maker':libSheet(`<h3>Your maker name</h3><p>Shown on everything you upload and every comment you post.</p><input class="lxin" id="lxmk" maxlength="24" value="${esc(libMe())}"><div class="rw"><button class="lxbtn hot" data-lx="mkok">Save</button><button class="lxbtn" data-lx="sheetx">Cancel</button></div>`);setTimeout(()=>$('#lxmk')?.select(),30);break;
+  case'mkok':{const v=$('#lxmk').value.trim().replace(/\s+/g,'_').replace(/[^\w.-]/g,'').slice(0,24);if(v){PR.maker=v;save();}libSheet(null);libRender();break;}
+  case'like':run(LibAPI.like(id),on=>{libToast(on?'Thumbs up given 👍':'Thumbs up taken back');libBody();});break;
+  case'keep':{const S=libLoad(),s=S.storage.find(x=>x.from===id);if(s)run(LibAPI.unkeep(s.sid),()=>{libToast('Removed from Storage');libRender();});else run(LibAPI.keep(id),()=>{libToast('Saved to your Storage ★');libRender();});break;}
+  case'dl':run(LibAPI.download(id),p=>{const x=libLoad().items.find(i=>i.id===id);if(x.kind==='disk')libDl(fileSafe(x.title)+'.lwdisk',diskFile(p));else libDl(fileSafe(x.title)+'.lwproj',JSON.stringify(p));libToast('Downloaded '+x.title);libBody();});break;
+  case'use':run(LibAPI.download(id),p=>{const x=libLoad().items.find(i=>i.id===id);if(x.kind==='disk')libInsertSheet(p);else libOpenProject(p,x.title);});break;
+  case'insto':{const d=libSheet.d;if(d&&diskInsert(b.dataset.id,d)){libSheet(null);libClose();}break;}
+  case'insnew':{const d=libSheet.d,type=Object.entries(DISKK).find(([t,v])=>v.dtype===d.dtype)[0];const r=stage.getBoundingClientRect(),w=toWorld(r.left+r.width/2,r.top+r.height/2);const n=addNode(type,w.x-140,w.y-80);if(n){diskInsert(n.id,d);libSheet(null);libClose();}break;}
+  case'report':libSheet(`<h3>Report this ${libLoad().items.find(i=>i.id===id)?.kind==='disk'?'disk':'project'}</h3><p>What is wrong with it?</p><div class="lxpick col">${['Spam or advertising','Broken or will not load','Rude or offensive','Copied from someone else','Something else'].map((r,i)=>`<button data-lxc="${i}" class="${i?'':'on'}">${r}</button>`).join('')}</div><textarea class="lxin" id="lxrn" maxlength="300" placeholder="Anything else we should know? (optional)"></textarea><div class="rw"><button class="lxbtn hot" data-lx="repok">Send report</button><button class="lxbtn" data-lx="sheetx">Cancel</button></div>`);break;
+  case'repok':{const r=$('#libx .lxpick .on')?.textContent||'Something else';run(LibAPI.report(id,r,$('#lxrn').value),()=>{libSheet(null);LX.item=null;libToast('Thanks for the report. That item is now hidden from your Library.');libRender();});break;}
+  case'post':{const v=($('#lxc').value||'').trim();if(!v){$('#lxc').focus();break;}run(LibAPI.comment(id,v),()=>{libToast('Comment posted');libBody();});break;}
+  case'uncom':run(LibAPI.uncomment(id,b.dataset.cid),()=>libBody());break;
+  case'del':libSheet(`<h3>Delete this upload?</h3><p>It will be taken out of the Library, with its comments. Copies other makers saved stay in their Storage.</p><div class="rw"><button class="lxbtn hot" data-lx="delok">Delete</button><button class="lxbtn" data-lx="sheetx">Keep it</button></div>`);break;
+  case'delok':run(LibAPI.remove(id),()=>{libSheet(null);LX.item=null;libToast('Upload deleted');libRender();});break;
+  // upload
+  case'upk':LX.up={kind:b.dataset.k};libBody();break;
+  case'upsrc':LX.up.src=b.dataset.v;libBody();break;
+  case'upfile':libPickFile((txt,name)=>{try{if(LX.up.kind==='disk'){const d=diskParse(txt);LX.up.file=d;LX.up.title=d.title;LX.up.desc=d.desc;LX.up.color=d.color;}else{const p=JSON.parse(txt);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;LX.up.file=p;LX.up.title=p.name||name.replace(/\.\w+$/,'');}LX.up.src='file';libBody();}catch(err){libToast('That file is not a Latchwork '+(LX.up.kind==='disk'?'disk':'project')+'.');}});break;
+  case'upgo':libUploadGo(b);break;
+  case'upagain':LX.up=null;libBody();break;
+  case'upview':LX.item=b.dataset.id;LX.up=null;LX.tab=b.dataset.k==='disk'?'disks':'projects';libRender();break;
+  // storage
+  case'stuse':{const s=libLoad().storage.find(x=>x.sid===b.dataset.sid);if(!s)break;if(s.kind==='disk')libInsertSheet(s);else libOpenProject(clone(s.project),s.title);break;}
+  case'stdl':{const s=libLoad().storage.find(x=>x.sid===b.dataset.sid);if(!s)break;if(s.kind==='disk')libDl(fileSafe(s.title)+'.lwdisk',diskFile(s));else libDl(fileSafe(s.title)+'.lwproj',JSON.stringify(s.project));libToast('Downloaded '+s.title);break;}
+  case'stdel':run(LibAPI.unkeep(b.dataset.sid),()=>{libToast('Removed from Storage');libRender();});break;
+  case'stimp':libPickFile((txt,name)=>{try{let o;try{const d=diskParse(txt);o={kind:'disk',dtype:d.dtype,title:d.title,author:d.author,desc:d.desc,color:d.color,code:d.code};}catch(_){const p=JSON.parse(txt);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;o={kind:'project',title:p.name||name.replace(/\.\w+$/,''),author:libMe(),project:p};}
+    LibAPI.keepLocal(o).then(()=>{libToast('Added "'+o.title+'" to Storage');libRender();}).catch(()=>{});}catch(err){libToast('That file is not a Latchwork disk or project.');}});break;
+  case'stboard':LibAPI.keepLocal({kind:'project',title:P.name||'My machine',author:libMe(),project:clone(P),own:1}).then(()=>{libToast('Saved this board to Storage');libRender();}).catch(()=>{});break;}}
+function libUpload(b){const u=LX.up;
+ if(!u){b.innerHTML=`<div class="lxup0"><h2>Share something you made</h2><p>Upload a project or a disk. Other makers can open it, save it to their Storage, give it a thumbs up and leave comments.</p>
+  <div class="lxupk"><button data-lx="upk" data-k="project"><div class="lxart proj">${miniMap(P,null)}</div><b>A project</b><small>Your whole board, or a project file</small></button>
+  <button data-lx="upk" data-k="disk"><div class="lxart disk">${diskSVG({title:'Your disk',author:libMe(),color:'#ff5b23',dtype:'script'})}</div><b>A disk</b><small>A script or SF-8 program from your board, or a disk file</small></button></div></div>`;return;}
+ if(u.done){b.innerHTML=`<div class="lxup0 ok"><div class="lxokart">${u.kind==='disk'?diskSVG(u.done):miniMap(u.done.project||P,null)}</div><h2>Uploaded! 🎉</h2><p>"${esc(u.done.title)}" is live in the Library.</p><div class="rw" style="justify-content:center"><button class="lxbtn hot" data-lx="upview" data-id="${u.done.id}" data-k="${u.kind}">View it</button><button class="lxbtn" data-lx="upagain">Upload another</button></div></div>`;return;}
+ const isD=u.kind==='disk',src=isD?G.nodes.filter(n=>DISKK[n.type]):null;
+ if(isD&&u.src===undefined)u.src=src.length?src[0].id:'paste';
+ const srcHtml=isD?`<div class="row"><label>Where is the disk?</label><div class="lxpick">${src.map(n=>`<button data-lx="upsrc" data-v="${n.id}" class="${u.src===n.id?'on':''}">${esc(n.label||D[n.type].n)} <small>${DISKK[n.type].what}</small></button>`).join('')}<button data-lx="upsrc" data-v="paste" class="${u.src==='paste'?'on':''}">Paste code</button><button data-lx="upfile" class="${u.src==='file'?'on':''}">${u.src==='file'?'✓ File loaded':'Disk file…'}</button></div></div>
+  ${u.src==='paste'?`<div class="row"><label>Type</label><select class="f" id="lxdt"><option value="script">Script disk</option><option value="sf8">SF-8 program disk</option></select></div><div class="row"><label>Code</label><textarea class="f lxmono" id="lxcode" spellcheck="false" placeholder="Paste a script or SF-8 program"></textarea></div>`:''}`
+  :`<div class="row"><label>Which project?</label><div class="lxpick"><button data-lx="upsrc" data-v="board" class="${u.src!=='file'?'on':''}">This board: ${esc(P.name||'My machine')}</button><button data-lx="upfile" class="${u.src==='file'?'on':''}">${u.src==='file'?'✓ File loaded':'Project file…'}</button></div></div>`;
+ const nm=u.title??(isD?((byId(u.src)||{}).label||''):(P.name||''));
+ b.innerHTML=`<button class="lxback" data-lx="upagain">← Back</button><div class="lxform"><h2>Upload ${isD?'a disk':'a project'}</h2>${srcHtml}
+ <div class="row"><label>Title</label><input class="f" id="lxut" maxlength="50" value="${esc(nm)}" placeholder="Give it a catchy name"></div>
+ <div class="row"><label>Description</label><textarea class="f" id="lxud" maxlength="600" placeholder="What does it do? How do you use it?">${esc(u.desc||'')}</textarea></div>
+ <div class="row"><label>Tags</label><input class="f" id="lxtg" maxlength="80" placeholder="games, maths, beginner"></div>
+ ${isD?`<div class="row"><label>Label colour</label><div class="dkcols">${DCOL.map(c=>`<button data-dkc="${c}" class="${(u.color||DCOL[0])===c?'on':''}" style="background:${c}"></button>`).join('')}</div></div>`:''}
+ <div class="lxprog" hidden><div></div><span>Uploading…</span></div><div class="rw"><button class="lxbtn hot" data-lx="upgo">⬆ Upload to the Library</button></div></div>`;}
+function libUploadGo(btn){const u=LX.up,title=$('#lxut').value.trim(),desc=$('#lxud').value.trim(),tags=$('#lxtg').value.split(',').map(s=>s.trim().replace(/^#/,'').toLowerCase()).filter(Boolean).slice(0,6);
+ if(!title){libToast('Give it a title first.');$('#lxut').focus();return;}
+ let o;if(u.kind==='disk'){const color=($('#libx .dkcols .on')||{}).dataset?.dkc||DCOL[0];let dtype,code;
+  if(u.src==='file'&&u.file){dtype=u.file.dtype;code=u.file.code;}else if(u.src==='paste'){dtype=$('#lxdt').value;code=$('#lxcode').value;}else{const n=byId(u.src);if(!n){libToast('Pick where the disk comes from.');return;}const k=DISKK[n.type];dtype=k.dtype;code=n.p[k.key]??k.def();}
+  if(!String(code||'').trim()){libToast('That disk is empty.');return;}if(dtype==='sf8'&&sf8Asm(code).err.length){libToast('That program has errors. Fix them in the Program ROM first.');return;}
+  o={kind:'disk',dtype,code,color,title,desc,tags:[dtype==='sf8'?'SF-8':'Script',...tags]};}
+ else{const p=u.src==='file'&&u.file?clone(u.file):clone(P);delete p.showcase;delete p.chal;p.name=title;if(!p.g.nodes.length){libToast('This board is empty. Build something first!');return;}o={kind:'project',project:p,title,desc,tags};}
+ btn.disabled=true;const pr=$('#libx .lxprog');pr.hidden=false;let k=0;const tk=setInterval(()=>{k=Math.min(92,k+8+Math.random()*14);pr.firstChild.style.width=k+'%';},90);
+ LibAPI.upload(o).then(x=>libLag(x)).then(x=>{clearInterval(tk);pr.firstChild.style.width='100%';setTimeout(()=>{u.done=Object.assign({},o,x);libRender();},250);}).catch(()=>{clearInterval(tk);pr.hidden=true;btn.disabled=false;});}
+async function libStorage(b){const st=await LibAPI.storage();if(LX.tab!=='storage'||LX.item)return;const S=libLoad(),ups=S.items.filter(x=>x.mine).sort((p,q)=>q.created-p.created).map(libView);
+ const row=s=>`<div class="lxsrow">${s.kind==='disk'?`<div class="lxsart disk">${diskSVG(s)}</div>`:`<div class="lxsart proj">${miniMap(s.project,'st'+s.sid)}</div>`}<div class="lxstx"><b>${esc(s.title)}</b><small>${s.kind==='disk'?DTYPE[s.dtype]:'Project'} · by ${esc(s.author||libMe())} · ${s.own?'made by you':'saved'} ${libAgo(s.t)}</small></div>
+  <button class="lxbtn hot" data-lx="stuse" data-sid="${s.sid}">${s.kind==='disk'?'💾 Insert':'▶ Open'}</button><button class="lxbtn" data-lx="stdl" data-sid="${s.sid}" title="Download file">⬇</button><button class="lxbtn ghost" data-lx="stdel" data-sid="${s.sid}" title="Remove from Storage">✕</button></div>`;
+ const pj=st.filter(s=>s.kind==='project'),dk=st.filter(s=>s.kind==='disk');
+ b.innerHTML=`<div class="lxstorehd"><div><h2>Storage</h2><p>Your shelf of saved projects and disks. Everything here works offline.</p></div><div class="rw"><button class="lxbtn" data-lx="stboard">＋ Save this board</button><button class="lxbtn" data-lx="stimp">Import file…</button></div></div>
+ <div class="lxshelf"><h3>💾 Disks <i>${dk.length}</i></h3>${dk.map(row).join('')||'<p class="lxdim">No disks yet. Save some from the Disks tab, or use Save as a disk on any Script node or Program ROM.</p>'}</div>
+ <div class="lxshelf"><h3>🧩 Projects <i>${pj.length}</i></h3>${pj.map(row).join('')||'<p class="lxdim">No projects yet. Save some from the Projects tab.</p>'}</div>
+ <div class="lxshelf"><h3>⬆ My uploads <i>${ups.length}</i></h3>${ups.length?`<div class="lxgrid sm">${ups.map(libCard).join('')}</div>`:'<p class="lxdim">You have not uploaded anything yet. <button class="lxlink" data-lxt="upload">Upload something</button></p>'}</div>`;}
+{const sb=$('#bShow');if(sb){const lb=document.createElement('button');lb.className='hb';lb.id='bLibx';lb.title='Find, share and save projects and disks made by other makers';lb.textContent='Library';sb.after(lb);lb.onclick=()=>libOpen();}}
+
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 if((PR.tv|0)<6){if(init&&init.name==='Ball Sorting Factory'){const s=slots();if(!s['Ball Sorting Factory (your copy)'])s['Ball Sorting Factory (your copy)']=init;setSlots(s);init=null;}PR.tv=6;}
 placeDisp();setTT();
-loadProject(init&&init.g?init:EX.hello.make());
+loadProject(init&&init.g?init:EX.blank.make());
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
