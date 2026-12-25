@@ -1056,11 +1056,11 @@ def('CLOCK',{n:'Clock',cat:'ev',ins:[['enabled','bool',true],['interval','num',5
  on:{reset:c=>{c.st.acc=0;c.st.n=0;c.st.s=false;}},
  val:{count:c=>c.st.n|0,state:c=>!!c.st.s},
  frame:(c,dt)=>{if(!c.get('enabled'))return;const per=Math.max(5,c.get('interval')*(UNITS[c.get('unit')]||1));c.st.acc=(c.st.acc||0)+dt;let k=0;while(c.st.acc>=per&&k<20){c.st.acc-=per;k++;c.st.n=(c.st.n|0)+1;c.st.s=!c.st.s;c.fire('tick');}if(k>=20)c.st.acc=0;}});
-def('PUSH',{n:'Push Button',cat:'ev',w:190,ins:[['press','trig',undefined,{h:'Pressing from a wire, same as clicking.'}],['hold','num',0.4,{l:'Hold (s)',h:'How long On stays on after a press, in seconds. 0.4 = four tenths of a second.'}]],
+def('PUSH',{n:'Push Button',cat:'ev',w:190,ins:[['press','trig',undefined,{h:'Pressing from a wire, same as clicking.'}],['hold','num',0.4,{l:'Hold (s)',h:'How long On stays on after you let go of the button, in seconds. 0.4 = four tenths of a second.'}]],
  outs:[['on','bool',undefined,{l:'On'}],['pressed','trig'],['released','trig']],x:{h:34,html:()=>`<button class="nsw push" data-push data-live="on"><i></i><span>PUSH</span></button>`},
- desc:'Click PUSH on the node: On stays on for the Hold time (default 0.4 s), then turns off. Pressed fires at the start, Released at the end.',
- on:{press:c=>{const was=c.st.t>0;c.st.t=Math.max(0,c.get('hold'))*1000;if(!was){c.fire('pressed');if(c.st.t<=0)c.fire('released');}else c.fire('pressed');}},
- val:{on:c=>c.st.t>0},frame:(c,dt)=>{if(c.st.t>0){c.st.t-=dt;if(c.st.t<=0){c.st.t=0;c.fire('released');}}}});
+ desc:'Press and hold PUSH on the node: On stays on for as long as you hold it, then for the Hold time after you let go (default 0.4 s). Pressed fires at the start, Released when On turns off.',
+ on:{press:c=>{const was=c.st.t>0;c.st.t=Math.max(0,c.get('hold'))*1000;if(!was){c.fire('pressed');if(c.st.t<=0&&!c.st.h)c.fire('released');}else c.fire('pressed');}},
+ val:{on:c=>!!c.st.h||c.st.t>0},frame:(c,dt)=>{if(c.st.h)return;if(c.st.t>0){c.st.t-=dt;if(c.st.t<=0){c.st.t=0;c.fire('released');}}}});
 def('DELAY',{n:'Delay',cat:'ev',ins:[['in','trig'],['time','num',500],UNIT,['cancel','trig']],outs:[['out','trig'],['waiting','bool']],desc:'Fires Out after the set time. Each trigger in schedules one trigger out.',
  on:{in:c=>{c.st.p=(c.st.p|0)+1;W.q.push({t:W.now+c.get('time')*(UNITS[c.get('unit')]||1),r:c.r,k:'out',dec:1});},cancel:c=>{W.q=W.q.filter(q=>q.r!==c.r);c.st.p=0;}},
  val:{waiting:c=>(c.st.p|0)>0}});
@@ -1337,14 +1337,15 @@ const SVGN='http://www.w3.org/2000/svg',svgEl=(t,a)=>{const e=document.createEle
 function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelector('#wfx'),ob=L.querySelector('#wobj'),defs=L.querySelector('defs');
  const grad=col=>{const id='lg'+col.replace(/[^0-9a-z]/gi,'');if(!defs.querySelector('#'+id)){const g=svgEl('radialGradient',{id});g.innerHTML=`<stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset=".35" stop-color="${col}" stop-opacity=".18"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>`;defs.appendChild(g);}return`url(#${id})`;};
  let h='';const F=WLD.F,show=WLD.show&&!editing;
- if(show){for(const l of F.L)h+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="${grad(l.col)}" opacity="${clamp(l.I,0,1.5)}"/>`;
+ let hg='';if(show){for(const l of F.L){const rv=Math.min(l.R,Math.max(48,(+l.s||40)*2.2));hg+=`<circle cx="${l.x}" cy="${l.y}" r="${rv}" fill="${grad(l.col)}" opacity="${clamp(l.I,0,1.2)}"/>`;
+   if(sel.has(l.id))hg+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="none" stroke="${l.col}" stroke-width="1.5" stroke-dasharray="6 8" opacity=".45"/>`;}
   for(const q of F.H)h+=`<circle cx="${q.x}" cy="${q.y}" r="${q.R}" fill="${grad('#ff5a2a')}" opacity="${clamp(q.P/8,0,.9)}"/>`;
   const t=performance.now()/1000;for(const w of F.Wd){if(w.str<20)continue;const px=-w.dy,py=w.dx,hw0=w.wid/2,hw1=hw0+w.len*.3,ex=w.x+w.dx*w.len,ey=w.y+w.dy*w.len;
    h+=`<polygon points="${w.x+px*hw0},${w.y+py*hw0} ${ex+px*hw1},${ey+py*hw1} ${ex-px*hw1},${ey-py*hw1} ${w.x-px*hw0},${w.y-py*hw0}" fill="#bfefff" opacity="${clamp(w.str/4000,.03,.12)}"/>`;
    for(let i=-2;i<=2;i++){const f=i/2.5;h+=`<line x1="${w.x+px*hw0*f}" y1="${w.y+py*hw0*f}" x2="${ex+px*hw1*f}" y2="${ey+py*hw1*f}" stroke="#d9f6ff" stroke-width="2" stroke-dasharray="10 26" stroke-dashoffset="${-(t*w.str/6)%36}" opacity=".45"/>`;}}
   for(const m of F.M)h+=`<circle cx="${m.x}" cy="${m.y}" r="${m.R}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1.5" stroke-dasharray="4 8" opacity=".5"/><circle cx="${m.x}" cy="${m.y}" r="${m.R*.6}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1" stroke-dasharray="3 9" opacity=".35"/>`;}
  for(const b of WLD.beams||[])h+=`<line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="6" opacity=".25" stroke-linecap="round"/><line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="2" stroke-linecap="round"/>${b.hit?`<circle cx="${b.x2}" cy="${b.y2}" r="5" fill="${b.col}" opacity=".8"/>`:''}`;
- if(fx._h!==h){fx._h=h;fx.innerHTML=h;}
+ if(fx._h!==h){fx._h=h;fx.innerHTML=h;}{const gl=$('#wglow');if(gl&&gl._h!==hg){gl._h=hg;gl.innerHTML=hg;}}
  renderEnts(L);
  for(const o of WLD.objs){if(!o.el){const g=svgEl('g',{'data-o':o.id,class:'wo'+(o.kind==='hero'?' hero':'')});g.innerHTML=o.kind==='hero'?heroSVG(o):o.kind==='crate'?`<rect x="${-o.r}" y="${-o.r}" width="${2*o.r}" height="${2*o.r}" rx="${o.r*.2}"/><path d="M${-o.r*.7} ${-o.r*.7}L${o.r*.7} ${o.r*.7}M${o.r*.7} ${-o.r*.7}L${-o.r*.7} ${o.r*.7}" class="x"/><text y="${o.r*.32}" font-size="${Math.max(7,o.r*.9)}"></text>`:`<circle r="${o.r}"/><path d="M${-o.r*.75} 0A${o.r*.75} ${o.r*.75} 0 0 1 ${o.r*.75} 0" class="x"/>`;ob.appendChild(g);o.el=g;}
   if(o.el._c!==o.color){o.el._c=o.color;o.el.style.setProperty('--oc',o.color);}if(o.kind==='crate'){const tx=o.el.lastChild,v=String(o.value??'');if(tx.textContent!==v.slice(0,4))tx.textContent=v.slice(0,4);}
@@ -1357,7 +1358,7 @@ document.addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.c
 dv('LAMP',{n:'Lamp',w:170,ins:[...DEVC,...XY(20,20),['on','bool',true,{h:'Lights the lamp.'}],['color','color','#ffd84a'],['brightness','num',1,{h:'0 to 1.'}],['range','num',360,{h:'How far across the board its light reaches. Light Sensors in range see it; doors and platforms cast shadows.'}],['size','num',40],['shape','text','round',opt('round','square','bulb')],VIS],
  outs:[['lit','bool']],desc:'A light that really shines across the board. Light Sensors nearby pick it up, and solid things like doors and platforms block it.',
  val:{lit:c=>!!c.get('on')&&c.get('brightness')>0},
- wf:(c,B,F)=>{const b=clamp(c.get('brightness'),0,2);if(c.get('on')&&b>0)F.L.push({id:c.n.id,x:B.x+B.w/2,y:B.y+B.h/2,I:b,R:Math.max(20,c.get('range')),col:co(c.get('color'),'color')});},
+ wf:(c,B,F)=>{const b=clamp(c.get('brightness'),0,2);if(c.get('on')&&b>0)F.L.push({id:c.n.id,x:B.x+B.w/2,y:B.y+B.h/2,I:b,R:Math.max(20,c.get('range')),s:c.get('size'),col:co(c.get('color'),'color')});},
  ui:{make:()=>mkEl('d-lamp','<i></i>'),upd:(c,e,P)=>{place(c,e,P);const s=c.get('size'),on=!!c.get('on'),b=clamp(c.get('brightness'),0,1),col=c.get('color'),sh=c.get('shape');
   sty(e,'width',s+'px');sty(e,'height',(sh==='bulb'?s*1.3:s)+'px');e.dataset.shape=sh;const i=e.firstChild;
   sty(i,'background',on&&b>0?`color-mix(in srgb,${col} ${Math.round(35+65*b)}%,#1a1f22)`:'#1d2428');sty(i,'boxShadow',on&&b>0?`0 0 ${Math.round(s*.25+s*.9*b)}px ${Math.round(s*.12*b)}px ${col}, inset 0 0 ${s/4}px #fff8`:'inset 0 0 6px #000');}}});
@@ -2607,11 +2608,16 @@ def('MEMGRID',{n:'Memory Grid',cat:'cpu',w:280,ins:[['address','num',0],['data',
    for(let i=0;i<256;i++){const v=m[i]|0,el=cs[i],k=v+(i===a?'a':'')+(i===c.st.w&&performance.now()-(c.st.wt||0)<300?'w':'');if(el._k!==k){el._k=k;el.style.setProperty('--v',v?Math.max(.3,v/255):0);el.className=(i===a?'a ':'')+(k.includes('w')?'w':'')+(v?' nz':'');el.title='Cell '+i+' = '+v;}}
    const t='Cell '+a+' = '+(m[a]|0);const sp=e.querySelector('span');if(sp.textContent!==t)sp.textContent=t;}}});
 
-def('TERM',{n:'Terminal',cat:'cpu',w:300,ins:[['value','any',0],['print','trig',undefined,{l:'Print number'}],['printChar','trig',undefined,{l:'Print letter',h:'Prints Value as a character code: 65 is A, 32 is a space, 10 starts a new line.'}],['printText','trig',undefined,{l:'Print text'}],['newline','trig',undefined,{l:'New line'}],['clear','trig'],['color','color','#4dff88']],
+def('TERM',{n:'Terminal',cat:'cpu',w:300,ins:[['value','any',0],['print','trig',undefined,{l:'Print number'}],['printChar','trig',undefined,{l:'Print letter',h:'Prints the first letter when Value is text. When a wire sends a number it is a character code: 65 is A, 32 is a space, 10 starts a new line.'}],['printText','trig',undefined,{l:'Print text'}],['newline','trig',undefined,{l:'New line'}],['clear','trig'],['color','color','#4dff88']],
  outs:[['text','text'],['length','num']],desc:'A green-screen text terminal. Print numbers, letters from character codes, or whole text.',
- on:{print:c=>termAdd(c,String(Math.round(co(c.get('value'),'num')*1000)/1000)),printChar:c=>{const v=Math.floor(co(c.get('value'),'num'));termAdd(c,v===10?'\n':String.fromCharCode(clamp(v,0,65535)));},printText:c=>termAdd(c,co(c.get('value'),'text')),newline:c=>termAdd(c,'\n'),clear:c=>{c.st.t='';}},
+ on:{print:c=>termAdd(c,String(Math.round(co(c.get('value'),'num')*1000)/1000)),printChar:c=>{const raw=c.get('value');if(typeof raw==='string'&&raw.trim()!==''&&!isFinite(+raw)){termAdd(c,[...raw][0]);return;}const v=Math.floor(co(raw,'num'));termAdd(c,v===10?'\n':String.fromCharCode(clamp(v,0,65535)));},printText:c=>termAdd(c,co(c.get('value'),'text')),newline:c=>termAdd(c,'\n'),clear:c=>{c.st.t='';}},
  val:{text:c=>c.st.t||'',length:c=>(c.st.t||'').length},
  ui:{make:()=>mkEl('d-term','<pre></pre>'),upd:(c,e,P)=>{place(c,e,P);const t=c.st.t||'',col=c.get('color');if(e._c!==col){e._c=col;e.style.setProperty('--tc',col);}const lines=t.split('\n');let out=[];for(const l of lines){if(!l.length){out.push('');continue;}for(let i=0;i<l.length;i+=26)out.push(l.slice(i,i+26));}out=out.slice(-8);const s=out.join('\n')+(Math.floor(performance.now()/500)%2?'█':' ');const p=e.firstChild;if(p.textContent!==s)p.textContent=s;}}});
+function termGateUpd(n){const el=$('#insp');if(!el||!n||n.type!=='TERM')return;const r=!editing&&root&&root.R.get(n.id);let v=n.p&&'value' in n.p?n.p.value:0;if(r&&r.iw&&r.iw.value){try{v=get(r,'value');}catch(e){}}
+ const sv=String(v??'').trim(),isNum=sv!==''&&isFinite(+sv),hasL=/\p{L}/u.test(sv);
+ const bn=el.querySelector('[data-fire="print"]'),bl=el.querySelector('[data-fire="printChar"]');
+ if(bn){bn.disabled=!isNum;bn.title=isNum?'':'Value has no number to print';}if(bl){bl.disabled=!hasL;bl.title=hasL?'':'Value has no letter to print';}}
+setInterval(()=>{if(typeof sel==='undefined'||sel.size!==1)return;const n=byId([...sel][0]);if(n&&n.type==='TERM')termGateUpd(n);},250);
 function termAdd(c,s){c.st.t=((c.st.t||'')+s).slice(-2000);}
 
 const SEG7={0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',7:'abc',8:'abcdefg',9:'abcdfg',a:'abcefg',b:'cdefg',c:'adef',d:'bcdeg',e:'adefg',f:'aefg','-':'g',' ':''};
@@ -2959,10 +2965,27 @@ const EX={
   row('TRY IT YOURSELF\n\n1. Change the Clock Interval to 100 for a fast chase.\n2. Set the Sequencer to 8 steps and add more Compare and Lamp pairs.\n3. Change the Delay to 3 seconds.\n\nNext: Lesson 6 · Scripts and disks.',0);});}},
  lesson6:{learn:1,name:'Lesson 6 · Scripts and disks',make(){return lessonMk('Lesson 6 · Scripts and disks','#ff5fa8',(row,N,L,T)=>{
   row('LESSON 6: SCRIPTS AND DISKS\n\nThe Script node runs a few lines of code every time its Run input fires.\n\nPress FIRE on Roll! The script picks a number from 1 to 6, prints a message and outputs the number.',520,y=>{const go=N('PULSE',280,y,{},'Roll!'),sc=N('SCRIPT',500,y,{code:LIBSEED_DICE},'Dice script'),tm=N('TERM',820,y,{},'Screen'),sg=N('SEG7',820,y+380,{digits:1,size:56,color:'#9b7bff'},'Dice');
-   sc.p.disk={t:'Dice Roller',a:'Latchwork',c:'#9b7bff',h:diskHash(LIBSEED_DICE)};L(go,'go',sc,'run');L(go,'go',tm,'clear');L(sc,'out',tm,'value');L(sc,'done',tm,'printText');L(sc,'num',sg,'value');});
+   sc.p.disk={t:'Dice Roller',a:'Latchwork',c:'#9b7bff',h:diskHash(LIBSEED_DICE)};L(go,'go',sc,'run');L(go,'go',tm,'clear');const dl=N('DELAY',560,y+470,{time:0.1,unit:'s'},'Wait 0.1 s');L(sc,'out',tm,'value');L(sc,'done',dl,'in');L(dl,'out',tm,'printText');L(sc,'num',sg,'value');});
   row('FOUR LANGUAGES\n\nScripts can be written in Latchscript, Lua, JavaScript or Python. Pick one in the inspector or at the top of the code editor.\n\nRead inputs with input.a, input.b, input.t. Send results with print(...), output.text, output.number and emit().\n\nPress ⤢ Edit code for the full editor with line numbers and suggestions. Its Guide button opens the full Script guide with examples you can run.',0);
   row('DISKS\n\nThe strip under the Script node is a disk drive. It holds the Dice Roller disk.\n\nClick the drive to eject it, insert a different disk, or save your own script as a disk.\n\nOpen Library at the top to find disks other makers shared, and to share yours. Program ROMs take disks too.',0);
-  row('TRY IT YOURSELF\n\n1. Click the drive and insert the Coin Flip disk (save it from the Library first).\n2. Edit the script: change rand(6) to rand(20) for a 20-sided die.\n3. Save it as your own disk, then upload it in the Library.',0);});}},
+  row('TRY IT YOURSELF\n\n1. Click the drive and insert the Coin Flip disk (save it from the Library first).\n2. Edit the script: change rand(6) to rand(20) for a 20-sided die.\n3. Save it as your own disk, then upload it in the Library.\n\nNext: Lesson 7 · The Display.',0);});}},
+ lesson7:{learn:1,name:'Lesson 7 · The Display',make(){const pr=lessonMk('Lesson 7 · The Display','#9b7bff',(row,N,L,T)=>{
+  row('LESSON 7: THE DISPLAY\n\nThe Display is a second screen for your machine. Nodes in the UI group (Button, Label, Toggle, Slider, Progress Bar, Console…) do not show their controls on the board. They appear on the Display instead.\n\nPress Display in the top bar to open it. This lesson has built a small Mission Control panel there.',0);
+  row('BUTTON → COUNTER → LABEL\n\nPress LAUNCH on the Display. The UI Button fires Pressed, Any Trigger passes it on, the Counter goes up by one, Format Text turns the number into a sentence, and the UI Label shows it.\n\nEvery UI node has X and Y inputs: where it sits on the Display, in pixels from the top-left corner.',420,y=>{
+   N('UILBL',280,y,{text:'MISSION CONTROL',x:20,y:14,size:20,bold:true,color:'#c9b8ff'},'Title');
+   const bt=N('UIBTN',280,y+120,{text:'LAUNCH',x:20,y:56,w:120,h:36,color:'#9b7bff',textColor:'#ffffff'},'Launch button'),ct=N('COUNTER',540,y,{max:999},'Launches'),fm=N('FORMAT',540,y+260,{template:'Launches: {a}'},'Sentence'),lb=N('UILBL',800,y,{text:'Launches: 0',x:160,y:64,size:16,color:'#e8e2ff'},'Launch label');
+   const an=N('ANY',280,y+320,{},'Button or Space');L(bt,'pressed',an,'a');L(an,'out',ct,'inc');L(ct,'value',fm,'a');L(fm,'out',lb,'text');
+   const dl=N('DELAY',800,y+180,{time:0.05,unit:'s'},'Wait a moment'),f2=N('FORMAT',1060,y,{template:'Launch #{a} is away!'},'Log line'),cn=N('UICON',1060,y+200,{x:20,y:214,w:460,h:126,color:'#8fe35a',maxLines:6},'Mission log');
+   L(an,'out',dl,'in');L(ct,'value',f2,'a');L(f2,'out',cn,'text');L(dl,'out',cn,'log');});
+  row('TOGGLE AND SLIDER → A REAL LAMP\n\nFlip LIGHTS on the Display to turn on the lamp here on the board. Drag the slider to set how bright it is. The same number fills the Progress Bar.\n\nThe slider gives 0 to 100. A Math node divides it by 100 because Brightness and Progress Bars use 0 to 1.',420,y=>{
+   const tg=N('UITOG',280,y,{label:'LIGHTS',x:20,y:110,color:'#ffd84a'},'Lights switch'),sl=N('UISLD',280,y+200,{x:20,y:160,w:200,color:'#ffd84a',initial:70},'Brightness slider'),mt=N('MATH',540,y+200,{op:'÷',b:100},'0 to 1'),br=N('UIBAR',800,y+200,{x:240,y:168,w:220,h:14,color:'#ffd84a'},'Brightness bar'),lp=N('LAMP',800,y,{color:'#ffd84a',size:56,on:false},'Board lamp');
+   L(tg,'on',lp,'on');L(sl,'value',mt,'a');L(mt,'out',lp,'brightness');L(mt,'out',br,'value');});
+  row('THE DISPLAY BUTTONS\n\nArrange: drag things on the Display to move them. Their X and Y update for you.\nKeys: sends your keyboard to On Key nodes. Esc turns it off.\nPop out: moves the Display to its own window, even onto a second monitor.\nExpand: makes the Display fill the board.\n\nIn Play mode the Display becomes the game screen.',0);
+  row('KEYS\n\nPress Keys on the Display, then tap the Space bar. The On Key node fires and launches too, just like the button.',200,y=>{const k=N('KEY',280,y,{key:'Space'},'Space bar');T(540,y,'Space goes into the Any Trigger above, next to the LAUNCH button, so either one launches.',260);});
+  row('GROUPING WITH A UI COMPOSER\n\nWire the violet UI output of any UI node into a UI Composer\'s Panel input. The Composer becomes a box on the Display and lays its children out in a row, a column or a grid. Composers can go inside other Composers.\n\nThe Guide page "The Display and UI nodes" lists every UI node.',0);
+  row('TRY IT YOURSELF\n\n1. Change the Launch label\'s Size to 24 and its Color to orange.\n2. Press Arrange on the Display and drag the LAUNCH button somewhere new.\n3. Add a UI Shape and wire the Lights switch into its Glow.\n4. Set the slider\'s Max to 200 and watch the bar fill twice as fast.',0);});
+  const g=pr.g,an=g.nodes.find(n=>n.type==='ANY'),k=g.nodes.find(n=>n.type==='KEY');g.wires.push({id:uid(),f:[k.id,'pressed'],t:[an.id,'b']});
+  pr.disp={bg:'#0b0716'};return pr;}},
  blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
 function loadProject(p){selR=null;P=p;P.chips=P.chips||{};P.disp=P.disp||{bg:'#050809'};for(const k in chipCache)delete chipCache[k];editing=null;G=P.g;undoS=[];redoS=[];sel.clear();selW=null;
  resetMachine();renderAll();requestAnimationFrame(fit);save();if(typeof chRes!=='undefined'){chRes=null;renderChal();}}
@@ -3287,7 +3310,9 @@ stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{const t=e.target;
  {const ae=document.activeElement;if(ae&&ae!==document.body&&ae.matches&&ae.matches('input,textarea,select,[contenteditable]')&&!t.closest('.devhost'))ae.blur();}
  if(e.button===1||e.button===2){if(t.closest('input,textarea,select'))return;e.preventDefault();closeQA();closeCtx();drag={k:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y,btn:e.button,nid:t.closest('.node')?.dataset.id};stage.classList.add('pan');return;}if(t.closest('input,textarea,select'))return;closeCtx();
- const xb=t.closest('[data-tog],[data-push]');if(xb){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){bump();const h=r.d.on[xb.dataset.push!==undefined?'press':'toggle'];h&&h(r.c);live();}return;}
+ const xb=t.closest('[data-tog],[data-push]');if(xb){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){bump();const isP=xb.dataset.push!==undefined;
+  if(isP){r.st.h=1;const up=()=>{window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);if(!r.st.h)return;r.st.h=0;r.st.t=Math.max(0,get(r,'hold'))*1000;if(r.st.t<=0)fire(r,'released');bump();live();};window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);}
+  const h=r.d.on[isP?'press':'toggle'];h&&h(r.c);live();}return;}
  if(t.closest('.devhost')&&t.closest('.devhost').firstChild){if(e.button===0)return;}
  if(t.closest('[data-pulse]')){const r=!editing&&root.R.get(t.closest('.node').dataset.id);if(r&&W.run){r.st.h=1;r.st.l=!r.st.l;r.st.until=W.now+Math.max(0,get(r,'hold'))*1000;bump();fire(r,'go');const up=()=>{r.st.h=0;r.st.until=W.now+Math.max(0,get(r,'hold'))*1000;bump();window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);};window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);}return;}
  if(t.closest('[data-cl]')){const n=byId(t.closest('.node').dataset.id);pushUndo();n.cl=!isCl(n,layout.get(n.id).io);rerenderNode(n);renderWires();save();return;}
@@ -4425,9 +4450,37 @@ ${gFig(gBoard(560,160,gNode(30,40,180,'Transmitter',[['Send','trig'],['Send to',
 ${gFig(gBoard(560,150,gNode(20,40,120,'Lever',[],[['On','bool','on',1]],{h:48})+gWire(gOut(20,40,120,0),gIn(200,30,1),'bool',1)+gNode(200,30,180,'Property Editor',[['Apply','trig'],['New value','any','on',1],['Live input','bool','on']],[['Applied','trig']])+gNode(440,40,100,'Lamp',[['On','bool']],[],{h:48,extra:`<circle cx="520" cy="58" r="8" fill="#ffd84a"/>`})+`<path d="M380 60 Q 410 40 440 60" stroke="${GZ.ac}" stroke-width="2" stroke-dasharray="4 4" fill="none"/>`),'With Live input on, wiring a Lever into New value switches the Lamp directly.')}
 <p><b>Send value</b> is a second input that applies whatever arrives right away, but only if it is the right type. Wrong data is refused, <b>Wrong type</b> fires and <b>Problem</b> says why. The <b>Property Reader</b> works the other way round: pick a node and a property, and Value always holds it.</p>`},
 {id:'display',g:'Advanced',t:'The Display and UI nodes',b:()=>`
-<p>Nodes in the <b>UI</b> group (Button, Label, Slider, Text Box and more) appear on the <b>Display</b>, a separate screen. Open it with <b>Display</b> in the top bar.</p>
-<table class="gtab"><tr><th>Display button</th><th>What it does</th></tr><tr><td>Arrange</td><td>Drag things on the Display to place them exactly.</td></tr><tr><td>Keys</td><td>Sends your keyboard to On Key nodes, for games. Esc turns it off.</td></tr><tr><td>Pop out</td><td>Moves the Display into its own window, which you can put on another monitor. Dragging the Display's title bar past the edge of the app does the same. Devices work this way too: drag a lamp, screen, button or dial off the edge, or right-click it and choose Open in its own window. Its wires keep working, and a dashed placeholder marks its spot on the board.</td></tr><tr><td>Expand</td><td>Makes the Display fill the board area.</td></tr></table>
-<p>To group UI nodes, wire their violet <b>UI</b> output into a <b>UI Composer</b>'s Panel input and set its layout to row, column or grid. Composers can go inside other Composers.</p>
+<p class="glead">The <b>Display</b> is a second screen for your machine: a control panel, a dashboard or a game screen. Nodes in the <b>UI</b> group show up there instead of on the board. Open it with <b>Display</b> in the top bar.</p>
+<div class="gtip"><b>Learn it hands-on:</b> open <b>Projects → Learn the basics → Lesson 7 · The Display</b>. It builds a small Mission Control panel with a button, a counter, a toggle, a slider, a progress bar and a log.</div>
+<h3>The Display buttons</h3>
+<table class="gtab"><tr><th>Button</th><th>What it does</th></tr><tr><td>Arrange</td><td>Drag things on the Display to place them exactly. Their X and Y inputs update for you.</td></tr><tr><td>Keys</td><td>Sends your keyboard to On Key nodes, for games. Esc turns it off.</td></tr><tr><td>Pop out</td><td>Moves the Display into its own window, which you can put on another monitor. Dragging the Display's title bar past the edge of the app does the same. Devices work this way too: drag a lamp, screen, button or dial off the edge, or right-click it and choose Open in its own window. Its wires keep working, and a dashed placeholder marks its spot on the board.</td></tr><tr><td>Expand</td><td>Makes the Display fill the board area.</td></tr></table>
+<p>The Display's background colour is in the inspector when nothing is selected, under <b>Display</b>.</p>
+<h3>Placing things</h3>
+<p>Every UI node has <b>X</b> and <b>Y</b> inputs: how many pixels from the Display's top-left corner it sits. Most also have <b>W</b> and <b>H</b> (width and height) and a <b>Visible</b> input. Because they are inputs, you can wire them: a Slider into a Shape's X moves it, and a Switch into Visible shows or hides it.</p>
+<h3>Every UI node</h3>
+<table class="gtab"><tr><th>Node</th><th>On the Display</th><th>Gives you</th></tr>
+<tr><td>UI Button</td><td>A clickable button</td><td>Pressed, Released, Held</td></tr>
+<tr><td>UI Toggle</td><td>An on/off switch with a label</td><td>On, Changed, Turned on, Turned off</td></tr>
+<tr><td>UI Slider</td><td>A slider from Min to Max</td><td>Value, Changed</td></tr>
+<tr><td>UI Text Box</td><td>A box the player types into</td><td>Text, Enter pressed, Changed</td></tr>
+<tr><td>UI Label</td><td>Text. Wire any text or number into Text</td><td>(shows only)</td></tr>
+<tr><td>UI Progress Bar</td><td>A bar that fills from 0 (empty) to 1 (full)</td><td>(shows only)</td></tr>
+<tr><td>UI Console</td><td>A scrolling log. Log adds the Text line</td><td>Lines, All text</td></tr>
+<tr><td>UI Shape</td><td>A box or circle, with glow and border</td><td>Clicked, Hover</td></tr>
+<tr><td>UI Button Generator</td><td>A grid of buttons from a list of labels</td><td>Pressed, Index, Label</td></tr>
+<tr><td>UI Pixel Canvas</td><td>A grid of pixels you can draw on</td><td>Clicked, Click X, Click Y, Colour at X,Y</td></tr>
+<tr><td>UI Composer</td><td>A box that lays out the UI nodes wired into it</td><td>Panel (to nest it in another Composer)</td></tr></table>
+<h3>Grouping with a UI Composer</h3>
+<p>Wire the violet <b>UI</b> output of any UI node into a <b>UI Composer</b>'s Panel input. The Composer becomes a box on the Display and lays its children out as free, row, column or grid. Composers can go inside other Composers, so you can build a whole window from boxes.</p>
+<h3>Ways to use the Display</h3>
+<ul class="gl">
+<li><b>Control panel:</b> Buttons and Toggles drive the machine on the board. A UI Toggle into a Lamp's On works like a light switch on a wall.</li>
+<li><b>Dashboard:</b> Labels, Progress Bars and Consoles show what the machine is doing. Use Format Text to turn numbers into sentences such as <code>Temperature: {a} °C</code>.</li>
+<li><b>Settings:</b> Sliders and Text Boxes feed numbers and words into the machine, such as a Clock's speed or a Script's input.</li>
+<li><b>Calculator or keypad:</b> a UI Button Generator with labels <code>1,2,3,4,5,6,7,8,9,0</code> gives you the Index of the key that was pressed.</li>
+<li><b>Drawing and pixel games:</b> a UI Pixel Canvas plus Keys and On Key nodes makes a tiny game screen. See <b>Projects → Paint pad</b>.</li>
+<li><b>Scripts with a face:</b> a UI Button into a Script's Run, and the Script's Text into a UI Label. See <b>Projects → Hello World</b>.</li>
+</ul>
 <p>Devices (Lamp, Lever, Door, Fan, Gauge…) are different: they live on the board itself, not on the Display, and the World group adds physics such as balls, platforms and conveyors. In Play mode the board becomes the game screen.</p>`},
 {id:'world',g:'Advanced',t:'Devices, the world and the game kit',b:()=>`
 <ul class="gl"><li><b>Devices</b> (Lamp, Lever, Door, Fan…) are real objects: their body appears on the board and works there, not on the Display.</li><li><b>Lamps really shine.</b> Light Sensors in range see them, and doors and platforms cast shadows.</li><li><b>Droppers</b> make balls and crates that fall, roll and bounce. Grab any ball with the mouse and throw it while the machine runs.</li><li>The <b>Game kit</b> adds a Player you steer with the arrow keys, plus Coins, Spikes, Patrollers, Checkpoints and a Goal Flag. Press <b>Play</b> to hide the wiring and play.</li></ul>
@@ -4460,7 +4513,7 @@ function guideOpen(id){if(id)guideCur=id;if(typeof progHit==='function')progHit(
   el.addEventListener('pointerdown',e=>e.stopPropagation());el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')guideClose();});
   el.querySelector('.gq').addEventListener('input',e=>guideNav(e.target.value));}
  el.hidden=false;guideNav('');guideShow(guideCur);setTimeout(()=>el.querySelector('.gq').focus(),30);}
-function guideClose(){const el=$('#guide');if(el)el.hidden=true;}
+function guideClose(){const el=$('#guide');if(el){el.hidden=true;el.style.zIndex='';}}
 const gText=p=>(p.t+' '+p.b().replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,' ')).toLowerCase();
 function guideNav(q){q=q.trim().toLowerCase();const nav=$('#guide .gnav');const hits=GUIDE.filter(p=>!q||gText(p).includes(q));let h='',g='';
  for(const p of hits){if(p.g!==g){g=p.g;h+=`<div class="gng">${esc(g)}</div>`;}h+=`<a data-gp="${p.id}" class="${p.id===guideCur?'on':''}">${esc(p.t)}</a>`;}
@@ -4505,7 +4558,7 @@ GUIDE.push({id:'library',g:'Getting started',t:'Library, disks and Storage',b:()
 <h3>Browsing</h3><p><b>Discover</b> shows a pick of the week and the newest uploads. <b>Projects</b> and <b>Disks</b> can be searched, sorted and filtered by tag. Open anything to read about it, peek at a disk's code, give it a thumbs up, comment, save it to Storage, download it as a file, or report it.</p>
 <h3>Uploading</h3><p>The <b>Upload</b> tab shares your current board, a project file, a disk from any Script or Program ROM on your board, pasted code, or a disk file. Add a title, a description, tags and a label colour for disks.</p>
 <h3>Storage</h3><p>Your shelf of saved projects and disks, plus everything you have uploaded. Insert or open anything from there, download it, or import files.</p>
-<h3>Learning projects</h3><p>Open <b>Projects</b> for six lessons under <b>Learn the basics</b>. Each one is a small working board covered in notes that explain what is going on and give you things to try.</p>`});
+<h3>Learning projects</h3><p>Open <b>Projects</b> for seven lessons under <b>Learn the basics</b>. Each one is a small working board covered in notes that explain what is going on and give you things to try.</p>`});
 function guideShow(id,q){const p=GUIDE.find(x=>x.id===id)||GUIDE[0];guideCur=p.id;const i=GUIDE.indexOf(p),pv=GUIDE[i-1],nx=GUIDE[i+1];
  const pg=$('#guide .gpage');pg.innerHTML=`<div class="gcrumb">${esc(p.g)}</div><h2>${esc(p.t)}</h2>${p.b()}<div class="gpn">${pv?`<a data-gp="${pv.id}">← ${esc(pv.t)}</a>`:'<span></span>'}${nx?`<a data-gp="${nx.id}">${esc(nx.t)} →</a>`:''}</div>`;pg.scrollTop=0;
  $('#guide .gnav').querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.dataset.gp===p.id));}
@@ -5079,7 +5132,7 @@ function libOpen(tab){libLoad();if(tab){LX.tab=tab;LX.item=null;}let el=$('#libx
   el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lxc'&&(e.ctrlKey||e.metaKey)){e.preventDefault();el.querySelector('[data-lx="post"]')?.click();}});}
  el.hidden=false;document.body.classList.add('show-on');libRender();requestAnimationFrame(()=>el.classList.add('on'));}
 function libClose(){const el=$('#libx');if(!el)return;el.classList.remove('on');document.body.classList.remove('show-on');setTimeout(()=>{if(!el.classList.contains('on'))el.hidden=true;},220);}
-window.addEventListener('keydown',e=>{const el=$('#libx');if(!el||el.hidden)return;e.stopPropagation();if(e.key==='Escape'){e.preventDefault();if($('#libx .lxsheet'))libSheet(null);else if(LX.item){LX.item=null;libBody();}else libClose();}},true);
+window.addEventListener('keydown',e=>{const el=$('#libx');if(!el||el.hidden)return;{const sg=$('#scg'),gd=$('#guide');if((sg&&!sg.hidden)||(gd&&!gd.hidden&&gd.style.zIndex))return;}e.stopPropagation();if(e.key==='Escape'){e.preventDefault();if($('#libx .lxsheet'))libSheet(null);else if(LX.item){LX.item=null;libBody();}else libClose();}},true);
 function libRender(){const el=$('#libx'),S=libLoad(),st=S.storage.length;
  const tabs=[['discover','Discover'],['projects','Projects'],['disks','Disks'],['upload','Upload'],['storage','Storage',st]];
  el.innerHTML=`<div class="lxw"><header class="lxh"><div class="lxlogo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#14161f" stroke="#43d9ea" stroke-width="2"/><rect x="10" y="9" width="20" height="9" rx="1.5" fill="#43d9ea"/><rect x="21" y="10.5" width="5" height="6" fill="#14161f"/><rect x="10" y="22" width="20" height="10" rx="2" fill="#f7f3ea"/></svg><div><small>LatchNet</small><h1>Library</h1></div></div>
@@ -5130,7 +5183,7 @@ function libClick(e){const t=e.target,el=$('#libx');
  const so=t.closest('[data-lxs]');if(so){LX.sort=so.dataset.lxs;libBody();return;}
  const ci=t.closest('[data-lxi]');if(ci&&!t.closest('[data-lx]')){LX.item=ci.dataset.lxi;libBody();$('#libx .lxbody').scrollTop=0;return;}
  const sc=t.closest('[data-lxc]');if(sc){sc.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===sc));return;}
- const b=t.closest('[data-lx]');if(!b)return;const a=b.dataset.lx,id=LX.item;
+ const b=t.closest('[data-lx]');if(!b)return;if(b.tagName==='A')e.preventDefault();const a=b.dataset.lx,id=LX.item;
  const run=(p,ok)=>{b.disabled=true;p.then(ok).catch(err=>{libToast(err&&err.message==='full'?'Storage on this device is full.':'Something went wrong. Try again.');}).finally(()=>{b.disabled=false;});};
  switch(a){
   case'close':libClose();break;case'back':LX.item=null;libBody();break;case'sheetx':libSheet(null);break;
@@ -5149,9 +5202,11 @@ function libClick(e){const t=e.target,el=$('#libx');
   case'del':libSheet(`<h3>Delete this upload?</h3><p>It will be taken out of the Library, with its comments. Copies other makers saved stay in their Storage.</p><div class="rw"><button class="lxbtn hot" data-lx="delok">Delete</button><button class="lxbtn" data-lx="sheetx">Keep it</button></div>`);break;
   case'delok':run(LibAPI.remove(id),()=>{libSheet(null);LX.item=null;libToast('Upload deleted');libRender();});break;
   // upload
-  case'upk':LX.up={kind:b.dataset.k};libBody();break;
+  case'upk':LX.up={kind:b.dataset.k,dt:b.dataset.dt};libBody();break;
+  case'howsc':scGuideOpen(null,(LX.up&&LX.up.lang)||undefined);break;
+  case'howsf8':guideOpen('computer');{const g=$('#guide');if(g)g.style.zIndex='400';}break;
   case'upsrc':LX.up.src=b.dataset.v;libBody();break;
-  case'upfile':libPickFile((txt,name)=>{try{if(LX.up.kind==='disk'){const d=diskParse(txt);LX.up.file=d;LX.up.title=d.title;LX.up.desc=d.desc;LX.up.color=d.color;}else{const p=JSON.parse(txt);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;LX.up.file=p;LX.up.title=p.name||name.replace(/\.\w+$/,'');}LX.up.src='file';libBody();}catch(err){libToast('That file is not a Latchwork '+(LX.up.kind==='disk'?'disk':'project')+'.');}});break;
+  case'upfile':libPickFile((txt,name)=>{try{if(LX.up.kind==='disk'){const d=diskParse(txt);if(LX.up.dt&&d.dtype!==LX.up.dt){libToast('That file is '+(d.dtype==='sf8'?'an SF-8 program disk':'a script disk')+'. Go back and pick '+(d.dtype==='sf8'?'An SF-8 program disk':'A script disk')+' to upload it.');return;}LX.up.file=d;LX.up.title=d.title;LX.up.desc=d.desc;LX.up.color=d.color;}else{const p=JSON.parse(txt);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;LX.up.file=p;LX.up.title=p.name||name.replace(/\.\w+$/,'');}LX.up.src='file';libBody();}catch(err){libToast('That file is not a Latchwork '+(LX.up.kind==='disk'?'disk':'project')+'.');}});break;
   case'upgo':libUploadGo(b);break;
   case'upagain':LX.up=null;libBody();break;
   case'upview':LX.item=b.dataset.id;LX.up=null;LX.tab=b.dataset.k==='disk'?'disks':'projects';libRender();break;
@@ -5163,17 +5218,20 @@ function libClick(e){const t=e.target,el=$('#libx');
     LibAPI.keepLocal(o).then(()=>{libToast('Added "'+o.title+'" to Storage');libRender();}).catch(()=>{});}catch(err){libToast('That file is not a Latchwork disk or project.');}});break;
   case'stboard':LibAPI.keepLocal({kind:'project',title:P.name||'My machine',author:libMe(),project:clone(P),own:1}).then(()=>{libToast('Saved this board to Storage');libRender();}).catch(()=>{});break;}}
 function libUpload(b){const u=LX.up;
- if(!u){b.innerHTML=`<div class="lxup0"><h2>Share something you made</h2><p>Upload a project or a disk. Other makers can open it, save it to their Storage, give it a thumbs up and leave comments.</p>
-  <div class="lxupk"><button data-lx="upk" data-k="project"><div class="lxart proj">${miniMap(P,null)}</div><b>A project</b><small>Your whole board, or a project file</small></button>
-  <button data-lx="upk" data-k="disk"><div class="lxart disk">${diskSVG({title:'Your disk',author:libMe(),color:'#ff5b23',dtype:'script'})}</div><b>A disk</b><small>A script or SF-8 program from your board, or a disk file</small></button></div></div>`;return;}
+ if(!u){b.innerHTML=`<div class="lxup0"><h2>Share something you made</h2><p>Upload a project, a script disk or an SF-8 program disk. Other makers can open it, save it to their Storage, give it a thumbs up and leave comments.</p>
+  <div class="lxupk three"><button data-lx="upk" data-k="project"><div class="lxart proj">${miniMap(P,null)}</div><b>A project</b><small>Your whole board, or a project file</small></button>
+  <button data-lx="upk" data-k="disk" data-dt="script"><div class="lxart disk">${diskSVG({title:'Your script',author:libMe(),color:'#ff5b23',dtype:'script'})}</div><b>A script disk</b><small>Code for a Script node, in Latchscript, Lua, JavaScript or Python</small></button>
+  <button data-lx="upk" data-k="disk" data-dt="sf8"><div class="lxart disk">${diskSVG({title:'Your program',author:libMe(),color:'#3d9bff',dtype:'sf8'})}</div><b>An SF-8 program disk</b><small>Assembly for a Program ROM in an SF-8 computer</small></button></div>
+  <div class="lxhow"><span>Not sure which?</span><a href="#" data-lx="howsc">How Script nodes work →</a><a href="#" data-lx="howsf8">How SF-8 programs work →</a></div></div>`;return;}
  if(u.done){b.innerHTML=`<div class="lxup0 ok"><div class="lxokart">${u.kind==='disk'?diskSVG(u.done):miniMap(u.done.project||P,null)}</div><h2>Uploaded! 🎉</h2><p>"${esc(u.done.title)}" is live in the Library.</p><div class="rw" style="justify-content:center"><button class="lxbtn hot" data-lx="upview" data-id="${u.done.id}" data-k="${u.kind}">View it</button><button class="lxbtn" data-lx="upagain">Upload another</button></div></div>`;return;}
- const isD=u.kind==='disk',src=isD?G.nodes.filter(n=>DISKK[n.type]):null;
+ const isD=u.kind==='disk',dt=u.dt||'script',src=isD?G.nodes.filter(n=>DISKK[n.type]&&DISKK[n.type].dtype===dt):null;
  if(isD&&u.src===undefined)u.src=src.length?src[0].id:'paste';
  const srcHtml=isD?`<div class="row"><label>Where is the disk?</label><div class="lxpick">${src.map(n=>`<button data-lx="upsrc" data-v="${n.id}" class="${u.src===n.id?'on':''}">${esc(n.label||D[n.type].n)} <small>${DISKK[n.type].what}</small></button>`).join('')}<button data-lx="upsrc" data-v="paste" class="${u.src==='paste'?'on':''}">Paste code</button><button data-lx="upfile" class="${u.src==='file'?'on':''}">${u.src==='file'?'✓ File loaded':'Disk file…'}</button></div></div>
-  ${u.src==='paste'?`<div class="row"><label>Type</label><select class="f" id="lxdt"><option value="script">Script disk</option><option value="sf8">SF-8 program disk</option></select></div><div class="row"><label>Language</label><select class="f" id="lxlang">${SLANGS.map(l=>`<option>${l}</option>`).join('')}</select></div><div class="row"><label>Code</label><textarea class="f lxmono" id="lxcode" spellcheck="false" placeholder="Paste a script or SF-8 program"></textarea></div>`:''}`
+  ${!src.length?`<p class="lxdim lxnosrc">${dt==='sf8'?'There is no Program ROM on your board, so paste a program or load a disk file.':'There is no Script node on your board, so paste a script or load a disk file.'}</p>`:''}
+  ${u.src==='paste'?`${dt==='script'?`<div class="row"><label>Language</label><select class="f" id="lxlang">${SLANGS.map(l=>`<option>${l}</option>`).join('')}</select></div>`:''}<div class="row"><label>Code</label><textarea class="f lxmono" id="lxcode" spellcheck="false" placeholder="${dt==='sf8'?'Paste an SF-8 program, such as\nloop: OUT\n      ADD 1\n      JMP loop':'Paste a script, such as\nprint(\'Hello World!\')'}"></textarea></div>`:''}`
   :`<div class="row"><label>Which project?</label><div class="lxpick"><button data-lx="upsrc" data-v="board" class="${u.src!=='file'?'on':''}">This board: ${esc(P.name||'My machine')}</button><button data-lx="upfile" class="${u.src==='file'?'on':''}">${u.src==='file'?'✓ File loaded':'Project file…'}</button></div></div>`;
  const nm=u.title??(isD?((byId(u.src)||{}).label||''):(P.name||''));
- b.innerHTML=`<button class="lxback" data-lx="upagain">← Back</button><div class="lxform"><h2>Upload ${isD?'a disk':'a project'}</h2>${srcHtml}
+ b.innerHTML=`<button class="lxback" data-lx="upagain">← Back</button><div class="lxform"><h2>Upload ${isD?(dt==='sf8'?'an SF-8 program disk':'a script disk'):'a project'}</h2>${isD?`<p class="lxhow1">${dt==='sf8'?'SF-8 disks hold assembly for a Program ROM. <a href="#" data-lx="howsf8">How SF-8 programs work →</a>':'Script disks hold code for a Script node, and remember its language. <a href="#" data-lx="howsc">How Script nodes work →</a>'}</p>`:''}${srcHtml}
  <div class="row"><label>Title</label><input class="f" id="lxut" maxlength="50" value="${esc(nm)}" placeholder="Give it a catchy name"></div>
  <div class="row"><label>Description</label><textarea class="f" id="lxud" maxlength="600" placeholder="What does it do? How do you use it?">${esc(u.desc||'')}</textarea></div>
  <div class="row"><label>Tags</label><input class="f" id="lxtg" maxlength="80" placeholder="games, maths, beginner"></div>
@@ -5182,7 +5240,7 @@ function libUpload(b){const u=LX.up;
 function libUploadGo(btn){const u=LX.up,title=$('#lxut').value.trim(),desc=$('#lxud').value.trim(),tags=$('#lxtg').value.split(',').map(s=>s.trim().replace(/^#/,'').toLowerCase()).filter(Boolean).slice(0,6);
  if(!title){libToast('Give it a title first.');$('#lxut').focus();return;}
  let o;if(u.kind==='disk'){const color=($('#libx .dkcols .on')||{}).dataset?.dkc||DCOL[0];let dtype,code;
-  let lang;if(u.src==='file'&&u.file){dtype=u.file.dtype;code=u.file.code;lang=u.file.lang;}else if(u.src==='paste'){dtype=$('#lxdt').value;code=$('#lxcode').value;lang=$('#lxlang').value;}else{const n=byId(u.src);if(!n){libToast('Pick where the disk comes from.');return;}const k=DISKK[n.type];dtype=k.dtype;code=n.p[k.key]??k.def();if(n.type==='SCRIPT')lang=scLang(n);}if(dtype!=='script')lang=undefined;
+  let lang;if(u.src==='file'&&u.file){dtype=u.file.dtype;code=u.file.code;lang=u.file.lang;}else if(u.src==='paste'){dtype=u.dt||'script';code=$('#lxcode').value;lang=dtype==='script'?$('#lxlang').value:undefined;}else{const n=byId(u.src);if(!n){libToast('Pick where the disk comes from.');return;}const k=DISKK[n.type];dtype=k.dtype;code=n.p[k.key]??k.def();if(n.type==='SCRIPT')lang=scLang(n);}if(dtype!=='script')lang=undefined;
   if(!String(code||'').trim()){libToast('That disk is empty.');return;}if(dtype==='sf8'&&sf8Asm(code).err.length){libToast('That program has errors. Fix them in the Program ROM first.');return;}
   o={kind:'disk',dtype,code,lang,color,title,desc,tags:[dtype==='sf8'?'SF-8':'Script',...(lang&&lang!=='Latchscript'?[lang]:[]),...tags]};}
  else{const p=u.src==='file'&&u.file?clone(u.file):clone(P);delete p.showcase;delete p.chal;p.name=title;if(!p.g.nodes.length){libToast('This board is empty. Build something first!');return;}o={kind:'project',project:p,title,desc,tags};}
