@@ -1342,7 +1342,7 @@ function lampBlurNodes(LL){const ls=LL.filter(l=>l.glow&&l.gs>0);const ne=$('#no
 function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelector('#wfx'),ob=L.querySelector('#wobj'),defs=L.querySelector('defs');
  const grad=(col,k=1)=>{k=Math.round(clamp(k,0,3)*10)/10;const id='lg'+col.replace(/[^0-9a-z]/gi,'')+(k===1?'':'k'+String(k).replace('.','_'));if(!defs.querySelector('#'+id)){const g=svgEl('radialGradient',{id});g.innerHTML=`<stop offset="0" stop-color="${col}" stop-opacity="${Math.min(1,.55*k)}"/><stop offset=".35" stop-color="${col}" stop-opacity="${Math.min(1,.18*k)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>`;defs.appendChild(g);}return`url(#${id})`;};
  let h='';const F=WLD.F,show=WLD.show&&!editing;
- let hg='';if(show){for(const l of F.L){const gs=l.gs===undefined?1:l.gs;if(l.glow!==false&&gs>0)h+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="${grad(l.col,gs*Math.max(1,l.I))}" opacity="${clamp(l.I,0,1)}"/>`;
+ let hg='';const lampFx=!PR.sx||PR.sx.pfLamp!==0;if(show){for(const l of F.L){const gs=l.gs===undefined?1:l.gs;if(lampFx&&l.glow!==false&&gs>0)h+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="${grad(l.col,gs*Math.max(1,l.I))}" opacity="${clamp(l.I,0,1)}"/>`;
    if(l.ring)h+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="none" stroke="${l.col}" stroke-width="1.5" stroke-dasharray="6 8" opacity=".45"/>`;}
   for(const q of F.H)h+=`<circle cx="${q.x}" cy="${q.y}" r="${q.R}" fill="${grad('#ff5a2a')}" opacity="${clamp(q.P/8,0,.9)}"/>`;
   const t=performance.now()/1000;for(const w of F.Wd){if(w.str<20)continue;const px=-w.dy,py=w.dx,hw0=w.wid/2,hw1=hw0+w.len*.3,ex=w.x+w.dx*w.len,ey=w.y+w.dy*w.len;
@@ -1350,7 +1350,7 @@ function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelecto
    for(let i=-2;i<=2;i++){const f=i/2.5;h+=`<line x1="${w.x+px*hw0*f}" y1="${w.y+py*hw0*f}" x2="${ex+px*hw1*f}" y2="${ey+py*hw1*f}" stroke="#d9f6ff" stroke-width="2" stroke-dasharray="10 26" stroke-dashoffset="${-(t*w.str/6)%36}" opacity=".45"/>`;}}
   for(const m of F.M)h+=`<circle cx="${m.x}" cy="${m.y}" r="${m.R}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1.5" stroke-dasharray="4 8" opacity=".5"/><circle cx="${m.x}" cy="${m.y}" r="${m.R*.6}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1" stroke-dasharray="3 9" opacity=".35"/>`;}
  for(const b of WLD.beams||[])h+=`<line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="6" opacity=".25" stroke-linecap="round"/><line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="2" stroke-linecap="round"/>${b.hit?`<circle cx="${b.x2}" cy="${b.y2}" r="5" fill="${b.col}" opacity=".8"/>`:''}`;
- if(fx._h!==h){fx._h=h;fx.innerHTML=h;}{const gl=$('#wglow');if(gl&&gl._h!==hg){gl._h=hg;gl.innerHTML=hg;}}lampBlurNodes(show?F.L:[]);
+ if(fx._h!==h){fx._h=h;fx.innerHTML=h;}{const gl=$('#wglow');if(gl&&gl._h!==hg){gl._h=hg;gl.innerHTML=hg;}}lampBlurNodes(show&&lampFx?F.L:[]);
  renderEnts(L);
  for(const o of WLD.objs){if(!o.el){const g=svgEl('g',{'data-o':o.id,class:'wo'+(o.kind==='hero'?' hero':'')});g.innerHTML=o.kind==='hero'?heroSVG(o):o.kind==='crate'?`<rect x="${-o.r}" y="${-o.r}" width="${2*o.r}" height="${2*o.r}" rx="${o.r*.2}"/><path d="M${-o.r*.7} ${-o.r*.7}L${o.r*.7} ${o.r*.7}M${o.r*.7} ${-o.r*.7}L${-o.r*.7} ${o.r*.7}" class="x"/><text y="${o.r*.32}" font-size="${Math.max(7,o.r*.9)}"></text>`:`<circle r="${o.r}"/><path d="M${-o.r*.75} 0A${o.r*.75} ${o.r*.75} 0 0 1 ${o.r*.75} 0" class="x"/>`;ob.appendChild(g);o.el=g;}
   if(o.el._c!==o.color){o.el._c=o.color;o.el.style.setProperty('--oc',o.color);}if(o.kind==='crate'){const tx=o.el.lastChild,v=String(o.value??'');if(tx.textContent!==v.slice(0,4))tx.textContent=v.slice(0,4);}
@@ -3053,7 +3053,7 @@ function setView(){world.style.transform=`translate(${view.x}px,${view.y}px) sca
 let liveEls=null;
 function live(){if(editing||!root)return;const now=performance.now();bump();
  if(!liveEls){liveEls=[];for(const el of nodesEl.querySelectorAll('.node')){const r=root.R.get(el.dataset.id);if(!r)continue;liveEls.push([r,[...el.querySelectorAll('.po')].map(p=>[p,p.dataset.p,p.querySelector('u'),p.querySelector('.sk')]),[...el.querySelectorAll('.pi')].map(p=>[p.dataset.p,p.querySelector('.sk')])]);}}
- for(const[r,outs,ins]of liveEls){for(const[p,k,u,sk]of outs){const s=r.io.om[k];if(!s)continue;if(s.t==='trig'){sk.classList.toggle('lit',now-(r.fl[k]||0)<160);continue;}const v=pull(r,k);const txt=s.t==='ui'?'':show(v,s.t);if(u.textContent!==txt)u.textContent=txt;sk.classList.toggle('lit',!!co(v,'bool')&&s.t!=='text'||s.t==='text'&&v!=='');}}
+ for(const[r,outs,ins]of liveEls){for(const[p,k,u,sk]of outs){const s=r.io.om[k];if(!s)continue;if(s.t==='trig'){sk.classList.toggle('lit',now-(r.fl[k]||0)<160);continue;}const v=pull(r,k);const txt=s.t==='ui'||(PR.sx&&!PR.sx.pfLive)?'':show(v,s.t);if(u.textContent!==txt)u.textContent=txt;sk.classList.toggle('lit',!!co(v,'bool')&&s.t!=='text'||s.t==='text'&&v!=='');}}
  for(const w of G.wires){const e=wEls.get(w.id);if(!e)continue;const a=root.R.get(w.f[0]);if(!a)continue;const s=a.io.om[w.f[1]];if(!s)continue;let on=false,fi=false;
   if(s.t==='trig')fi=now-(w._t||0)<160;else{const v=pull(a,w.f[1]);on=s.t==='ui'?true:s.t==='text'?v!==''&&v!=null:s.t==='color'?true:!!co(v,'bool');}
   if(e._on!==on){e._on=on;e.classList.toggle('on',on);}if(e._fi!==fi){e._fi=fi;e.classList.toggle('fire',fi);}}
@@ -3371,7 +3371,9 @@ window.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;s
   renderNodes();renderWires();changed();renderInsp();}
  if(d.k==='new'){d.g.remove();const r=stage.getBoundingClientRect();let p;if(d.moved&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom)p=toWorld(e.clientX-20,e.clientY-10);else if(!d.moved){const k=G.nodes.length%6;p=toWorld(r.left+r.width*.35+k*16,r.top+r.height*.4+k*16);}if(p)addNode(d.type,p.x,p.y);closeDrawers();}});
 stage.addEventListener('dblclick',e=>{const wpd=e.target.closest('[data-wp]');if(wpd){const[wid,i]=wpd.dataset.wp.split(':');const w=G.wires.find(x=>x.id===wid);if(w&&w.pts){pushUndo();w.pts.splice(+i,1);if(!w.pts.length)delete w.pts;renderWires();save();}return;}if(e.target.closest('.node,[data-w],.reg .rh')){return;}openQA(e.clientX,e.clientY);});
-stage.addEventListener('wheel',e=>{e.preventDefault();{let dy=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);dy=clamp(dy,-120,120);zoomAt(Math.exp(-dy*.0012),e.clientX,e.clientY);};},{passive:false});
+stage.addEventListener('wheel',e=>{e.preventDefault();const sx=PR.sx||{},mul=e.deltaMode===1?33:e.deltaMode===2?400:1;
+ if(sx.wheel==='pan'&&!e.ctrlKey){const k=(sx.panSpd||1);view.x-=clamp(e.deltaX*mul,-200,200)*k;view.y-=clamp(e.deltaY*mul,-200,200)*k;setView();return;}
+ {let dy=e.deltaY*mul;dy=clamp(dy,-120,120);zoomAt(Math.exp(-dy*.0012*(sx.zoomSpd||1)),e.clientX,e.clientY);};},{passive:false});
 $('#libl').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-type]');if(!b||e.button>0||e.pointerType==='touch')return;e.preventDefault();const g=b.cloneNode(true);g.className+=' ghost';Object.assign(g.style,{position:'fixed',zIndex:90,pointerEvents:'none',background:'var(--p2)',width:'180px',left:e.clientX+8+'px',top:e.clientY+8+'px',boxShadow:'0 0 0 2px var(--ac),0 12px 24px #0006',borderRadius:'10px'});document.body.appendChild(g);drag={k:'new',type:b.dataset.type,g,sx:e.clientX,sy:e.clientY,moved:false};});
 document.addEventListener('dragstart',e=>e.preventDefault());
 let mouse={x:0,y:0};window.addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};},{passive:true});
@@ -3425,7 +3427,7 @@ $('#dPop').onclick=()=>popOut();
 /* ===== v6.10: drag a device (or the Display) past the edge of the window to give it its own window ===== */
 const NOPOP=new Set(['SCENE','CHIN','CHOUT','PLAYER','COIN','SPIKES','ENEMY','GOAL','CHECKPT','ZONE','PLATFORM','BIN','PLATE','LASER','BUMPER','DROPPER','MAGNET']);
 const canPop=d=>isBoardDev(d)&&!NOPOP.has(d.id);
-const outside=e=>e.clientX<=2||e.clientY<=2||e.clientX>=innerWidth-3||e.clientY>=innerHeight-3;
+const outside=e=>(PR.sx||{}).dragOut!==0&&(e.clientX<=2||e.clientY<=2||e.clientX>=innerWidth-3||e.clientY>=innerHeight-3);
 const popHint=document.createElement('div');popHint.id='popHint';document.body.appendChild(popHint);
 function popHintShow(t){if(t){popHint.textContent=t;popHint.classList.add('on');}else popHint.classList.remove('on');}
 function popHold(nd,id,on){let h=nd.querySelector(':scope>.pophold');if(!on){if(h)h.remove();return;}
@@ -3658,11 +3660,11 @@ $('#libX').onclick=closeDrawers;$('#inspX').onclick=closeDrawers;$('#shade').onc
 
 /* ======================= LOOP & BOOT ======================= */
 let lastT=performance.now(),lastLive=0;
-function loop(t){const dt=Math.min(100,t-lastT);lastT=t;
+function loop(t){{const f=(PR.sx||{}).fps|0;if(f&&t-lastT<1000/f-2){requestAnimationFrame(loop);return;}}const dt=Math.min(100,t-lastT);lastT=t;
  if(W.run&&root){W.now+=dt;W.depth=0;try{root.frame(dt);}catch(e){}try{worldStep(dt);}catch(e){console.error(e)}try{camStep(dt);}catch(e){}
   if(W.q.length){const due=W.q.filter(q=>q.t<=W.now);if(due.length){W.q=W.q.filter(q=>q.t>W.now);for(const q of due){if(q.dec)q.r.st.p=Math.max(0,(q.r.st.p|0)-1);bump();fire(q.r,q.k);}}}}
  try{renderUI();}catch(e){}try{worldRender();}catch(e){console.error(e)}
- if(t-lastLive>90){lastLive=t;try{live();}catch(e){}}
+ if(t-lastLive>((PR.sx||{}).liveMs||90)){lastLive=t;try{live();}catch(e){}}
  requestAnimationFrame(loop);}
 /* ======================= CHALLENGE MODE ======================= */
 const TIERS=['Beginner','Easy','Intermediate','Advanced','Expert'];
@@ -5586,10 +5588,81 @@ document.addEventListener('click',e=>{const o=e.target.closest('[data-sgopen]');
 window.__sf7={diskFile,scriptExec,SLANGS,SLANG,SCG,langNeed,langReady,JSX,PYX,SCEX,SCSTART,scHL,scSetLang,get SE(){return SE;}};
 
 /*</617b>*/
+/*<619>*/
+/* ======================= v6.19: MORE SETTINGS =======================
+   Performance switches, connector colours, wire flow styles, start-up run state,
+   dragging out of the window, and zoom / scroll speed. Every default matches how
+   Latchwork looked and behaved before these settings existed. */
+const SXD={flow:'dots',flowSpd:1,wireTint:0,colors:{},bootRun:1,dragOut:1,wheel:'zoom',zoomSpd:1,panSpd:1,
+ pfFlow:1,pfGlow:1,pfShadow:1,pfLamp:1,pfLive:1,pfAnim:1,fps:0,liveMs:90};
+PR.sx=Object.assign({},SXD,PR.sx||{});PR.sx.colors=Object.assign({},PR.sx.colors||{});
+const SX=()=>PR.sx;
+const SXTYPES=[['trig','Trigger'],['bool','On/off'],['num','Number'],['text','Text'],['color','Colour'],['ui','UI parent'],['any','Any value']];
+const GZT0=Object.assign({},GZ.t);
+const FLOWS=[['dots','Dots','Little white dots (the classic look)'],['dashes','Dashes','Short dashes racing along'],['comets','Comets','Long streaks with a glowing head'],['pulses','Pulses','Soft blobs of light'],['sparks','Sparks','Glowing dots in the wire\'s own colour'],['ants','Marching ants','Tight black-and-white dashes'],['rainbow','Rainbow','Dots that cycle through every colour'],['none','None','Wires stay still']];
+function sxCss(){const s=SX(),c=s.colors;let h='';
+ for(const[t]of SXTYPES){const v=c[t];if(!v)continue;
+  if(t==='trig')h+=`.sk.ttrig{background:${v}!important}.w.ttrig{--wc:${v}!important}.w.ttrig .co{stroke:${v}!important}.w.ttrig.fire .co{stroke:#fff!important}`;
+  else h+=`.w.t${t},.sk.t${t},.pin.t${t}{--wc:${v}!important}`;}
+ return h;}
+function applySettings(){const s=SX(),de=document.documentElement;
+ de.dataset.flow=s.flow||'dots';de.style.setProperty('--fsp',String(s.flowSpd||1));
+ const cl={'wtint':s.wireTint,'fspd':s.flowSpd!==1,'pf-noflow':!s.pfFlow,'pf-noglow':!s.pfGlow,'pf-noshadow':!s.pfShadow,'pf-nolive':!s.pfLive,'pf-noanim':!s.pfAnim};
+ for(const k in cl)de.classList.toggle(k,!!cl[k]);
+ let st=$('#sxstyle');if(!st){st=document.createElement('style');st.id='sxstyle';document.head.appendChild(st);}const css=sxCss();if(st.textContent!==css)st.textContent=css;
+ for(const[t]of SXTYPES)GZ.t[t]=s.colors[t]||GZT0[t];
+ if(typeof lampBlurNodes==='function'&&!s.pfLamp)lampBlurNodes([]);}
+function sxSet(k,v){PR.sx[k]=v;save();applySettings();}
+function sxRow(label,hint,ctl){return`<div class="strow"><div><b>${label}</b>${hint?`<small>${hint}</small>`:''}</div><div class="stc">${ctl}</div></div>`;}
+function sxTog(k,on){return`<button class="tgb${on?' on':''}" data-sx="${k}">${on?'On':'Off'}</button>`;}
+function sxSel(k,opts,v){return`<select class="f stsel" data-sxs="${k}">${opts.map(([a,b])=>`<option value="${a}"${String(a)===String(v)?' selected':''}>${b}</option>`).join('')}</select>`;}
+function sxRange(k,v,min,max,step){return`<span class="strng"><input type="range" data-sxr="${k}" min="${min}" max="${max}" step="${step}" value="${v}"><em>${(+v).toFixed(2).replace(/\.?0+$/,'')}×</em></span>`;}
+settingsModal=function(){const ct=THEMES.find(x=>x.id===(PR.theme||'scifi'))||THEMES[0],s=SX();
+ modal(`<h2>Settings</h2><div class="sttabs">${['Look','Wires','Controls','Performance'].map((t,i)=>`<button data-stt="${i}" class="${(PR.sxTab|0)===i?'on':''}">${t}</button>`).join('')}</div>
+ <div class="stp" data-stp="0"${(PR.sxTab|0)===0?'':' hidden'}><p>Theme</p><button class="thcur" data-thgal>${thImg(ct)}<span><b>${esc(ct.n)}</b><small>${esc(ct.d)}</small><em>Browse all ${THEMES.length} themes →</em></span></button>
+  ${sxRow('Socket tooltips','Explanations when you hover a socket or property.',`<button class="tgb${PR.tt?' on':''}" data-st="tt">${PR.tt?'On':'Off'}</button>`)}
+  <h3 class="sth">Connector colours <button class="stlink" data-sxreset="colors">Reset all</button></h3><p class="stnote">Each socket type's colour. Wires use the same colour as the socket they come from. Empty means the theme's own colour.</p>
+  <div class="stcols">${SXTYPES.map(([t,n])=>`<label class="stcol"><span class="stsw"><input type="color" data-sxc="${t}" value="${s.colors[t]||GZT0[t]}"></span><span><b>${n}</b><small>${s.colors[t]?esc(s.colors[t]):'Theme colour'}</small></span>${s.colors[t]?`<button class="stx" data-sxcx="${t}" title="Back to the theme colour">↺</button>`:''}</label>`).join('')}</div></div>
+ <div class="stp" data-stp="1"${(PR.sxTab|0)===1?'':' hidden'}>
+  <h3 class="sth">Flow style</h3><p class="stnote">What travels along a wire while it is on.</p>
+  <div class="stflows">${FLOWS.map(([k,n,d])=>`<button class="stflow${s.flow===k?' on':''}" data-sxflow="${k}" data-fp="${k}"><svg viewBox="0 0 120 24" class="w tbool on" data-flowprev="${k}"><path class="co" d="M6 12 C40 0 80 24 114 12"/><path class="fl" d="M6 12 C40 0 80 24 114 12"/></svg><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+  ${sxRow('Flow speed','How fast the flow moves.',sxRange('flowSpd',s.flowSpd,0.25,3,0.25))}
+  ${sxRow('Colour idle wires','Tint wires in their connector colour even while they are off.',sxTog('wireTint',s.wireTint))}</div>
+ <div class="stp" data-stp="2"${(PR.sxTab|0)===2?'':' hidden'}>
+  ${sxRow('Start running','When Latchwork opens, the machine is already Running. Turn off to start on ▶ Run machine.',sxTog('bootRun',s.bootRun))}
+  ${sxRow('Drag out of the window','Dragging a device or the Display past the edge of the window gives it its own window.',sxTog('dragOut',s.dragOut))}
+  ${sxRow('Mouse wheel','What the scroll wheel does on the board. When it scrolls, hold Ctrl or pinch to zoom.',sxSel('wheel',[['zoom','Zooms'],['pan','Scrolls the board']],s.wheel))}
+  ${sxRow('Zoom speed','How much each wheel step or pinch zooms.',sxRange('zoomSpd',s.zoomSpd,0.25,3,0.25))}
+  ${sxRow('Scroll speed','How far the board moves for each wheel step when the wheel scrolls.',sxRange('panSpd',s.panSpd,0.25,3,0.25))}</div>
+ <div class="stp" data-stp="3"${(PR.sxTab|0)===3?'':' hidden'}><p class="stnote">Everything starts on. Turn things off if a big board feels slow.</p>
+  ${sxRow('Animated backgrounds','Moving theme backgrounds.',`<button class="tgb${PR.calm?'':' on'}" data-st="calm">${PR.calm?'Off':'On'}</button>`)}
+  ${sxRow('Wire flow','The moving dots, dashes and so on along wires.',sxTog('pfFlow',s.pfFlow))}
+  ${sxRow('Glow effects','The glow some themes put around lit wires.',sxTog('pfGlow',s.pfGlow))}
+  ${sxRow('Shadows','Drop shadows under nodes and sockets.',sxTog('pfShadow',s.pfShadow))}
+  ${sxRow('Lamp light and blur','The light and blur lamps spread over the board.',sxTog('pfLamp',s.pfLamp))}
+  ${sxRow('Live values on sockets','The small numbers and words next to sockets.',sxTog('pfLive',s.pfLive))}
+  ${sxRow('Interface animations','Fades, slides and blinking cursors.',sxTog('pfAnim',s.pfAnim))}
+  ${sxRow('Live value refresh','How often lights, values and wires update on screen.',sxSel('liveMs',[[90,'Fast'],[200,'Normal'],[500,'Slow']],s.liveMs))}
+  ${sxRow('Frame rate limit','Caps how many times a second the board redraws.',sxSel('fps',[[0,'No limit'],[60,'60 per second'],[30,'30 per second']],s.fps))}
+  <div class="rw" style="justify-content:flex-start"><button class="hb" data-sxreset="perf">Reset performance settings</button></div></div>
+ <div class="rw"><button class="hb on" data-close>Done</button></div>`,'stcard');};
+{const mc=$('#mc');
+ mc.addEventListener('click',e=>{const t=e.target;if(!mc.classList.contains('stcard'))return;
+  const tb=t.closest('[data-stt]');if(tb){PR.sxTab=+tb.dataset.stt;save();mc.querySelectorAll('[data-stt]').forEach(b=>b.classList.toggle('on',b===tb));mc.querySelectorAll('[data-stp]').forEach(p=>p.hidden=p.dataset.stp!==tb.dataset.stt);return;}
+  const tg=t.closest('[data-sx]');if(tg){const k=tg.dataset.sx,v=SX()[k]?0:1;sxSet(k,v);tg.classList.toggle('on',!!v);tg.textContent=v?'On':'Off';return;}
+  const fl=t.closest('[data-sxflow]');if(fl){sxSet('flow',fl.dataset.sxflow);mc.querySelectorAll('[data-sxflow]').forEach(b=>b.classList.toggle('on',b===fl));return;}
+  const cx=t.closest('[data-sxcx]');if(cx){e.preventDefault();delete PR.sx.colors[cx.dataset.sxcx];save();applySettings();settingsModal();return;}
+  const rs=t.closest('[data-sxreset]');if(rs){if(rs.dataset.sxreset==='colors')PR.sx.colors={};else{for(const k of['pfFlow','pfGlow','pfShadow','pfLamp','pfLive','pfAnim','fps','liveMs'])PR.sx[k]=SXD[k];PR.calm=0;applyTheme();}save();applySettings();settingsModal();return;}});
+ mc.addEventListener('change',e=>{const t=e.target;const sl=t.closest('[data-sxs]');if(sl){const k=sl.dataset.sxs;const v=['fps','liveMs'].includes(k)?+sl.value:sl.value;sxSet(k,v);}
+  const c=t.closest('[data-sxc]');if(c){PR.sx.colors[c.dataset.sxc]=c.value;save();applySettings();settingsModal();}});
+ mc.addEventListener('input',e=>{const t=e.target;const r=t.closest('[data-sxr]');if(r){sxSet(r.dataset.sxr,+r.value);const em=r.parentNode.querySelector('em');if(em)em.textContent=(+r.value).toFixed(2).replace(/\.?0+$/,'')+'×';}
+  const c=t.closest('[data-sxc]');if(c){PR.sx.colors[c.dataset.sxc]=c.value;applySettings();}});}
+applySettings();
+/*</619>*/
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 if((PR.tv|0)<6){if(init&&init.name==='Ball Sorting Factory'){const s=slots();if(!s['Ball Sorting Factory (your copy)'])s['Ball Sorting Factory (your copy)']=init;setSlots(s);init=null;}PR.tv=6;}
 placeDisp();setTT();
-loadProject(init&&init.g?init:EX.blank.make());
+loadProject(init&&init.g?init:EX.blank.make());if(PR.sx&&!PR.sx.bootRun)setRun(false);
 if(DESK&&DESK.applyUpdate)setTimeout(()=>DESK.checkUpdates().then(r=>{if(r&&r.newer)toast(r.inApp?`Update v${r.latest} is ready. Press Esc → Check for updates → Update now.`:`Version ${r.latest} is out. Press Esc → Check for updates.`);}).catch(()=>{}),4000);
 new ResizeObserver(()=>setView()).observe(stage);
 requestAnimationFrame(loop);
