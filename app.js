@@ -1334,6 +1334,11 @@ function worldStep(dt){const h=Math.min(dt,40)/1000;if(h<=0||!root)return;WLD.fh
  ptsStep(h);if(O.some(o=>o.dead)){for(const o of O)if(o.dead&&o.el)o.el.remove();WLD.objs=O.filter(o=>!o.dead);}}
 function worldReset(){for(const o of WLD.objs)o.el&&o.el.remove();WLD.objs=[];WLD.pts=[];WLD.ents=[];WLD.prev=new Map();WLD.F={L:[],H:[],Wd:[],M:[]};WLD.S=new Map();}
 const SVGN='http://www.w3.org/2000/svg',svgEl=(t,a)=>{const e=document.createElementNS(SVGN,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+// Lamps with Blur on soften the nodes inside their light: full strength near the lamp, fading to nothing at its range.
+function lampBlurNodes(LL){const ls=LL.filter(l=>l.glow&&l.gs>0);const ne=$('#nodes');if(!ne)return;if(!ls.length&&!ne._lb)return;ne._lb=ls.length;
+ for(const el of ne.children){const id=el.dataset&&el.dataset.id;if(!id)continue;const n=byId(id);let px=0;
+  if(n&&ls.length){const w=el.offsetWidth,h=el.offsetHeight;for(const l of ls){if(l.id===id)continue;const dx=Math.max(n.x-l.x,0,l.x-(n.x+w)),dy=Math.max(n.y-l.y,0,l.y-(n.y+h)),d=Math.hypot(dx,dy);if(d<l.R)px=Math.max(px,l.gs*Math.min(1.5,l.I)*4*(1-d/l.R));}}
+  const v=px>0.15?`blur(${px.toFixed(2)}px)`:'';if(el._lb!==v){el._lb=v;el.style.filter=v;}}}
 function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelector('#wfx'),ob=L.querySelector('#wobj'),defs=L.querySelector('defs');
  const grad=(col,k=1)=>{k=Math.round(clamp(k,0,3)*10)/10;const id='lg'+col.replace(/[^0-9a-z]/gi,'')+(k===1?'':'k'+String(k).replace('.','_'));if(!defs.querySelector('#'+id)){const g=svgEl('radialGradient',{id});g.innerHTML=`<stop offset="0" stop-color="${col}" stop-opacity="${Math.min(1,.55*k)}"/><stop offset=".35" stop-color="${col}" stop-opacity="${Math.min(1,.18*k)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>`;defs.appendChild(g);}return`url(#${id})`;};
  let h='';const F=WLD.F,show=WLD.show&&!editing;
@@ -1345,7 +1350,7 @@ function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelecto
    for(let i=-2;i<=2;i++){const f=i/2.5;h+=`<line x1="${w.x+px*hw0*f}" y1="${w.y+py*hw0*f}" x2="${ex+px*hw1*f}" y2="${ey+py*hw1*f}" stroke="#d9f6ff" stroke-width="2" stroke-dasharray="10 26" stroke-dashoffset="${-(t*w.str/6)%36}" opacity=".45"/>`;}}
   for(const m of F.M)h+=`<circle cx="${m.x}" cy="${m.y}" r="${m.R}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1.5" stroke-dasharray="4 8" opacity=".5"/><circle cx="${m.x}" cy="${m.y}" r="${m.R*.6}" fill="none" stroke="${m.rep?'#ff6b6b':'#8ab4f8'}" stroke-width="1" stroke-dasharray="3 9" opacity=".35"/>`;}
  for(const b of WLD.beams||[])h+=`<line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="6" opacity=".25" stroke-linecap="round"/><line x1="${b.x1}" y1="${b.y1}" x2="${b.x2}" y2="${b.y2}" stroke="${b.col}" stroke-width="2" stroke-linecap="round"/>${b.hit?`<circle cx="${b.x2}" cy="${b.y2}" r="5" fill="${b.col}" opacity=".8"/>`:''}`;
- if(fx._h!==h){fx._h=h;fx.innerHTML=h;}{const gl=$('#wglow');if(gl&&gl._h!==hg){gl._h=hg;gl.innerHTML=hg;}}
+ if(fx._h!==h){fx._h=h;fx.innerHTML=h;}{const gl=$('#wglow');if(gl&&gl._h!==hg){gl._h=hg;gl.innerHTML=hg;}}lampBlurNodes(show?F.L:[]);
  renderEnts(L);
  for(const o of WLD.objs){if(!o.el){const g=svgEl('g',{'data-o':o.id,class:'wo'+(o.kind==='hero'?' hero':'')});g.innerHTML=o.kind==='hero'?heroSVG(o):o.kind==='crate'?`<rect x="${-o.r}" y="${-o.r}" width="${2*o.r}" height="${2*o.r}" rx="${o.r*.2}"/><path d="M${-o.r*.7} ${-o.r*.7}L${o.r*.7} ${o.r*.7}M${o.r*.7} ${-o.r*.7}L${-o.r*.7} ${o.r*.7}" class="x"/><text y="${o.r*.32}" font-size="${Math.max(7,o.r*.9)}"></text>`:`<circle r="${o.r}"/><path d="M${-o.r*.75} 0A${o.r*.75} ${o.r*.75} 0 0 1 ${o.r*.75} 0" class="x"/>`;ob.appendChild(g);o.el=g;}
   if(o.el._c!==o.color){o.el._c=o.color;o.el.style.setProperty('--oc',o.color);}if(o.kind==='crate'){const tx=o.el.lastChild,v=String(o.value??'');if(tx.textContent!==v.slice(0,4))tx.textContent=v.slice(0,4);}
