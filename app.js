@@ -4312,7 +4312,7 @@ const gSockRow=(t,name,what)=>`<tr><td><svg viewBox="-12 -12 24 24" class="gsk">
 
 // --- the pages
 const GUIDE=[
-{id:'start',g:'Getting started',t:'Welcome to Latchwork',b:()=>`
+{id:'start',g:'Welcome',t:'Welcome to Latchwork',b:()=>`
 <p class="glead">Latchwork is a sandbox for building machines out of <b>nodes</b> joined by <b>wires</b>. Each node does one small job. Wires carry signals from one node to the next. Put a few together and you have a light switch, a game, a calculator or a whole computer.</p>
 ${gFig(gBoard(560,170,gNode(30,40,150,'Push Button',[],[['Pressed','bool','off'],['Clicked','trig']],{dotc:GZ.t.bool})+gWire(gOut(30,40,150,0),gIn(250,50,0),'bool')+gNode(250,50,120,'NOT',[['In','bool']],[['Out','bool','on',1]])+gWire(gOut(250,50,120,0),gIn(430,40,0),'bool',1)+gNode(430,40,110,'Lamp',[['On','bool']],[],{body:20,extra:`<circle cx="485" cy="104" r="10" fill="#ffd84a"/><circle cx="485" cy="104" r="18" fill="#ffd84a" opacity=".25"/>`})),'Three nodes and two wires. The button\'s output goes into a NOT gate, which flips it, and the result lights the lamp.')}
 <h3>How to read this guide</h3>
@@ -4569,6 +4569,19 @@ function guideShow(id,q){const p=GUIDE.find(x=>x.id===id)||GUIDE[0];guideCur=p.i
  $('#guide .gnav').querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.dataset.gp===p.id));}
 
 $("#bGuide").onclick=()=>guideOpen();
+/* v6.18 Legend button: a compass next to the emblem opens a small window with every socket type */
+function legendOpen(){let el=$('#legpop');if(el){el.remove();$('#bLegend')?.classList.remove('on');return;}
+ const R=[['trig','Trigger','One moment: "do it now". Dotted wire, flashes when it fires.'],['bool','On/off','True or false. The wire glows blue while on.'],['num','Number','Any number. The wire glows orange while not 0.'],['text','Text','Words and characters. Green while not empty.'],['color','Colour','A colour, written like #ff8800.'],['ui','UI parent','Puts a UI node inside a UI Composer.'],['any','Any value','Takes whatever arrives: on/off, number, text or colour.']];
+ el=document.createElement('div');el.id='legpop';el.setAttribute('role','dialog');el.setAttribute('aria-label','Legend');
+ el.innerHTML=`<div class="lgh"><b>Legend</b><small>empty · lit</small><button class="lgx" aria-label="Close">✕</button></div>${R.map(([t,n,d])=>`<div class="lgr"><span class="lgi"><svg viewBox="-12 -12 24 24">${gSock(0,0,t)}</svg><svg viewBox="-12 -12 24 24">${gSock(0,0,t,1)}</svg></span><span class="lgt"><b style="color:${t==='trig'?'inherit':GZ.t[t]}">${n}</b><small>${d}</small></span></div>`).join('')}<a class="lgmore" href="#">Full legend in the Guide →</a>`;
+ document.body.appendChild(el);const b=$('#bLegend');b.classList.add('on');const r=b.getBoundingClientRect();el.style.left=Math.max(8,r.left)+'px';el.style.top=(r.bottom+8)+'px';
+ el.addEventListener('pointerdown',e=>e.stopPropagation());
+ el.addEventListener('click',e=>{if(e.target.closest('.lgx')){legendOpen();return;}if(e.target.closest('.lgmore')){e.preventDefault();legendOpen();guideOpen('types');}});}
+{const br=$('.brand h1');if(br){const b=document.createElement('button');b.id='bLegend';b.className='legbtn';b.title='Legend: what each socket shape and colour means';b.setAttribute('aria-label','Legend');
+ b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="1.8"/><path d="M15.6 8.4l-2.2 5-5 2.2 2.2-5z" fill="currentColor"/><path d="M15.6 8.4l-2.2 5-3-3z" fill="#ff5b23"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/></svg>';
+ br.after(b);b.addEventListener('click',e=>{e.stopPropagation();legendOpen();});}}
+document.addEventListener('pointerdown',e=>{const el=$('#legpop');if(el&&!e.target.closest('#legpop,#bLegend'))legendOpen();},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#legpop')){legendOpen();e.stopPropagation();}},true);
 /* ======================= v6.11: SHOWCASE MACHINES ======================= */
 // Finished machines that open from the Showcase screen. Each one is built from ordinary nodes, so players can take them apart.
 function smk(){const o=mk();o.g.regions=[];o.R=(title,color,x,y,w,h)=>o.g.regions.push({id:uid(),title,color,x,y,w,h});o.T=(x,y,text,w)=>{const n=o.N('NOTE',x,y,{text});if(w)n.p.w=w;return n;};return o;}
@@ -5564,7 +5577,7 @@ function gsgEx(id){const x=SCG.ex[id];if(!x)return'';const l=gsgLang(),ins=Objec
  return`<div class="sgex"><div class="sgexh"><span class="sglang" style="--lc:${SLANG[l].col}">${l}</span><span class="sgin">${ins.length?`Inputs for this example: ${ins.map(([k,v])=>`<code>input.${k} = ${esc(JSON.stringify(v))}</code>`).join(' ')}`:'No inputs needed'}</span><span class="sgb"><button class="go" data-sgopen="${id}" data-sgex="1">▶ Run it in the Script guide</button></span></div><pre class="sgcode l-${SLANG[l].k}">${scHL(x[l],l)}</pre>${x.note?`<p class="sgnote">${esc(x.note)}</p>`:''}</div>`;}
 function gsgBar(sid){const l=gsgLang();return`<div class="gsgbar"><span>Show code in</span>${SLANGS.map(n=>`<button data-gsgl="${n}" class="${n===l?'on':''}" style="--lc:${SLANG[n].col}">${n}</button>`).join('')}<a data-sgopen="${sid}">Open in the full Script guide ↗</a></div>`;}
 {const at=GUIDE.findIndex(p=>p.id==='script')+1;const pages=SCG.sec.map(sc=>({id:'sg-'+sc.id,g:'Scripting guide',t:sc.t,b:()=>`<div class="gsg">${gsgBar(sc.id)}${sc.h.replace(/<!--ex:(\w+)-->/g,(m,id)=>gsgEx(id)).replace('<!--pins-->',scPinsFig())}</div>`}));GUIDE.splice(at,0,...pages);
- const ord=[];for(const p of GUIDE)if(!ord.includes(p.g))ord.push(p.g);ord.splice(ord.indexOf('Scripting guide'),1);ord.splice(ord.indexOf('Getting started')+1,0,'Scripting guide');
+ const ord=[];for(const p of GUIDE)if(!ord.includes(p.g))ord.push(p.g);for(const g of ['Welcome','Legend','Getting started','Scripting guide'].reverse()){const i=ord.indexOf(g);if(i>=0){ord.splice(i,1);ord.unshift(g);}}
  const sorted=GUIDE.map((p,i)=>[p,i]).sort((x,y)=>ord.indexOf(x[0].g)-ord.indexOf(y[0].g)||x[1]-y[1]).map(x=>x[0]);GUIDE.length=0;GUIDE.push(...sorted);}
 document.addEventListener('click',e=>{const l=e.target.closest('[data-gsgl]');if(l){SCGS.lang=l.dataset.gsgl;PR.sglang=SCGS.lang;save();const pg=$('#guide .gpage'),top=pg?pg.scrollTop:0;guideShow(guideCur);if(pg)pg.scrollTop=top;}});
 document.addEventListener('click',e=>{const o=e.target.closest('[data-sgopen]');if(!o)return;e.preventDefault();const v=o.dataset.sgopen;
