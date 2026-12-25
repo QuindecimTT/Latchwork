@@ -29,8 +29,8 @@ const show=(v,t)=>{if(t==='trig')return'';if(v===undefined)return'';if(t==='bool
 
 /* ======================= SCRIPT LANGUAGE ======================= */
 const KW=new Set(['print','clear','let','out','emit','store','if','else','end','repeat','while','and','or','not']);
-const stripC=l=>l.replace(/^((?:[^"#]|"(?:[^"\\]|\\.)*")*)#.*$/,'$1');
-function lex(s){const re=/\s*(?:(\d+(?:\.\d+)?)|"((?:[^"\\]|\\.)*)"|([A-Za-z_]\w*)|(==|!=|<=|>=|[-+*/%<>()=,]))/y,t=[];re.lastIndex=0;
+const stripC=l=>l.replace(/^((?:[^"#\/]|\/(?!\/)|"(?:[^"\\]|\\.)*")*)(?:#|\/\/).*$/,'$1');
+function lex(s){const re=/\s*(?:(\d+(?:\.\d+)?)|"((?:[^"\\]|\\.)*)"|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)|(==|!=|<=|>=|[-+*/%<>()=,]))/y,t=[];re.lastIndex=0;
  while(re.lastIndex<s.length){const p=re.lastIndex,m=re.exec(s);if(!m){if(/^\s*$/.test(s.slice(p)))break;throw Error('cannot read "'+s.slice(p).trim().slice(0,8)+'"');}
   if(m[1]!=null)t.push({k:'n',v:+m[1]});else if(m[2]!=null)t.push({k:'s',v:m[2].replace(/\\n/g,'\n').replace(/\\(.)/g,'$1')});else if(m[3]!=null)t.push({k:'i',v:m[3]});else if(m[4])t.push({k:'o',v:m[4]});}
  return t;}
@@ -58,19 +58,982 @@ function parseScript(src){const root=[],stack=[{b:root}];src.split('\n').forEach
   throw Error('unknown command "'+w+'"');
  }catch(e){throw Error('line '+(ln+1)+': '+e.message);}});
  if(stack.length>1)throw Error('missing end');return root;}
-function runScript(prog,env){let steps=0;const F={len:a=>String(a).length,str:a=>String(a),num:a=>parseFloat(a)||0,rand:a=>Math.floor(Math.random()*(+a||100)),chr:a=>String.fromCharCode(a),code:a=>String(a).charCodeAt(0)||0,upper:a=>String(a).toUpperCase(),lower:a=>String(a).toLowerCase(),min:Math.min,max:Math.max,abs:Math.abs,floor:Math.floor,round:Math.round,sqrt:Math.sqrt,time:()=>Math.round(performance.now())};
- const ev=e=>{if('c' in e)return e.c;if(e.v!==undefined){if(e.v in env.vars)return env.vars[e.v];const io={a:env.a,b:env.b,t:env.t,runs:env.runs,true:1,false:0};if(e.v in io)return io[e.v];if(e.v in W.vars)return W.vars[e.v];throw Error('unknown name '+e.v);}
+function runScript(prog,env,limit){let steps=0;limit=limit||50000;const F={type:a=>scKind(a),len:a=>String(a).length,str:a=>String(a),num:a=>parseFloat(a)||0,rand:a=>Math.floor(Math.random()*(+a||100)),chr:a=>String.fromCharCode(a),code:a=>String(a).charCodeAt(0)||0,upper:a=>String(a).toUpperCase(),lower:a=>String(a).toLowerCase(),min:Math.min,max:Math.max,abs:Math.abs,floor:Math.floor,round:Math.round,sqrt:Math.sqrt,time:()=>Math.round(performance.now())};
+ const dot=(nm,set,val)=>{const i=nm.indexOf('.'),h=nm.slice(0,i),k=nm.slice(i+1);
+  if(h==='input'){if(set)throw Error('input is read-only: inputs come from wires');if(!env.pins||!env.pins.includes(k))throw Error('input has no pin called "'+k+'"'+(env.pins?' (it has: '+env.pins.join(', ')+')':''));return env.ins[k];}
+  if(h==='output'){if(!env.oset)throw Error('output only works inside a Script node');if(set){env.oset(k,val);return;}if(!env.outs.includes(k))throw Error('output has no pin called "'+k+'" (it has: '+env.outs.join(', ')+')');return env.oget(k);}
+  if(h==='memory'){if(set){env.vars[k]=val;return;}return k in env.vars?env.vars[k]:0;}
+  if(h==='shared'){if(set){setVar(k,val);return;}return k in W.vars?W.vars[k]:0;}
+  throw Error('unknown name '+nm);};
+ const ev=e=>{if('c' in e)return e.c;if(e.v!==undefined){if(e.v.includes('.'))return dot(e.v);if(e.v in env.vars)return env.vars[e.v];const io={a:env.a,b:env.b,t:env.t,runs:env.runs,true:1,false:0,...(env.ins||{})};if(e.v in io)return io[e.v];if(e.v in W.vars)return W.vars[e.v];throw Error('unknown name '+e.v);}
   if(e.u)return e.u==='-'?-ev(e.a):(ev(e.a)?0:1);
   if(e.f){if(!F[e.f])throw Error('unknown function '+e.f);return F[e.f](...e.a.map(ev));}
   const l=ev(e.l);if(e.o==='and')return l?ev(e.r):l;if(e.o==='or')return l?l:ev(e.r);const r=ev(e.r);
   switch(e.o){case'+':return(typeof l==='string'||typeof r==='string')?String(l)+String(r):l+r;case'-':return l-r;case'*':return l*r;case'/':if(!r)throw Error('divide by zero');return l/r;case'%':return r?l%r:0;case'==':return+(l==r);case'!=':return+(l!=r);case'<':return+(l<r);case'>':return+(l>r);case'<=':return+(l<=r);case'>=':return+(l>=r);}};
- const ex=list=>{for(const s of list){if(++steps>50000)throw Error('step limit hit (endless loop?)');
-  try{switch(s.k){case'print':env.txt+=(env.txt?'\n':'')+co(ev(s.x),'text');break;case'clear':env.txt='';break;case'out':env.num=co(ev(s.x),'num');break;case'set':env.vars[s.n]=ev(s.x);break;
+ const ex=list=>{for(const s of list){if(++steps>limit)throw Error('step limit hit (endless loop?)');
+  try{switch(s.k){case'print':{const v=co(ev(s.x),'text');if(env.print)env.print(v);else env.txt+=(env.txt?'\n':'')+v;break;}case'clear':env.txt='';break;case'out':env.num=co(ev(s.x),'num');break;case'set':if(s.n.includes('.'))dot(s.n,1,ev(s.x));else env.vars[s.n]=ev(s.x);break;
    case'emit':env.emit();break;case'store':setVar(s.n,ev(s.x));break;
    case'if':if(ev(s.x))ex(s.b);else if(s.e)ex(s.e);break;case'while':while(ev(s.x))ex(s.b);break;case'repeat':{const n=ev(s.x)|0;for(let k=0;k<n;k++){env.vars.i=k;ex(s.b);}break;}}}
   catch(e){if(e.line)throw e;const x=Error('line '+(s.ln+1)+': '+e.message);x.line=1;throw x;}}};
- ex(prog);}
+ ex(prog);return steps;}
 
+/*<617a>*/
+/* ======================= v6.17: SCRIPT ENGINE · JAVASCRIPT ======================= */
+// A sandboxed interpreter for modern JavaScript. Acorn parses the code; this walks the tree.
+// Scripts never touch the page: they only see the values and helpers handed to them.
+const JSX=(()=>{
+ const BLOCK=new Set(['__proto__','constructor','prototype','__defineGetter__','__defineSetter__','__lookupGetter__','__lookupSetter__','caller','callee','arguments']);
+ const SAFE=new WeakSet(),PROTO=new WeakMap(),HOOK=new WeakMap();
+ const nat=(f,name)=>{SAFE.add(f);if(name)try{Object.defineProperty(f,'_n',{value:name});}catch(e){}return f;};
+ class Fn{constructor(node,scope,it,name){this.node=node;this.scope=scope;this.it=it;this.name=name||(node.id&&node.id.name)||'';this.arrow=node.type==='ArrowFunctionExpression';this.props=Object.create(null);}}
+ class Thrown{constructor(v,line){this.v=v;this.line=line;}}
+ class Fatal extends Error{}
+ const STR_M=new Set(['at','charAt','charCodeAt','codePointAt','concat','endsWith','includes','indexOf','lastIndexOf','localeCompare','match','matchAll','normalize','padEnd','padStart','repeat','replace','replaceAll','search','slice','split','startsWith','substring','substr','toLowerCase','toUpperCase','toLocaleLowerCase','toLocaleUpperCase','toString','trim','trimStart','trimEnd','valueOf']);
+ const ARR_M=new Set(['at','concat','copyWithin','entries','every','fill','filter','find','findIndex','findLast','findLastIndex','flat','flatMap','forEach','includes','indexOf','join','keys','lastIndexOf','map','pop','push','reduce','reduceRight','reverse','shift','slice','some','sort','splice','toString','unshift','values','toReversed','toSorted']);
+ const NUM_M=new Set(['toFixed','toString','toPrecision','toLocaleString','valueOf']);
+ const MAP_M=new Set(['get','set','has','delete','clear','keys','values','entries','forEach']);
+ const SET_M=new Set(['add','has','delete','clear','keys','values','entries','forEach']);
+ const RE_M=new Set(['test','exec','toString']);
+ const DATE_M=new Set(['getTime','getFullYear','getMonth','getDate','getDay','getHours','getMinutes','getSeconds','getMilliseconds','toISOString','toLocaleDateString','toLocaleTimeString','toLocaleString','toString','toDateString','toTimeString','valueOf']);
+ const isPlain=o=>{if(!o||typeof o!=='object')return false;const p=Object.getPrototypeOf(o);return p===null||p===Object.prototype;};
+ function T(it,msg,name){return new Thrown(errObj(name||'TypeError',msg),it.line);}
+ function errObj(name,msg){const o=Object.create(null);o.name=name;o.message=String(msg);PROTO.set(o,ERRP);return o;}
+ const ERRP=Object.create(null);
+ function show(v,d){d=d||0;if(v===undefined)return'undefined';if(v===null)return'null';if(typeof v==='string')return d?JSON.stringify(v):v;if(typeof v==='number'||typeof v==='boolean')return String(v);
+  if(v instanceof Fn)return'function '+(v.name||'')+'() {…}';if(typeof v==='function')return'function '+(v._n||'')+'() { [native] }';
+  if(d>3)return'…';if(Array.isArray(v))return'['+v.map(x=>show(x,d+1)).join(', ')+']';
+  if(v instanceof Map)return'Map('+v.size+') {'+[...v].map(([k,x])=>show(k,d+1)+' => '+show(x,d+1)).join(', ')+'}';
+  if(v instanceof Set)return'Set('+v.size+') {'+[...v].map(x=>show(x,d+1)).join(', ')+'}';
+  if(v instanceof RegExp||v instanceof Date)return String(v);
+  if(PROTO.get(v)===ERRP)return(v.name||'Error')+': '+v.message;
+  const ks=Object.keys(v);return'{'+(ks.length?' '+ks.map(k=>(/^[A-Za-z_$][\w$]*$/.test(k)?k:JSON.stringify(k))+': '+show(v[k],d+1)).join(', ')+' ':'')+'}';}
+ function toStr(v){return(v&&typeof v==='object'&&!Array.isArray(v)&&isPlain(v)&&PROTO.get(v)!==ERRP)?'[object Object]':Array.isArray(v)?v.map(x=>x==null?'':toStr(x)).join(','):(v instanceof Fn)?show(v):show(v);}
+ function prim(v){return(v!==null&&typeof v==='object')||v instanceof Fn?toStr(v):v;}
+ class Scope{constructor(parent,fn){this.p=parent;this.v=new Map();this.fn=fn;}
+  find(n){let s=this;while(s){if(s.v.has(n))return s;s=s.p;}return null;}}
+ class It{
+  constructor(globals,limit){this.g=new Scope(null,true);this.steps=0;this.limit=limit||300000;this.depth=0;this.line=0;for(const k in globals)this.g.v.set(k,{v:globals[k],c:false});}
+  tick(n){if(++this.steps>this.limit)throw new Fatal('step limit hit (endless loop?)');if(n&&n.loc)this.line=n.loc.start.line;}
+  // ---------- values
+  get(o,k,optional){
+   if(o===null||o===undefined){if(optional)return undefined;throw T(this,`Cannot read properties of ${o} (reading '${String(k)}')`);}
+   if(typeof k==='symbol')return undefined;k=typeof k==='number'?k:String(k);
+   if(BLOCK.has(k))return undefined;
+   const hk=HOOK.get(o);if(hk)return hk.get(k);
+   const ty=typeof o;
+   if(ty==='string'){if(k==='length')return o.length;if(typeof k==='number'||/^\d+$/.test(k))return o[k];if(STR_M.has(k))return this.method(o,k);return undefined;}
+   if(ty==='number'){if(NUM_M.has(k))return this.method(o,k);return undefined;}
+   if(ty==='boolean')return k==='toString'?this.method(o,k):undefined;
+   if(Array.isArray(o)){if(k==='length')return o.length;if(typeof k==='number'||/^\d+$/.test(k))return o[k];if(ARR_M.has(k))return this.method(o,k);return undefined;}
+   if(o instanceof Fn){if(k==='name')return o.name;if(k==='length')return o.node.params.length;if(k==='call'||k==='apply'||k==='bind')return this.fnMethod(o,k);if(k in o.props)return o.props[k];return undefined;}
+   if(typeof o==='function'){if(k==='name')return o._n||'';if(k==='call'||k==='apply')return this.fnMethod(o,k);return o.props&&Object.prototype.hasOwnProperty.call(o.props,k)?o.props[k]:undefined;}
+   if(o instanceof Map){if(k==='size')return o.size;return MAP_M.has(k)?this.method(o,k):undefined;}
+   if(o instanceof Set){if(k==='size')return o.size;return SET_M.has(k)?this.method(o,k):undefined;}
+   if(o instanceof RegExp){if(k==='source'||k==='flags'||k==='global'||k==='lastIndex')return o[k];return RE_M.has(k)?this.method(o,k):undefined;}
+   if(o instanceof Date)return DATE_M.has(k)?this.method(o,k):undefined;
+   if(!isPlain(o))return undefined;
+   let p=o;for(let d=0;p&&d<50;d++){if(Object.prototype.hasOwnProperty.call(p,k)){const v=p[k];if(v&&v.__get instanceof Fn)return this.call(v.__get,o,[]);return v;}p=PROTO.get(p);}
+   if(k==='hasOwnProperty')return nat(x=>Object.prototype.hasOwnProperty.call(o,String(x)),'hasOwnProperty');
+   if(k==='toString')return nat(()=>toStr(o),'toString');
+   return undefined;}
+  set(o,k,v){
+   if(o===null||o===undefined)throw T(this,`Cannot set properties of ${o} (setting '${String(k)}')`);
+   k=typeof k==='number'?k:String(k);if(BLOCK.has(k))throw T(this,`"${k}" can't be changed in a Script node`);const hk=HOOK.get(o);if(hk)return hk.set(k,v);
+   if(Array.isArray(o)){if(k==='length'){o.length=Math.max(0,Math.min(1e6,v|0));return v;}if(typeof k==='number'||/^\d+$/.test(k)){if(+k>1e6)throw T(this,'array too big',"RangeError");o[k]=v;return v;}return v;}
+   if(o instanceof Fn){o.props[k]=v;return v;}
+   if(typeof o==='function'){if(o._ro)throw T(this,`${o._n||'this'} can't be changed`);o.props=o.props||Object.create(null);o.props[k]=v;return v;}
+   if(!isPlain(o))return v;if(Object.isFrozen(o)){if(o.__ro)throw T(this,o.__ro);return v;}
+   let p=PROTO.get(o);for(let d=0;p&&d<50;d++){if(Object.prototype.hasOwnProperty.call(p,k)&&p[k]&&p[k].__set instanceof Fn){this.call(p[k].__set,o,[v]);return v;}p=PROTO.get(p);}
+   o[k]=v;return v;}
+  method(o,k){const it=this;return nat(function(...a){a=a.map(x=>it.toNative(x));
+   if(Array.isArray(o)&&k==='sort'&&a[0]===undefined)return o.sort((x,y)=>{const X=toStr(x),Y=toStr(y);return X<Y?-1:X>Y?1:0;});
+   if((Array.isArray(o)||typeof o==='string')&&(k==='join'))return o.join(a[0]===undefined?',':String(a[0]));
+   if(typeof o==='string'&&(k==='repeat'||k==='padStart'||k==='padEnd')&&(+a[0]||0)>1e6)throw T(it,'string too long','RangeError');
+   if(k==='push'||k==='unshift'){if(o.length+a.length>1e6)throw T(it,'array too big','RangeError');}
+   let r;try{r=o[k](...a);}catch(e){if(e instanceof Thrown||e instanceof Fatal)throw e;throw new Thrown(errObj(e.name||'Error',e.message),it.line);}
+   if(r&&typeof r==='object'&&typeof r.next==='function'&&!Array.isArray(r))r=[...r];return r;},k);}
+  fnMethod(f,k){const it=this;return nat(function(th,...a){if(k==='call')return it.call(f,th,a);if(k==='apply')return it.call(f,th,Array.isArray(a[0])?a[0]:[]);const b=nat((...b2)=>it.call(f,th,[...a,...b2]),'bound');return b;},k);}
+  toNative(x){if(x instanceof Fn){const it=this;return nat((...a)=>it.call(x,undefined,a),x.name);}return x;}
+  call(f,th,args,isNew){
+   if(f instanceof Fn){if(++this.depth>200){this.depth=0;throw new Fatal('too much recursion (a function keeps calling itself)');}
+    try{return this.invoke(f,th,args,isNew);}finally{this.depth--;}}
+   if(typeof f==='function'&&SAFE.has(f)){return f.apply(th,args);}
+   throw T(this,(f&&f._n||show(f))+' is not a function');}
+  invoke(f,th,args,isNew){const n=f.node,sc=new Scope(f.scope,true);
+   if(!f.arrow){sc.v.set('this',{v:th,c:true});sc.v.set('arguments',{v:args.slice(),c:true});if(f.home)sc.v.set('%home',{v:f.home,c:true});}
+   n.params.forEach((p,i)=>{if(p.type==='RestElement')this.bind(p.argument,args.slice(i),sc,'let');else this.bind(p,args[i],sc,'let');});
+   if(n.expression){return this.ev(n.body,sc);}
+   this.hoist(n.body.body,sc);const r=this.block(n.body.body,sc);
+   if(r&&r.t==='r')return r.v;return undefined;}
+  // ---------- scope
+  hoist(body,sc){const vars=[];const walk=(s)=>{if(!s||typeof s!=='object')return;
+    switch(s.type){case'VariableDeclaration':if(s.kind==='var')s.declarations.forEach(d=>this.names(d.id,vars));break;
+     case'FunctionDeclaration':return;case'IfStatement':walk(s.consequent);walk(s.alternate);return;case'BlockStatement':s.body.forEach(walk);return;
+     case'ForStatement':walk(s.init);walk(s.body);return;case'ForInStatement':case'ForOfStatement':walk(s.left);walk(s.body);return;
+     case'WhileStatement':case'DoWhileStatement':case'LabeledStatement':walk(s.body);return;case'TryStatement':walk(s.block);walk(s.handler&&s.handler.body);walk(s.finalizer);return;
+     case'SwitchStatement':s.cases.forEach(c=>c.consequent.forEach(walk));return;}};
+   body.forEach(walk);for(const v of vars)if(!sc.v.has(v))sc.v.set(v,{v:undefined,c:false});
+   for(const s of body)if(s.type==='FunctionDeclaration')sc.v.set(s.id.name,{v:this.mkFn(s,sc),c:false});}
+  names(p,out){if(!p)return;if(p.type==='Identifier')out.push(p.name);else if(p.type==='ObjectPattern')p.properties.forEach(q=>this.names(q.type==='RestElement'?q.argument:q.value,out));else if(p.type==='ArrayPattern')p.elements.forEach(e=>this.names(e,out));else if(p.type==='AssignmentPattern')this.names(p.left,out);else if(p.type==='RestElement')this.names(p.argument,out);}
+  mkFn(n,sc){if(n.loc)this.line=n.loc.start.line;if(n.async||n.generator)throw T(this,(n.async?'async functions':'generators')+" aren't supported in Script nodes",'SyntaxError');return new Fn(n,sc,this);}
+  lookup(name,sc){const s=sc.find(name);if(!s){if(name==='undefined')return undefined;throw T(this,name+' is not defined','ReferenceError');}return s.v.get(name).v;}
+  assignName(name,v,sc){const s=sc.find(name);if(!s){this.g.v.set(name,{v,c:false});return v;}const b=s.v.get(name);if(b.c)throw T(this,'Assignment to constant variable '+name);b.v=v;return v;}
+  bind(p,v,sc,kind){switch(p.type){
+   case'Identifier':if(kind==='assign')this.assignName(p.name,v,sc);else if(kind==='var'){const s=sc.find(p.name)||sc;s.v.set(p.name,{v,c:false});}else sc.v.set(p.name,{v,c:kind==='const'});return;
+   case'AssignmentPattern':return this.bind(p.left,v===undefined?this.ev(p.right,sc):v,sc,kind);
+   case'ArrayPattern':{if(v==null)throw T(this,show(v)+' is not iterable');const arr=typeof v==='string'?[...v]:v instanceof Map||v instanceof Set?[...v]:v;p.elements.forEach((e,i)=>{if(!e)return;if(e.type==='RestElement')this.bind(e.argument,arr.slice(i),sc,kind);else this.bind(e,arr[i],sc,kind);});return;}
+   case'ObjectPattern':{if(v==null)throw T(this,'Cannot destructure '+v);const used=[];for(const q of p.properties){if(q.type==='RestElement'){const r=Object.create(null);if(isPlain(v))for(const k of Object.keys(v))if(!used.includes(k))r[k]=v[k];this.bind(q.argument,r,sc,kind);continue;}
+     const k=q.computed?prim(this.ev(q.key,sc)):(q.key.name??q.key.value);used.push(String(k));this.bind(q.value,this.get(v,k),sc,kind);}return;}
+   case'MemberExpression':{const o=this.ev(p.object,sc);this.set(o,p.computed?prim(this.ev(p.property,sc)):p.property.name,v);return;}}
+   throw T(this,'cannot assign to '+p.type,'SyntaxError');}
+  // ---------- statements
+  block(body,sc){for(const s of body){const r=this.ex(s,sc);if(r)return r;}}
+  ex(s,sc){this.tick(s);switch(s.type){
+   case'ExpressionStatement':this.ev(s.expression,sc);return;
+   case'VariableDeclaration':for(const d of s.declarations){const v=d.init?this.ev(d.init,sc):undefined;if(!d.init&&s.kind==='var')continue;this.bind(d.id,v,sc,s.kind==='var'?'var':s.kind);}return;
+   case'FunctionDeclaration':return;
+   case'ClassDeclaration':sc.v.set(s.id.name,{v:this.cls(s,sc),c:false});return;
+   case'ReturnStatement':return{t:'r',v:s.argument?this.ev(s.argument,sc):undefined};
+   case'IfStatement':if(this.ev(s.test,sc))return this.ex(s.consequent,sc);else if(s.alternate)return this.ex(s.alternate,sc);return;
+   case'BlockStatement':{const b=new Scope(sc);this.hoistBlock(s.body,b);return this.block(s.body,b);}
+   case'EmptyStatement':case'DebuggerStatement':return;
+   case'WhileStatement':while(this.ev(s.test,sc)){this.tick(s);const r=this.ex(s.body,sc);if(r){if(r.t==='b'&&this.mine(r,s))break;if(r.t==='c'&&this.mine(r,s))continue;return r;}}return;
+   case'DoWhileStatement':do{this.tick(s);const r=this.ex(s.body,sc);if(r){if(r.t==='b'&&this.mine(r,s))break;if(r.t==='c'&&this.mine(r,s))continue;return r;}}while(this.ev(s.test,sc));return;
+   case'ForStatement':{const ls=new Scope(sc);if(s.init){if(s.init.type==='VariableDeclaration')this.ex(s.init,ls);else this.ev(s.init,ls);}
+    const lets=s.init&&s.init.type==='VariableDeclaration'&&s.init.kind!=='var'?[...ls.v.keys()]:[];let cur=ls;
+    for(;;){if(s.test&&!this.ev(s.test,cur))break;this.tick(s);const body=new Scope(cur);const r=this.ex(s.body,body);if(r){if(r.t==='b'&&this.mine(r,s))break;if(!(r.t==='c'&&this.mine(r,s)))return r;}
+     if(lets.length){const nx=new Scope(sc);for(const k of lets)nx.v.set(k,{...cur.v.get(k)});cur=nx;}if(s.update)this.ev(s.update,cur);}return;}
+   case'ForOfStatement':case'ForInStatement':{const o=this.ev(s.right,sc);let items;
+    if(s.type==='ForInStatement')items=o==null?[]:Array.isArray(o)||typeof o==='string'?Object.keys(o):isPlain(o)?(()=>{const ks=[];let p=o;for(let d=0;p&&d<50;d++){for(const k of Object.keys(p))if(!ks.includes(k)&&!(p[k]&&(p[k].__get||p[k].__set)))ks.push(k);p=PROTO.get(p);}return ks;})():[];
+    else{if(o==null||typeof o==='number'||typeof o==='boolean'||(isPlain(o)))throw T(this,show(o,1)+' is not iterable (use Object.keys(…) or for…in for objects)');items=typeof o==='string'?[...o]:o instanceof Fn?[]:[...o];}
+    for(const it of items){this.tick(s);const b=new Scope(sc);if(s.left.type==='VariableDeclaration')this.bind(s.left.declarations[0].id,it,b,s.left.kind==='var'?'var':s.left.kind);else this.bind(s.left,it,b,'assign');
+     const r=this.ex(s.body,b);if(r){if(r.t==='b'&&this.mine(r,s))break;if(r.t==='c'&&this.mine(r,s))continue;return r;}}return;}
+   case'BreakStatement':return{t:'b',l:s.label&&s.label.name};
+   case'ContinueStatement':return{t:'c',l:s.label&&s.label.name};
+   case'LabeledStatement':{s.body._label=s.label.name;const r=this.ex(s.body,sc);if(r&&r.t==='b'&&r.l===s.label.name)return;return r;}
+   case'ThrowStatement':throw new Thrown(this.ev(s.argument,sc),s.loc.start.line);
+   case'TryStatement':{let r;try{r=this.ex(s.block,sc);}catch(e){if(!(e instanceof Thrown)||!s.handler){if(s.finalizer&&!(e instanceof Fatal)){const f=this.ex(s.finalizer,sc);if(f)return f;}throw e;}
+     const c=new Scope(sc);if(s.handler.param)this.bind(s.handler.param,e.v,c,'let');try{r=this.ex(s.handler.body,c);}catch(e2){if(s.finalizer&&!(e2 instanceof Fatal)){const f=this.ex(s.finalizer,sc);if(f)return f;}throw e2;}}
+    if(s.finalizer){const f=this.ex(s.finalizer,sc);if(f)return f;}return r;}
+   case'SwitchStatement':{const d=this.ev(s.discriminant,sc),b=new Scope(sc);let on=false;const cs=s.cases;let i=cs.findIndex(c=>c.test&&this.ev(c.test,b)===d);if(i<0)i=cs.findIndex(c=>!c.test);if(i<0)return;
+    for(;i<cs.length;i++){for(const st of cs[i].consequent){const r=this.ex(st,b);if(r){if(r.t==='b'&&!r.l)return;return r;}}}return;}
+  }throw T(this,s.type+" isn't supported in Script nodes",'SyntaxError');}
+  hoistBlock(body,b){for(const s of body)if(s.type==='FunctionDeclaration')b.v.set(s.id.name,{v:this.mkFn(s,b),c:false});}
+  mine(r,s){return!r.l||r.l===s._label;}
+  cls(n,sc){const it=this;let parent=null;if(n.superClass){parent=this.ev(n.superClass,sc);if(!(parent instanceof Fn))throw T(this,'Class extends value is not a class');}
+   const proto=Object.create(null);if(parent)PROTO.set(proto,parent.props.prototype);
+   let ctorNode=n.body.body.find(m=>m.kind==='constructor');
+   const fields=n.body.body.filter(m=>m.type==='PropertyDefinition'&&!m.static);
+   const C=new Fn(ctorNode?ctorNode.value:{type:'FunctionExpression',params:[],body:{type:'BlockStatement',body:[]}},sc,this,n.id&&n.id.name);C.props.prototype=proto;C.isClass=1;C.parent=parent;C.fields=fields;
+   if(!ctorNode&&parent)C.autoSuper=1;
+   for(const m of n.body.body){if(m.type==='PropertyDefinition'){if(m.static)C.props[m.key.name??m.key.value]=m.value?this.ev(m.value,sc):undefined;continue;}if(m.kind==='constructor')continue;
+    const k=m.computed?prim(this.ev(m.key,sc)):(m.key.name??m.key.value),f=new Fn(m.value,sc,this,k);f.home=proto;f.homeParent=parent;
+    const tgt=m.static?C.props:proto;if(m.kind==='get'||m.kind==='set'){const slot=tgt[k]&&tgt[k].__get!==undefined||tgt[k]&&tgt[k].__set?tgt[k]:{__get:undefined,__set:undefined};slot[m.kind==='get'?'__get':'__set']=f;tgt[k]=slot;}else tgt[k]=f;}
+   C.homeParent=parent;return C;}
+  construct(C,args){if(C instanceof Fn){if(C.arrow)throw T(this,(C.name||'arrow function')+' is not a constructor');const o=Object.create(null);const proto=C.props.prototype;if(proto)PROTO.set(o,proto);
+    if(C.isClass){this.superInit(C,o,args);return o;}
+    const r=this.call(C,o,args,true);return r&&typeof r==='object'?r:o;}
+   if(typeof C==='function'&&C._ctor)return C._ctor(...args.map(x=>this.toNative(x)));
+   throw T(this,(C&&C._n||show(C))+' is not a constructor');}
+  superInit(C,o,args){if(!(C instanceof Fn))throw T(this,'Class extends value is not a class');if(C.autoSuper){this.superInit(C.parent,o,args);this.initFields(C,o);return;}if(!C.parent)this.initFields(C,o);this.call(C,o,args,true);}
+  initFields(C,o){for(const f of C.fields||[])o[f.key.name??f.key.value]=f.value?this.ev(f.value,C.scope):undefined;}
+  // ---------- expressions
+  ev(e,sc){this.tick(e);switch(e.type){
+   case'Literal':if(e.regex){try{return new RegExp(e.regex.pattern,e.regex.flags);}catch(x){throw T(this,x.message,'SyntaxError');}}return e.value;
+   case'Identifier':return this.lookup(e.name,sc);
+   case'ThisExpression':{const s=sc.find('this');return s?s.v.get('this').v:undefined;}
+   case'TemplateLiteral':{let s='';e.quasis.forEach((q,i)=>{s+=q.value.cooked;if(i<e.expressions.length)s+=toStr(this.ev(e.expressions[i],sc));});return s;}
+   case'ArrayExpression':{const a=[];for(const x of e.elements){if(!x){a.length++;continue;}if(x.type==='SpreadElement'){const v=this.ev(x.argument,sc);if(v==null||typeof v!=='object'&&typeof v!=='string')throw T(this,show(v)+' is not iterable');a.push(...(isPlain(v)?[]:v));}else a.push(this.ev(x,sc));}return a;}
+   case'ObjectExpression':{const o=Object.create(null);for(const p of e.properties){if(p.type==='SpreadElement'){const v=this.ev(p.argument,sc);if(v&&typeof v==='object')for(const k of Object.keys(v))if(!BLOCK.has(k))o[k]=v[k];continue;}
+     const k=p.computed?prim(this.ev(p.key,sc)):(p.key.type==='Identifier'?p.key.name:p.key.value);if(BLOCK.has(String(k)))throw T(this,`"${k}" can't be used as a key in Script nodes`);
+     if(p.kind==='get'||p.kind==='set'){const slot=o[k]&&(o[k].__get!==undefined||o[k].__set!==undefined)?o[k]:{__get:undefined,__set:undefined};slot[p.kind==='get'?'__get':'__set']=new Fn(p.value,sc,this,k);o[k]=slot;continue;}
+     let v=this.ev(p.value,sc);if(v instanceof Fn&&!v.name)v.name=String(k);o[k]=v;}return o;}
+   case'FunctionExpression':case'ArrowFunctionExpression':{const f=this.mkFn(e,sc);if(e.id){const s=new Scope(sc);s.v.set(e.id.name,{v:f,c:true});f.scope=s;}return f;}
+   case'ClassExpression':return this.cls(e,sc);
+   case'UnaryExpression':{if(e.operator==='typeof'){if(e.argument.type==='Identifier'&&!sc.find(e.argument.name))return'undefined';const v=this.ev(e.argument,sc);return v instanceof Fn||typeof v==='function'?'function':v===null?'object':typeof v;}
+    if(e.operator==='delete'){if(e.argument.type==='MemberExpression'){const o=this.ev(e.argument.object,sc),k=e.argument.computed?prim(this.ev(e.argument.property,sc)):e.argument.property.name;if(o&&typeof o==='object'&&!Object.isFrozen(o)&&!BLOCK.has(String(k)))return delete o[k];}return true;}
+    const v=this.ev(e.argument,sc);switch(e.operator){case'-':return-prim(v);case'+':return+prim(v);case'!':return!v;case'~':return~prim(v);case'void':return undefined;}break;}
+   case'BinaryExpression':return this.bin(e.operator,this.ev(e.left,sc),this.ev(e.right,sc));
+   case'LogicalExpression':{const l=this.ev(e.left,sc);if(e.operator==='&&')return l?this.ev(e.right,sc):l;if(e.operator==='||')return l?l:this.ev(e.right,sc);return l??this.ev(e.right,sc);}
+   case'ConditionalExpression':return this.ev(e.test,sc)?this.ev(e.consequent,sc):this.ev(e.alternate,sc);
+   case'SequenceExpression':{let v;for(const x of e.expressions)v=this.ev(x,sc);return v;}
+   case'AssignmentExpression':return this.assign(e,sc);
+   case'UpdateExpression':{const old=+prim(this.ev(e.argument,sc)),nv=e.operator==='++'?old+1:old-1;this.store(e.argument,nv,sc);return e.prefix?nv:old;}
+   case'MemberExpression':{const o=this.ev(e.object,sc);if(e.optional&&o==null)throw OPT;return this.get(o,e.computed?prim(this.ev(e.property,sc)):e.property.name);}
+   case'ChainExpression':try{return this.ev(e.expression,sc);}catch(x){if(x===OPT)return undefined;throw x;}
+   case'CallExpression':return this.callExpr(e,sc);
+   case'NewExpression':{const C=this.ev(e.callee,sc);return this.construct(C,this.args(e.arguments,sc));}
+   case'TaggedTemplateExpression':throw T(this,"tagged templates aren't supported in Script nodes",'SyntaxError');
+   case'AwaitExpression':case'YieldExpression':throw T(this,(e.type==='AwaitExpression'?'await':'yield')+" isn't supported in Script nodes",'SyntaxError');
+   case'Super':throw T(this,"use super(...) or super.method(...)",'SyntaxError');
+  }throw T(this,e.type+" isn't supported in Script nodes",'SyntaxError');}
+  args(list,sc){const a=[];for(const x of list){if(x.type==='SpreadElement'){const v=this.ev(x.argument,sc);if(v==null||isPlain(v))throw T(this,show(v)+' is not iterable');a.push(...(typeof v==='string'?[...v]:v));}else a.push(this.ev(x,sc));}return a;}
+  callExpr(e,sc){const c=e.callee;let f,th;
+   if(c.type==='Super'){const hs=sc.find('this'),me=hs&&hs.v.get('this').v;const C=this.curClass(sc);if(!C||!C.parent)throw T(this,"'super' only works inside a class that extends another",'SyntaxError');this.superInit(C.parent,me,this.args(e.arguments,sc));this.initFields(C,me);return undefined;}
+   if(c.type==='MemberExpression'){if(c.object.type==='Super'){const home=this.lookupHome(sc);const hs=sc.find('this');th=hs?hs.v.get('this').v:undefined;const k=c.computed?prim(this.ev(c.property,sc)):c.property.name;f=home&&PROTO.get(home)?this.get(PROTO.get(home),k):undefined;}
+    else{th=this.ev(c.object,sc);if(c.optional&&th==null)throw OPT;f=this.get(th,c.computed?prim(this.ev(c.property,sc)):c.property.name);if(f===undefined)throw T(this,this.src(c)+' is not a function');}}
+   else{f=this.ev(c,sc);th=undefined;}
+   if(e.optional&&f==null)throw OPT;
+   if(f===undefined||f===null)throw T(this,this.src(c)+' is not a function');
+   return this.call(f,th,this.args(e.arguments,sc));}
+  curClass(sc){const s=sc.find('%class');if(s)return s.v.get('%class').v;return this._cls;}
+  lookupHome(sc){const s=sc.find('%home');return s?s.v.get('%home').v:null;}
+  src(n){if(n.type==='Identifier')return n.name;if(n.type==='MemberExpression')return this.src(n.object)+(n.computed?'[…]':'.'+n.property.name);return'expression';}
+  assign(e,sc){const op=e.operator;
+   if(op==='='){if(e.left.type==='ObjectPattern'||e.left.type==='ArrayPattern'){const v=this.ev(e.right,sc);this.bind(e.left,v,sc,'assign');return v;}const v=this.ev(e.right,sc);if(v instanceof Fn&&!v.name&&e.left.type==='Identifier')v.name=e.left.name;return this.store(e.left,v,sc);}
+   const cur=this.ev(e.left,sc);
+   if(op==='&&=')return cur?this.store(e.left,this.ev(e.right,sc),sc):cur;if(op==='||=')return cur?cur:this.store(e.left,this.ev(e.right,sc),sc);if(op==='??=')return cur??this.store(e.left,this.ev(e.right,sc),sc);
+   return this.store(e.left,this.bin(op.slice(0,-1),cur,this.ev(e.right,sc)),sc);}
+  store(t,v,sc){if(t.type==='Identifier')return this.assignName(t.name,v,sc);if(t.type==='MemberExpression'){const o=this.ev(t.object,sc);return this.set(o,t.computed?prim(this.ev(t.property,sc)):t.property.name,v);}throw T(this,'cannot assign to this','SyntaxError');}
+  bin(op,l,r){switch(op){
+   case'+':{const a=prim(l),b=prim(r);if(typeof a==='string'||typeof b==='string'){const s=toStr(a)+toStr(b);if(s.length>5e6)throw T(this,'text too long','RangeError');return s;}return a+b;}
+   case'-':return prim(l)-prim(r);case'*':return prim(l)*prim(r);case'/':return prim(l)/prim(r);case'%':return prim(l)%prim(r);case'**':return prim(l)**prim(r);
+   case'==':return l==r||(l==null&&r==null);case'!=':return!(l==r||(l==null&&r==null));case'===':return l===r;case'!==':return l!==r;
+   case'<':return prim(l)<prim(r);case'>':return prim(l)>prim(r);case'<=':return prim(l)<=prim(r);case'>=':return prim(l)>=prim(r);
+   case'&':return l&r;case'|':return l|r;case'^':return l^r;case'<<':return l<<r;case'>>':return l>>r;case'>>>':return l>>>r;
+   case'in':{if(r==null||typeof r!=='object')throw T(this,"Cannot use 'in' to search in "+show(r));const k=String(prim(l));if(Array.isArray(r))return k==='length'||(+k>=0&&+k<r.length);if(r instanceof Map||r instanceof Set)return false;let p=r;for(let d=0;p&&d<50;d++){if(Object.prototype.hasOwnProperty.call(p,k))return true;p=PROTO.get(p);}return false;}
+   case'instanceof':{if(r instanceof Fn){let p=l&&typeof l==='object'?PROTO.get(l):null;for(let d=0;p&&d<50;d++){if(p===r.props.prototype)return true;p=PROTO.get(p);}return false;}if(typeof r==='function'&&r._is)return r._is(l);return false;}
+  }throw T(this,'operator '+op+" isn't supported",'SyntaxError');}
+ }
+ const OPT={};
+ // class methods need to know their class for super(): wrap invoke
+ const _inv=It.prototype.invoke;It.prototype.invoke=function(f,th,args,isNew){if(f.isClass){const prev=this._cls;this._cls=f;try{return _inv.call(this,f,th,args,isNew);}finally{this._cls=prev;}}
+  if(f.homeParent!==undefined&&f.home){const prev=this._cls;this._cls={parent:f.homeParent};try{return _inv.call(this,f,th,args,isNew);}finally{this._cls=prev;}}return _inv.call(this,f,th,args,isNew);};
+ // ---------- the standard library a script sees
+ function stdlib(it,print){
+  const ro=o=>{for(const k in o)if(typeof o[k]==='function')nat(o[k],k);return Object.freeze(Object.assign(Object.create(null),o));};
+  const M=Object.create(null);for(const k of Object.getOwnPropertyNames(Math)){const v=Math[k];M[k]=typeof v==='function'?nat(v.bind(Math),k):v;}
+  const Mf=Object.freeze(M);
+  const ctor=(name,mk,is,statics)=>{const f=nat(function(...a){return mk(...a);},name);f._ctor=mk;f._is=is;f._ro=1;if(statics){f.props=Object.create(null);for(const k in statics)f.props[k]=typeof statics[k]==='function'?nat(statics[k],k):statics[k];}return f;};
+  const cpy=v=>{if(Array.isArray(v))return v.map(cpy);if(v&&typeof v==='object'&&isPlain(v)){const o=Object.create(null);for(const k of Object.keys(v))if(!BLOCK.has(k))o[k]=cpy(v[k]);return o;}return v;};
+  const keys=o=>o==null?[]:Array.isArray(o)||typeof o==='string'?Object.keys(o):isPlain(o)?Object.keys(o).filter(k=>!(o[k]&&(o[k].__get||o[k].__set))):o instanceof Fn?Object.keys(o.props):[];
+  const g={
+   print,console:ro({log:print,info:print,warn:print,error:print}),
+   Math:Mf,JSON:ro({stringify:(v,r,s)=>{try{return JSON.stringify(v,(k,x)=>x instanceof Fn?undefined:x instanceof Map?Object.fromEntries(x):x instanceof Set?[...x]:x,s);}catch(e){throw T(it,e.message);}},parse:s=>{try{return cpy(JSON.parse(String(s)));}catch(e){throw new Thrown(errObj('SyntaxError',e.message),it.line);}}}),
+   Object:ctor('Object',()=>Object.create(null),v=>v!==null&&typeof v==='object',{keys,values:o=>keys(o).map(k=>it.get(o,k)),entries:o=>keys(o).map(k=>[k,it.get(o,k)]),assign:(t,...s)=>{for(const x of s)if(x&&typeof x==='object')for(const k of keys(x))it.set(t,k,x[k]);return t;},fromEntries:a=>{const o=Object.create(null);for(const[k,v]of(a instanceof Map?[...a]:a||[]))if(!BLOCK.has(String(k)))o[k]=v;return o;},freeze:o=>o,create:p=>{const o=Object.create(null);if(p&&typeof p==='object')PROTO.set(o,p);return o;}}),
+   Array:ctor('Array',(...a)=>a.length===1&&typeof a[0]==='number'?(a[0]>1e6?(()=>{throw T(it,'array too big','RangeError');})():new Array(a[0]).fill(undefined)):a,Array.isArray,{isArray:Array.isArray,of:(...a)=>a,from:(v,f)=>{let a=v==null?[]:typeof v==='string'?[...v]:Array.isArray(v)||v instanceof Map||v instanceof Set?[...v]:typeof v==='object'&&typeof v.length==='number'?Array.from({length:Math.min(1e6,v.length|0)},(_,i)=>v[i]):[];if(f)a=a.map((x,i)=>it.call(f,undefined,[x,i]));return a;}}),
+   Number:ctor('Number',v=>+prim(v),v=>typeof v==='number',{isInteger:Number.isInteger,isFinite:Number.isFinite,isNaN:Number.isNaN,parseFloat,parseInt,MAX_SAFE_INTEGER:Number.MAX_SAFE_INTEGER,MIN_SAFE_INTEGER:Number.MIN_SAFE_INTEGER,EPSILON:Number.EPSILON,MAX_VALUE:Number.MAX_VALUE,MIN_VALUE:Number.MIN_VALUE,POSITIVE_INFINITY:Infinity,NEGATIVE_INFINITY:-Infinity,NaN}),
+   String:ctor('String',v=>v===undefined?'':toStr(v),v=>typeof v==='string',{fromCharCode:String.fromCharCode,fromCodePoint:String.fromCodePoint}),
+   Boolean:ctor('Boolean',v=>!!v,v=>typeof v==='boolean'),
+   Map:ctor('Map',a=>new Map(a?[...a]:[]),v=>v instanceof Map),Set:ctor('Set',a=>new Set(a?(typeof a==='string'?[...a]:[...a]):[]),v=>v instanceof Set),
+   Date:ctor('Date',(...a)=>new Date(...a),v=>v instanceof Date,{now:Date.now}),
+   RegExp:ctor('RegExp',(p,f)=>{try{return new RegExp(p instanceof RegExp?p.source:String(p),f);}catch(e){throw T(it,e.message,'SyntaxError');}},v=>v instanceof RegExp),
+   parseInt:nat(parseInt,'parseInt'),parseFloat:nat(parseFloat,'parseFloat'),isNaN:nat(isNaN,'isNaN'),isFinite:nat(isFinite,'isFinite'),
+   NaN:NaN,Infinity:Infinity,undefined:undefined,globalThis:undefined,
+  };
+  for(const nm of['Error','TypeError','RangeError','SyntaxError','ReferenceError'])g[nm]=ctor(nm,m=>errObj(nm,m===undefined?'':toStr(m)),v=>v&&PROTO.get(v)===ERRP&&(nm==='Error'||v.name===nm));
+  return g;}
+ let acornP=null;
+ function parse(code){if(!window.acorn)throw Object.assign(Error('JavaScript engine still loading'),{loading:1});
+  try{return acorn.parse(code,{ecmaVersion:2022,sourceType:'script',locations:true,allowReturnOutsideFunction:true});}
+  catch(e){const m=String(e.message).replace(/\s*\(\d+:\d+\)$/,'');throw Object.assign(Error(m),{line:e.loc?e.loc.line:0});}}
+ // run code; api = object of globals (input, output, memory…); returns nothing; throws {message,line}
+ function run(code,api,opt){const ast=opt&&opt.ast||parse(code);const it=new It({},opt&&opt.limit);const g=stdlib(it,api.print);for(const k in g)it.g.v.set(k,{v:g[k],c:false});for(const k in api)it.g.v.set(k,{v:api[k],c:false});
+  try{it.hoist(ast.body,it.g);it.block(ast.body,it.g);}catch(e){
+   if(e instanceof Thrown){const v=e.v;const msg=v&&typeof v==='object'&&PROTO.get(v)===ERRP?(v.name&&v.name!=='Error'?v.name+': ':'')+v.message:'uncaught '+show(v,1);throw Object.assign(Error(msg),{line:e.line||it.line});}
+   if(e instanceof Fatal)throw Object.assign(Error(e.message),{line:it.line});
+   if(e instanceof RangeError)throw Object.assign(Error('too much recursion'),{line:it.line});
+   throw Object.assign(Error(e.message||String(e)),{line:it.line});}
+  return it.steps;}
+ return{hook:(o,h)=>HOOK.set(o,h),run,parse,show,nat,SAFE,isPlain,toNative:x=>x,errObj,Fn,ERRP,PROTO};
+})();
+
+/* ======================= v6.17: SCRIPT ENGINE · PYTHON ======================= */
+// A sandboxed interpreter for a large, everyday subset of Python 3, written for Latchwork.
+// It parses Python source into a tree and walks it. No page access, no imports beyond a safe few.
+const PYX=(()=>{
+ // ---------------- values
+ class PyErr{constructor(type,msg,line){this.type=type;this.msg=msg;this.line=line;}}
+ class Fatal extends Error{}
+ const TUP=new WeakSet();const TYPES=new Set(['int','float','str','bool','list','tuple','dict','set','range','frozenset','object']);
+ const tup=a=>{TUP.add(a);return Object.freeze(a);};
+ const isTup=v=>Array.isArray(v)&&TUP.has(v);
+ const isList=v=>Array.isArray(v)&&!TUP.has(v);
+ class Range{constructor(a,b,s){this.a=a;this.b=b;this.s=s;}get len(){const n=Math.ceil((this.b-this.a)/this.s);return n>0?n:0;}at(i){return this.a+i*this.s;}}
+ const hk=k=>{if(k===null)return'N';const t=typeof k;if(t==='boolean')return'n'+(+k);if(t==='number')return'n'+k;if(t==='string')return's'+k;if(isTup(k))return't('+k.map(hk).join(',')+')';if(k instanceof PyObj||k instanceof PyClass||k instanceof PyFunc)return'o'+oid(k);throw new PyErr('TypeError',"unhashable type: '"+tname(k)+"'");};
+ const OIDS=new WeakMap();let oidN=1;const oid=o=>{if(!OIDS.has(o))OIDS.set(o,oidN++);return OIDS.get(o);};
+ class Dict{constructor(){this.m=new Map();}get(k){const e=this.m.get(hk(k));return e?e[1]:undefined;}set(k,v){const h=hk(k),e=this.m.get(h);if(e)e[1]=v;else this.m.set(h,[k,v]);}has(k){return this.m.has(hk(k));}del(k){return this.m.delete(hk(k));}keys(){return[...this.m.values()].map(e=>e[0]);}vals(){return[...this.m.values()].map(e=>e[1]);}items(){return[...this.m.values()].map(e=>tup([e[0],e[1]]));}get size(){return this.m.size;}}
+ class PSet{constructor(it){this.m=new Map();if(it)for(const x of it)this.add(x);}add(k){this.m.set(hk(k),k);}has(k){return this.m.has(hk(k));}del(k){return this.m.delete(hk(k));}vals(){return[...this.m.values()];}get size(){return this.m.size;}}
+ class PyFunc{constructor(name,params,body,frame,it,isLambda){this.name=name;this.params=params;this.body=body;this.frame=frame;this.it=it;this.lambda=isLambda;}}
+ class Builtin{constructor(name,fn){this.name=name;this.fn=fn;}}
+ class Bound{constructor(self,fn){this.self=self;this.fn=fn;}}
+ class PyClass{constructor(name,bases,d){this.name=name;this.bases=bases;this.d=d;}find(k){if(this.d.has(k))return this.d.get(k);for(const b of this.bases){const v=b.find(k);if(v!==undefined)return v;}return undefined;}sub(c){if(c===this)return true;return this.bases.some(b=>b.sub(c));}}
+ class PyObj{constructor(cls){this.cls=cls;this.d=new Map();}}
+ class Module{constructor(name,d){this.name=name;this.d=d;}}
+ class Super{constructor(cls,self){this.cls=cls;this.self=self;}}
+ // a namespace for Latchwork pins: input.a / input["a"]
+ class NS{constructor(name,obj,opt){this.name=name;this.o=obj;this.ro=opt&&opt.ro;this.pins=opt&&opt.pins;}}
+ // ---------------- exceptions as classes
+ const EXC={};const exc=(n,base)=>{const c=new PyClass(n,base?[EXC[base]]:[],new Map());c.isExc=1;EXC[n]=c;return c;};
+ exc('BaseException');exc('Exception','BaseException');for(const n of['ValueError','TypeError','ZeroDivisionError','IndexError','KeyError','NameError','AttributeError','RuntimeError','StopIteration','AssertionError','ImportError','NotImplementedError','OverflowError','UnboundLocalError','LookupError','ArithmeticError'])exc(n,'Exception');
+ EXC.IndexError.bases=[EXC.LookupError];EXC.KeyError.bases=[EXC.LookupError];EXC.ZeroDivisionError.bases=[EXC.ArithmeticError];EXC.RecursionError=exc('RecursionError','RuntimeError');
+ const mkExc=(type,msg)=>{const o=new PyObj(EXC[type]||EXC.Exception);o.d.set('args',tup(msg===undefined?[]:[msg]));return o;};
+ // ---------------- tokenizer
+ const KWS=new Set(['False','None','True','and','as','assert','async','await','break','class','continue','def','del','elif','else','except','finally','for','from','global','if','import','in','is','lambda','nonlocal','not','or','pass','raise','return','try','while','with','yield']);
+ const OPS=['**=','//=','>>=','<<=','->','**','//','==','!=','<=','>=','<<','>>','+=','-=','*=','/=','%=','&=','|=','^=',':=','+','-','*','/','%','@','<','>','=','.',',',':',';','(',')','[',']','{','}','&','|','^','~'];
+ function tokenize(src){const T=[];let i=0,line=1,depth=0;const ind=[0];let bol=true;const n=src.length;
+  const push=(k,v,extra)=>T.push(Object.assign({k,v,line},extra||{}));
+  while(i<n){
+   if(bol){let col=0,j=i;while(j<n&&(src[j]===' '||src[j]==='\t')){col+=src[j]==='\t'?8-(col%8):1;j++;}
+    if(j>=n)break;if(src[j]==='\n'||src[j]==='#'||src[j]==='\r'){i=j;if(src[i]==='#')while(i<n&&src[i]!=='\n')i++;if(src[i]==='\r')i++;if(src[i]==='\n'){i++;line++;}continue;}
+    if(depth===0){if(col>ind[ind.length-1]){ind.push(col);push('INDENT');}else{while(col<ind[ind.length-1]){ind.pop();push('DEDENT');}if(col!==ind[ind.length-1])throw new PyErr('IndentationError','unindent does not match any outer indentation level',line);}}
+    i=j;bol=false;}
+   const c=src[i];
+   if(c===' '||c==='\t'||c==='\r'){i++;continue;}
+   if(c==='#'){while(i<n&&src[i]!=='\n')i++;continue;}
+   if(c==='\\'&&src[i+1]==='\n'){i+=2;line++;continue;}
+   if(c==='\n'){i++;if(depth===0){if(T.length&&T[T.length-1].k!=='NEWLINE')push('NEWLINE');bol=true;}line++;continue;}
+   // strings (with prefixes)
+   let m=/^([rRbBfFuU]{0,2})('''|"""|'|")/.exec(src.slice(i,i+5));
+   if(m&&(m[1]===''||/^[a-zA-Z]/.test(c))){const pre=m[1].toLowerCase(),q=m[2];let j=i+m[0].length,s='',startLine=line;const raw=pre.includes('r'),isF=pre.includes('f');
+    for(;;){if(j>=n)throw new PyErr('SyntaxError','unterminated string',startLine);
+     if(src.startsWith(q,j)){j+=q.length;break;}
+     const ch=src[j];if(ch==='\n'){if(q.length===1)throw new PyErr('SyntaxError','unterminated string (missing closing quote)',line);line++;}
+     if(ch==='\\'&&!raw){const nx=src[j+1];j+=2;
+      if(isF){s+='\\'+nx;if(nx==='\n')line++;continue;}
+      s+=esc(nx,src,j,x=>{j=x;});if(nx==='\n')line++;continue;}
+     if(ch==='\\'&&raw){s+=ch+src[j+1];j+=2;continue;}
+     s+=ch;j++;}
+    if(isF&&!raw)s=s.replace(/\\(.)/gs,(a,x)=>x==='{'||x==='}'?a:esc(x,'',0,()=>{}));
+    push('STR',s,{f:isF});i=j;continue;}
+   m=/^(0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?j?)/.exec(src.slice(i,i+80));
+   if(m&&/[\d.]/.test(c)&&!(c==='.'&&!/\d/.test(src[i+1]||''))){let t=m[1].replace(/_/g,'');if(/j$/.test(t))throw new PyErr('SyntaxError','complex numbers aren\'t supported',line);
+    const v=/^0[xX]/.test(t)?parseInt(t.slice(2),16):/^0[bB]/.test(t)?parseInt(t.slice(2),2):/^0[oO]/.test(t)?parseInt(t.slice(2),8):parseFloat(t);push('NUM',v,{fl:/[.eE]/.test(t)&&!/^0[xX]/.test(t)});i+=m[1].length;continue;}
+   m=/^[A-Za-z_\u00c0-\uffff][\w\u00c0-\uffff]*/.exec(src.slice(i,i+100));
+   if(m){push(KWS.has(m[0])?'KW':'NAME',m[0]);i+=m[0].length;continue;}
+   const op=OPS.find(o=>src.startsWith(o,i));
+   if(op){if('([{'.includes(op))depth++;else if(')]}'.includes(op))depth=Math.max(0,depth-1);push('OP',op);i+=op.length;continue;}
+   throw new PyErr('SyntaxError','invalid character "'+c+'"',line);}
+  if(T.length&&T[T.length-1].k!=='NEWLINE')push('NEWLINE');while(ind.length>1){ind.pop();push('DEDENT');}push('EOF');return T;}
+ function esc(nx,src,j,setJ){switch(nx){case'n':return'\n';case't':return'\t';case'r':return'\r';case'0':return'\0';case'\\':return'\\';case"'":return"'";case'"':return'"';case'a':return'\x07';case'b':return'\b';case'f':return'\f';case'v':return'\v';case'\n':return'';
+  case'x':{const h=src.slice(j,j+2);setJ(j+2);return String.fromCharCode(parseInt(h,16));}case'u':{const h=src.slice(j,j+4);setJ(j+4);return String.fromCharCode(parseInt(h,16));}default:return'\\'+nx;}}
+ // ---------------- parser
+ function parse(src){const T=tokenize(src);let p=0;
+  const pk=(k,v)=>{const t=T[p];return t.k===k&&(v===undefined||t.v===v);},op=v=>pk('OP',v),kw=v=>pk('KW',v);
+  const nx=()=>T[p++];
+  const err=(msg,t)=>new PyErr('SyntaxError',msg,(t||T[p]).line);
+  const want=(k,v)=>{if(!pk(k,v)){const t=T[p];throw err(v?`expected '${v}'`+(t.k==='NEWLINE'?' before the end of the line':` but found '${t.v??t.k}'`):'expected '+k);}return nx();};
+  const L=()=>T[p].line;
+  function block(){want('OP',':');if(pk('NEWLINE')){nx();if(!pk('INDENT'))throw err('expected an indented block');nx();const b=[];while(!pk('DEDENT')&&!pk('EOF'))b.push(...stmt());want('DEDENT');return b;}return simple();}
+  function stmt(){const t=T[p];
+   if(t.k==='KW')switch(t.v){
+    case'if':{nx();const node={k:'if',line:t.line,test:test(),body:block(),orelse:[]};let cur=node;while(kw('elif')){const l=L();nx();const e={k:'if',line:l,test:test(),body:block(),orelse:[]};cur.orelse=[e];cur=e;}if(kw('else')){nx();cur.orelse=block();}return[node];}
+    case'while':{nx();const node={k:'while',line:t.line,test:test(),body:block(),orelse:[]};if(kw('else')){nx();node.orelse=block();}return[node];}
+    case'for':{nx();const tg=targetList();want('KW','in');const it=testlist();const node={k:'for',line:t.line,target:tg,iter:it,body:block(),orelse:[]};if(kw('else')){nx();node.orelse=block();}return[node];}
+    case'def':{nx();const name=want('NAME').v;want('OP','(');const params=paramList(')');want('OP',')');if(op('->')){nx();test();}return[{k:'def',line:t.line,name,params,body:block()}];}
+    case'class':{nx();const name=want('NAME').v;let bases=[];if(op('(')){nx();if(!op(')')){bases.push(test());while(op(',')){nx();if(op(')'))break;bases.push(test());}}want('OP',')');}return[{k:'class',line:t.line,name,bases,body:block()}];}
+    case'try':{nx();const node={k:'try',line:t.line,body:block(),handlers:[],orelse:[],fin:[]};while(kw('except')){const l=L();nx();let type=null,name=null;if(!op(':')){type=test();if(kw('as')){nx();name=want('NAME').v;}}node.handlers.push({line:l,type,name,body:block()});}
+     if(kw('else')){nx();node.orelse=block();}if(kw('finally')){nx();node.fin=block();}if(!node.handlers.length&&!node.fin.length)throw err("expected 'except' or 'finally' block");return[node];}
+    case'with':throw err("'with' isn't supported in Script nodes");
+    case'async':throw err("async code isn't supported in Script nodes");
+   }
+   if(t.k==='OP'&&t.v==='@')throw err("decorators aren't supported in Script nodes");
+   return simple();}
+  function simple(){const out=[small()];while(op(';')){nx();if(pk('NEWLINE'))break;out.push(small());}want('NEWLINE');return out;}
+  function small(){const t=T[p],line=t.line;
+   if(t.k==='KW')switch(t.v){
+    case'pass':nx();return{k:'pass',line};case'break':nx();return{k:'break',line};case'continue':nx();return{k:'continue',line};
+    case'return':nx();return{k:'return',line,v:pk('NEWLINE')||op(';')?null:testlist()};
+    case'global':case'nonlocal':{nx();const names=[want('NAME').v];while(op(',')){nx();names.push(want('NAME').v);}return{k:t.v,line,names};}
+    case'del':{nx();const ts=[expr()];while(op(',')){nx();ts.push(expr());}return{k:'del',line,targets:ts};}
+    case'raise':{nx();let v=null;if(!pk('NEWLINE')&&!op(';')){v=test();if(kw('from')){nx();test();}}return{k:'raise',line,v};}
+    case'assert':{nx();const c=test();let m=null;if(op(',')){nx();m=test();}return{k:'assert',line,test:c,msg:m};}
+    case'import':{nx();const names=[];do{if(op(','))nx();let nm=want('NAME').v;while(op('.')){nx();nm+='.'+want('NAME').v;}let as=null;if(kw('as')){nx();as=want('NAME').v;}names.push({nm,as});}while(op(','));return{k:'import',line,names};}
+    case'from':{nx();let nm=want('NAME').v;while(op('.')){nx();nm+='.'+want('NAME').v;}want('KW','import');const names=[];let paren=false;if(op('(')){nx();paren=true;}
+     if(op('*')){nx();names.push({nm:'*'});}else do{if(op(','))nx();if(paren&&op(')'))break;const a=want('NAME').v;let as=null;if(kw('as')){nx();as=want('NAME').v;}names.push({nm:a,as});}while(op(','));if(paren)want('OP',')');return{k:'from',line,mod:nm,names};}
+    case'yield':throw err("generators (yield) aren't supported in Script nodes");
+   }
+   const first=testlistStar();
+   if(op('=')){const targets=[first];let v;while(op('=')){nx();v=pk('KW','yield')?(()=>{throw err("yield isn't supported");})():testlistStar();targets.push(v);}const value=targets.pop();targets.forEach(chk);return{k:'assign',line,targets,v:value};}
+   const aug=['+=','-=','*=','/=','//=','%=','**=','&=','|=','^=','>>=','<<='].find(o=>op(o));
+   if(aug){nx();chk(first);return{k:'aug',line,op:aug.slice(0,-1),target:first,v:testlist()};}
+   if(op(':')){nx();test();let v=null;if(op('=')){nx();v=testlist();}chk(first);return v?{k:'assign',line,targets:[first],v}:{k:'pass',line};}
+   return{k:'expr',line,v:first};}
+  function chk(t){if(t.k==='name'||t.k==='attr'||t.k==='sub')return;if(t.k==='tuple'||t.k==='list'){t.items.forEach(chk);return;}if(t.k==='star'){chk(t.v);return;}throw new PyErr('SyntaxError',"cannot assign to "+(t.k==='call'?'a function call':t.k==='const'?'a literal':'this expression'),t.line);}
+  function paramList(end){const ps=[];let kwonly=false;while(!op(end)){
+    if(op('*')){nx();if(pk('NAME')){ps.push({name:nx().v,kind:'star'});}kwonly=true;}
+    else if(op('**')){nx();ps.push({name:want('NAME').v,kind:'dstar'});}
+    else if(op('/')){nx();}
+    else{const name=want('NAME').v;if(end===')'&&op(':')){nx();test();}let d=null;if(op('=')){nx();d=test();}ps.push({name,d,kind:kwonly?'kw':'pos'});}
+    if(!op(end))want('OP',',');}return ps;}
+  function targetList(){const first=starOr(expr);if(!op(','))return first;const items=[first];while(op(',')){nx();if(kw('in')||op('='))break;items.push(starOr(expr));}return{k:'tuple',line:first.line,items};}
+  function starOr(f){if(op('*')){const l=L();nx();return{k:'star',line:l,v:f()};}return f();}
+  function testlistStar(){const first=starOr(test);if(!op(','))return first;const items=[first];while(op(',')){nx();if(pk('NEWLINE')||op('=')||op(')')||op(';'))break;items.push(starOr(test));}return{k:'tuple',line:first.line,items};}
+  function testlist(){return testlistStar();}
+  function test(){const line=L();if(kw('lambda')){nx();const params=paramList(':');want('OP',':');const body=test();return{k:'lambda',line,params,body};}
+   const c=orTest();if(kw('if')){nx();const cond=orTest();want('KW','else');const e=test();return{k:'ifexp',line,test:cond,body:c,orelse:e};}
+   if(op(':=')){nx();const v=test();return{k:'walrus',line,target:c,v};}return c;}
+  function orTest(){let l=andTest();while(kw('or')){const line=L();nx();l={k:'or',line,l,r:andTest()};}return l;}
+  function andTest(){let l=notTest();while(kw('and')){const line=L();nx();l={k:'and',line,l,r:notTest()};}return l;}
+  function notTest(){if(kw('not')){const line=L();nx();return{k:'not',line,v:notTest()};}return comparison();}
+  function comparison(){const line=L();const first=expr();const ops=[],rs=[];for(;;){let o=null;
+    if(op('<')||op('>')||op('==')||op('>=')||op('<=')||op('!=')){o=nx().v;}
+    else if(kw('in')){nx();o='in';}else if(kw('not')&&T[p+1].k==='KW'&&T[p+1].v==='in'){p+=2;o='not in';}
+    else if(kw('is')){nx();if(kw('not')){nx();o='is not';}else o='is';}
+    if(!o)break;ops.push(o);rs.push(expr());}
+   return ops.length?{k:'cmp',line,first,ops,rs}:first;}
+  const binl=(sub,ops)=>()=>{let l=sub();for(;;){const o=ops.find(x=>op(x));if(!o)break;const line=L();nx();l={k:'bin',line,op:o,l,r:sub()};}return l;};
+  const term=binl(factor,['*','/','//','%','@']),arith=binl(term,['+','-']),shift=binl(arith,['<<','>>']),band=binl(shift,['&']),bxor=binl(band,['^']),expr=binl(bxor,['|']);
+  function factor(){if(op('-')||op('+')||op('~')){const line=L(),o=nx().v;return{k:'unary',line,op:o,v:factor()};}return power();}
+  function power(){const b=trailers(atom());if(op('**')){const line=L();nx();return{k:'bin',line,op:'**',l:b,r:factor()};}return b;}
+  function trailers(e){for(;;){const line=L();
+    if(op('(')){nx();const args=[];while(!op(')')){
+      if(op('*')){nx();args.push({star:test()});}else if(op('**')){nx();args.push({dstar:test()});}
+      else if(pk('NAME')&&T[p+1].k==='OP'&&T[p+1].v==='='){const name=nx().v;nx();args.push({kw:name,v:test()});}
+      else{const a=test();if(kw('for')){args.push({v:{k:'genexp',line,elt:a,gens:comp()}});}else args.push({v:a});}
+      if(!op(')'))want('OP',',');}nx();e={k:'call',line,f:e,args};continue;}
+    if(op('[')){nx();const s=subscript();want('OP',']');e={k:'sub',line,v:e,s};continue;}
+    if(op('.')){nx();const t=T[p];if(t.k!=='NAME'&&t.k!=='KW')throw err('expected a name after "."');nx();e={k:'attr',line,v:e,name:t.v};continue;}
+    return e;}}
+  function subscript(){const one=()=>{const line=L();let a=null,b=null,c=null;if(!op(':'))a=test();if(op(':')){nx();if(!op(']')&&!op(':')&&!op(','))b=test();if(op(':')){nx();if(!op(']')&&!op(','))c=test();}return{k:'slice',line,a,b,c};}return a;};
+   const f=one();if(op(',')){const items=[f];while(op(',')){nx();if(op(']'))break;items.push(one());}return{k:'tuple',line:f.line,items};}return f;}
+  function comp(){const gens=[];while(kw('for')){nx();const target=targetList();want('KW','in');const iter=orTest();const ifs=[];while(kw('if')){nx();ifs.push(orTestNoCond());}gens.push({target,iter,ifs});}return gens;}
+  function orTestNoCond(){return orTest();}
+  function atom(){const t=T[p],line=t.line;
+   if(t.k==='NUM'){nx();return{k:'const',line,v:t.v,fl:t.fl};}
+   if(t.k==='STR'){const parts=[];while(pk('STR'))parts.push(nx());if(parts.some(x=>x.f))return{k:'fstr',line,parts:parts.map(x=>x.f?fparts(x.v,x.line):[x.v]).flat()};return{k:'const',line,v:parts.map(x=>x.v).join('')};}
+   if(t.k==='NAME'){nx();return{k:'name',line,id:t.v};}
+   if(t.k==='KW'){if(t.v==='True'){nx();return{k:'const',line,v:true};}if(t.v==='False'){nx();return{k:'const',line,v:false};}if(t.v==='None'){nx();return{k:'const',line,v:null};}
+    if(t.v==='yield'||t.v==='await')throw err(t.v+" isn't supported in Script nodes");throw err(`'${t.v}' can't be used here`);}
+   if(op('(')){nx();if(op(')')){nx();return{k:'tuple',line,items:[]};}const f=starOr(test);if(kw('for')){const g=comp();want('OP',')');return{k:'genexp',line,elt:f,gens:g};}
+    if(op(')')){nx();if(f.k==='star')throw err('cannot use starred expression here');return f;}const items=[f];while(op(',')){nx();if(op(')'))break;items.push(starOr(test));}want('OP',')');return{k:'tuple',line,items};}
+   if(op('[')){nx();if(op(']')){nx();return{k:'list',line,items:[]};}const f=starOr(test);if(kw('for')){const g=comp();want('OP',']');return{k:'listcomp',line,elt:f,gens:g};}
+    const items=[f];while(op(',')){nx();if(op(']'))break;items.push(starOr(test));}want('OP',']');return{k:'list',line,items};}
+   if(op('{')){nx();if(op('}')){nx();return{k:'dict',line,keys:[],vals:[]};}
+    if(op('**')){nx();const keys=[null],vals=[expr()];while(op(',')){nx();if(op('}'))break;if(op('**')){nx();keys.push(null);vals.push(expr());continue;}keys.push(test());want('OP',':');vals.push(test());}want('OP','}');return{k:'dict',line,keys,vals};}
+    const f=starOr(test);if(op(':')){nx();const v=test();if(kw('for')){const g=comp();want('OP','}');return{k:'dictcomp',line,key:f,val:v,gens:g};}
+     const keys=[f],vals=[v];while(op(',')){nx();if(op('}'))break;if(op('**')){nx();keys.push(null);vals.push(expr());continue;}keys.push(test());want('OP',':');vals.push(test());}want('OP','}');return{k:'dict',line,keys,vals};}
+    if(kw('for')){const g=comp();want('OP','}');return{k:'setcomp',line,elt:f,gens:g};}
+    const items=[f];while(op(',')){nx();if(op('}'))break;items.push(starOr(test));}want('OP','}');return{k:'set',line,items};}
+   if(op('...')){nx();return{k:'const',line,v:null};}
+   if(t.k==='NEWLINE'||t.k==='EOF')throw err('the line ends too early');
+   if(t.k==='INDENT')throw err('unexpected indent');
+   throw err(`unexpected '${t.v??t.k}'`);}
+  function fparts(s,line){const out=[];let i=0,lit='';while(i<s.length){const c=s[i];
+    if(c==='{'&&s[i+1]==='{'){lit+='{';i+=2;continue;}if(c==='}'&&s[i+1]==='}'){lit+='}';i+=2;continue;}
+    if(c==='{'){if(lit){out.push(lit);lit='';}let d=0,j=i+1,q=null;for(;j<s.length;j++){const ch=s[j];if(q){if(ch===q)q=null;continue;}if(ch==='"'||ch==="'"){q=ch;continue;}if(ch==='{'||ch==='['||ch==='(')d++;else if(ch===']'||ch===')')d--;else if(ch==='}'){if(d===0)break;d--;}}
+     if(j>=s.length)throw new PyErr('SyntaxError',"f-string: missing '}'",line);let inner=s.slice(i+1,j);i=j+1;
+     let spec=null,conv=null,dbg=false;let dd=0,qq=null,cut=-1;for(let k=0;k<inner.length;k++){const ch=inner[k];if(qq){if(ch===qq)qq=null;continue;}if(ch==='"'||ch==="'"){qq=ch;continue;}if('([{'.includes(ch))dd++;else if(')]}'.includes(ch))dd--;else if(dd===0&&ch===':'&&inner[k+1]!=='='){cut=k;break;}else if(dd===0&&ch==='!'&&inner[k+1]!=='='){cut=k;break;}}
+     if(cut>=0){const rest=inner.slice(cut);inner=inner.slice(0,cut);if(rest[0]==='!'){conv=rest[1];const r2=rest.slice(2);if(r2[0]===':')spec=r2.slice(1);}else spec=rest.slice(1);}
+     if(/=\s*$/.test(inner)&&!/[=!<>]=\s*$/.test(inner)){dbg=inner;inner=inner.replace(/=\s*$/,'');}
+     const sub=parse('('+inner+')\n');const e=sub[0].v;out.push({e,spec:spec!==null?fparts(spec,line):null,conv:conv||(dbg&&!spec?'r':null),dbg});continue;}
+    if(c==='}')throw new PyErr('SyntaxError',"f-string: single '}' is not allowed",line);
+    lit+=c;i++;}
+   if(lit)out.push(lit);return out;}
+  const body=[];while(!pk('EOF')){if(pk('NEWLINE')){nx();continue;}if(pk('INDENT'))throw err('unexpected indent');body.push(...stmt());}
+  return body;}
+ // ---------------- runtime helpers
+ const tname=v=>v===null||v===undefined?'NoneType':typeof v==='boolean'?'bool':typeof v==='number'?(Number.isInteger(v)?'int':'float'):typeof v==='string'?'str':isTup(v)?'tuple':Array.isArray(v)?'list':v instanceof Dict?'dict':v instanceof PSet?'set':v instanceof Range?'range':v instanceof PyFunc?'function':v instanceof Builtin||v instanceof Bound?'builtin_function_or_method':v instanceof PyClass?'type':v instanceof PyObj?v.cls.name:v instanceof Module?'module':v instanceof NS?'namespace':'object';
+ function fnum(v){if(Number.isNaN(v))return'nan';if(v===Infinity)return'inf';if(v===-Infinity)return'-inf';if(Number.isInteger(v)&&Math.abs(v)>=1e16)return v.toLocaleString('fullwide',{useGrouping:false});let s=String(v);if(/e/.test(s)){s=s.replace(/e([+-])(\d)$/,'e$10$2');}return s;}
+ function repr(v,d){d=d||0;if(d>20)return'...';if(v===null||v===undefined)return'None';if(v===true)return'True';if(v===false)return'False';if(typeof v==='number')return fnum(v);
+  if(typeof v==='string'){const q=v.includes("'")&&!v.includes('"')?'"':"'";return q+v.replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/\t/g,'\\t').replace(/\r/g,'\\r').replace(new RegExp(q,'g'),'\\'+q)+q;}
+  if(isTup(v))return'('+v.map(x=>repr(x,d+1)).join(', ')+(v.length===1?',':'')+')';
+  if(Array.isArray(v))return'['+v.map(x=>repr(x,d+1)).join(', ')+']';
+  if(v instanceof Dict)return'{'+v.items().map(([k,x])=>repr(k,d+1)+': '+repr(x,d+1)).join(', ')+'}';
+  if(v instanceof PSet)return v.size?'{'+v.vals().map(x=>repr(x,d+1)).join(', ')+'}':'set()';
+  if(v instanceof Range)return'range('+v.a+', '+v.b+(v.s!==1?', '+v.s:'')+')';
+  if(v instanceof PyFunc)return'<function '+v.name+'>';if(v instanceof Builtin&&TYPES.has(v.name))return"<class '"+v.name+"'>";if(v instanceof Builtin||v instanceof Bound)return'<built-in function '+(v.name||v.fn&&v.fn.name)+'>';
+  if(v instanceof PyClass)return"<class '"+v.name+"'>";if(v instanceof Module)return"<module '"+v.name+"'>";
+  if(v instanceof NS)return v.name+'('+Object.keys(v.o).map(k=>k+'='+repr(v.o[k],d+1)).join(', ')+')';
+  if(v instanceof PyObj){if(v.cls.isExc||v.cls.sub(EXC.BaseException)){const a=v.d.get('args')||[];return v.cls.name+'('+a.map(x=>repr(x,d+1)).join(', ')+')';}return'<'+v.cls.name+' object>';}
+  return String(v);}
+ const truthy=v=>{if(v===null||v===undefined||v===false||v===0||v==='')return false;if(Array.isArray(v))return v.length>0;if(v instanceof Dict||v instanceof PSet)return v.size>0;if(v instanceof Range)return v.len>0;if(v instanceof NS)return Object.keys(v.o).length>0;return true;};
+ function eq(a,b){if(a===b)return true;if(a===null||b===null||a===undefined||b===undefined)return a==b;
+  if(typeof a==='boolean')a=+a;if(typeof b==='boolean')b=+b;if(typeof a==='number'&&typeof b==='number')return a===b;
+  if(Array.isArray(a)&&Array.isArray(b)){if(isTup(a)!==isTup(b)||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(!eq(a[i],b[i]))return false;return true;}
+  if(a instanceof Dict&&b instanceof Dict){if(a.size!==b.size)return false;for(const[k,v]of a.items()){if(!b.has(k)||!eq(v,b.get(k)))return false;}return true;}
+  if(a instanceof PSet&&b instanceof PSet){if(a.size!==b.size)return false;return a.vals().every(x=>b.has(x));}
+  if(a instanceof Range&&b instanceof Range)return a.len===b.len&&(a.len===0||a.a===b.a&&a.s===b.s);
+  return false;}
+ // ---------------- interpreter
+ class Frame{constructor(parent,g){this.v=new Map();this.p=parent;this.g=g||this;this.glob=null;this.nonl=null;}}
+ class It{
+  constructor(api,limit){this.steps=0;this.limit=limit||300000;this.depth=0;this.line=0;this.out=api.print;this.g=new Frame(null);this.B=this.builtins(api);for(const k in api.fns||{})this.B.set(k,new Builtin(k,api.fns[k]));for(const k in api.globals)this.g.v.set(k,api.globals[k]);}
+  tick(n){if(++this.steps>this.limit)throw new Fatal('step limit hit (endless loop?)');if(n)this.line=n.line;}
+  E(type,msg){return new PyErr(type,msg,this.line);}
+  raise(type,msg){throw this.E(type,msg);}
+  // ---------- names
+  lookup(id,f){let fr=f;while(fr){if(fr.v.has(id))return fr.v.get(id);fr=fr.p;}if(f.g.v.has(id))return f.g.v.get(id);if(this.B.has(id))return this.B.get(id);
+   const near=this.near(id,f);this.raise('NameError',`name '${id}' is not defined`+(near?` (did you mean '${near}'?)`:''));}
+  near(id,f){const all=[...f.v.keys(),...f.g.v.keys(),...this.B.keys()];const lo=id.toLowerCase();return all.find(k=>k.toLowerCase()===lo)||all.find(k=>k.length>2&&(k.startsWith(id)||id.startsWith(k))&&Math.abs(k.length-id.length)<3);}
+  setName(id,v,f){if(f.glob&&f.glob.has(id)){f.g.v.set(id,v);return;}if(f.nonl&&f.nonl.has(id)){let fr=f.p;while(fr&&fr!==f.g){if(fr.v.has(id)){fr.v.set(id,v);return;}fr=fr.p;}this.raise('SyntaxError',`no binding for nonlocal '${id}' found`);}f.v.set(id,v);}
+  // ---------- statements
+  block(b,f){for(const s of b){const r=this.ex(s,f);if(r)return r;}}
+  ex(s,f){this.tick(s);switch(s.k){
+   case'expr':this.ev(s.v,f);return;
+   case'assign':{const v=this.ev(s.v,f);for(const t of s.targets)this.assign(t,v,f);return;}
+   case'aug':{const t=s.target;let cur,o,k;if(t.k==='name')cur=this.lookup(t.id,f);else if(t.k==='attr'){o=this.ev(t.v,f);cur=this.getattr(o,t.name);}else if(t.k==='sub'){o=this.ev(t.v,f);k=this.ev(t.s,f);cur=this.getitem(o,k);}
+    const r=this.ev(s.v,f);let nv;if(s.op==='+'&&isList(cur)){if(!this.iterable(r))this.raise('TypeError',"'"+tname(r)+"' object is not iterable");cur.push(...this.iter(r));nv=cur;}else nv=this.bin(s.op,cur,r);
+    if(t.k==='name')this.setName(t.id,nv,f);else if(t.k==='attr')this.setattr(o,t.name,nv);else this.setitem(o,k,nv);return;}
+   case'pass':return;case'break':return{t:'b'};case'continue':return{t:'c'};
+   case'return':return{t:'r',v:s.v?this.ev(s.v,f):null};
+   case'if':return truthy(this.ev(s.test,f))?this.block(s.body,f):this.block(s.orelse,f);
+   case'while':{while(truthy(this.ev(s.test,f))){this.tick(s);const r=this.block(s.body,f);if(r){if(r.t==='b')return;if(r.t==='c')continue;return r;}}return this.block(s.orelse,f);}
+   case'for':{const it=this.ev(s.iter,f);for(const x of this.iterGen(it)){this.tick(s);this.assign(s.target,x,f);const r=this.block(s.body,f);if(r){if(r.t==='b')return;if(r.t==='c')continue;return r;}}return this.block(s.orelse,f);}
+   case'def':{const fn=new PyFunc(s.name,s.params.map(p=>({...p,dv:p.d?this.ev(p.d,f):undefined})),s.body,f,this);fn.scan=scanBody(s.body);this.setName(s.name,fn,f);return;}
+   case'class':{const bases=s.bases.map(b=>this.ev(b,f));for(const b of bases)if(!(b instanceof PyClass))this.raise('TypeError','a class can only extend another class');
+    const cf=new Frame(f,f.g);cf.isClass=1;this.block(s.body,cf);const c=new PyClass(s.name,bases,cf.v);for(const v of cf.v.values())if(v instanceof PyFunc)v.owner=c;if(bases.some(b=>b.isExc||b.sub(EXC.BaseException)))c.isExc=1;this.setName(s.name,c,f);return;}
+   case'global':f.glob=f.glob||new Set();s.names.forEach(n=>f.glob.add(n));return;
+   case'nonlocal':f.nonl=f.nonl||new Set();s.names.forEach(n=>f.nonl.add(n));return;
+   case'del':for(const t of s.targets){if(t.k==='name'){if(!f.v.delete(t.id)&&!(f.g.v.delete(t.id)))this.raise('NameError',`name '${t.id}' is not defined`);}else if(t.k==='sub')this.delitem(this.ev(t.v,f),this.ev(t.s,f));else if(t.k==='attr'){const o=this.ev(t.v,f);if(o instanceof PyObj)o.d.delete(t.name);else if(o instanceof NS&&!o.ro)delete o.o[t.name];}}return;
+   case'raise':{if(!s.v){if(f.cur)throw f.cur;this.raise('RuntimeError','No active exception to reraise');}let v=this.ev(s.v,f);if(v instanceof PyClass)v=this.call(v,[]);
+    if(!(v instanceof PyObj)||!v.cls.sub(EXC.BaseException))this.raise('TypeError','exceptions must derive from BaseException');const e=new PyErr(v.cls.name,this.str(v),s.line);e.obj=v;throw e;}
+   case'assert':if(!truthy(this.ev(s.test,f))){const e=this.E('AssertionError',s.msg?this.str(this.ev(s.msg,f)):'');throw e;}return;
+   case'import':for(const n of s.names){const m=this.module(n.nm);this.setName(n.as||n.nm.split('.')[0],m,f);}return;
+   case'from':{const m=this.module(s.mod);for(const n of s.names){if(n.nm==='*'){for(const[k,v]of m.d)this.setName(k,v,f);continue;}if(!m.d.has(n.nm))this.raise('ImportError',`cannot import name '${n.nm}' from '${s.mod}'`);this.setName(n.as||n.nm,m.d.get(n.nm),f);}return;}
+   case'try':{let r;try{r=this.block(s.body,f);}catch(e){if(e instanceof Fatal||!(e instanceof PyErr)){if(s.fin.length&&!(e instanceof Fatal)){const q=this.block(s.fin,f);if(q)return q;}throw e;}
+     const eo=e.obj||(e.obj=mkExc(e.type,e.msg));let h=null;for(const hd of s.handlers){if(!hd.type){h=hd;break;}const t=this.ev(hd.type,f);const ts=isTup(t)?t:[t];if(ts.some(c=>c instanceof PyClass&&eo.cls.sub(c))){h=hd;break;}}
+     if(!h){if(s.fin.length){const q=this.block(s.fin,f);if(q)return q;}throw e;}
+     if(h.name)this.setName(h.name,eo,f);const prev=f.cur;f.cur=e;try{r=this.block(h.body,f);}catch(e2){if(s.fin.length&&!(e2 instanceof Fatal)){const q=this.block(s.fin,f);if(q)return q;}throw e2;}finally{f.cur=prev;}
+     if(s.fin.length){const q=this.block(s.fin,f);if(q)return q;}return r;}
+    if(!r&&s.orelse.length)r=this.block(s.orelse,f);if(s.fin.length){const q=this.block(s.fin,f);if(q)return q;}return r;}
+  }this.raise('SyntaxError',s.k+" isn't supported");}
+  assign(t,v,f){switch(t.k){
+   case'name':this.setName(t.id,v,f);return;
+   case'attr':this.setattr(this.ev(t.v,f),t.name,v);return;
+   case'sub':this.setitem(this.ev(t.v,f),this.ev(t.s,f),v);return;
+   case'tuple':case'list':{const items=[...this.iter(v)];const si=t.items.findIndex(x=>x.k==='star');
+    if(si<0){if(items.length!==t.items.length)this.raise('ValueError',items.length>t.items.length?`too many values to unpack (expected ${t.items.length})`:`not enough values to unpack (expected ${t.items.length}, got ${items.length})`);t.items.forEach((x,i)=>this.assign(x,items[i],f));return;}
+    const after=t.items.length-si-1;if(items.length<t.items.length-1)this.raise('ValueError','not enough values to unpack');t.items.forEach((x,i)=>{if(i<si)this.assign(x,items[i],f);else if(i===si)this.assign(x.v,items.slice(si,items.length-after),f);else this.assign(x,items[items.length-(t.items.length-i)],f);});return;}
+   case'star':this.assign(t.v,[...this.iter(v)],f);return;}
+   this.raise('SyntaxError','cannot assign to this');}
+  // ---------- expressions
+  ev(e,f){this.tick(e);switch(e.k){
+   case'const':return e.v;
+   case'name':return this.lookup(e.id,f);
+   case'fstr':return e.parts.map(p=>typeof p==='string'?p:this.fpart(p,f)).join('');
+   case'tuple':return tup(this.items(e.items,f));
+   case'list':return this.items(e.items,f);
+   case'set':return new PSet(this.items(e.items,f));
+   case'dict':{const d=new Dict();e.keys.forEach((k,i)=>{if(k===null){const o=this.ev(e.vals[i],f);if(o instanceof Dict)for(const[kk,vv]of o.items())d.set(kk,vv);else if(o instanceof NS)for(const kk in o.o)d.set(kk,o.o[kk]);else this.raise('TypeError',"'"+tname(o)+"' object is not a mapping");}else d.set(this.ev(k,f),this.ev(e.vals[i],f));});return d;}
+   case'listcomp':{const out=[];this.comp(e.gens,0,new Frame(f,f.g),fr=>out.push(this.ev(e.elt,fr)));return out;}
+   case'genexp':{const out=[];this.comp(e.gens,0,new Frame(f,f.g),fr=>out.push(this.ev(e.elt,fr)));return out;}
+   case'setcomp':{const out=new PSet();this.comp(e.gens,0,new Frame(f,f.g),fr=>out.add(this.ev(e.elt,fr)));return out;}
+   case'dictcomp':{const out=new Dict();this.comp(e.gens,0,new Frame(f,f.g),fr=>out.set(this.ev(e.key,fr),this.ev(e.val,fr)));return out;}
+   case'or':{const l=this.ev(e.l,f);return truthy(l)?l:this.ev(e.r,f);}
+   case'and':{const l=this.ev(e.l,f);return truthy(l)?this.ev(e.r,f):l;}
+   case'not':return!truthy(this.ev(e.v,f));
+   case'ifexp':return truthy(this.ev(e.test,f))?this.ev(e.body,f):this.ev(e.orelse,f);
+   case'walrus':{const v=this.ev(e.v,f);this.assign(e.target,v,f);return v;}
+   case'cmp':{let l=this.ev(e.first,f);for(let i=0;i<e.ops.length;i++){const r=this.ev(e.rs[i],f);if(!this.cmp(e.ops[i],l,r))return false;l=r;}return true;}
+   case'bin':return this.bin(e.op,this.ev(e.l,f),this.ev(e.r,f));
+   case'unary':{const v=this.ev(e.v,f);if(typeof v!=='number'&&typeof v!=='boolean')this.raise('TypeError',`bad operand type for unary ${e.op}: '${tname(v)}'`);return e.op==='-'?-v:e.op==='+'?+v:~v;}
+   case'lambda':{const fn=new PyFunc('<lambda>',e.params.map(p=>({...p,dv:p.d?this.ev(p.d,f):undefined})),[{k:'return',line:e.line,v:e.body}],f,this,true);fn.scan={assigned:new Set(),glob:new Set(),nonl:new Set()};return fn;}
+   case'attr':return this.getattr(this.ev(e.v,f),e.name);
+   case'sub':return this.getitem(this.ev(e.v,f),this.ev(e.s,f));
+   case'slice':return{slice:1,a:e.a?this.ev(e.a,f):null,b:e.b?this.ev(e.b,f):null,c:e.c?this.ev(e.c,f):null};
+   case'call':{if(e.f.k==='name'&&e.f.id==='super'&&!e.args.length&&this.lookup('super',f)===this.B.get('super')){let fr=f;while(fr&&!fr.fn)fr=fr.p;if(!fr||!fr.fn.owner)this.raise('RuntimeError','super(): use it inside a method of a class');return new Super(fr.fn.owner,fr.self);}
+    const fn=this.ev(e.f,f);if(fn instanceof NS)this.raise('TypeError',fn.name==='input'?"input() can't ask questions in a Script node: read wired values with input.a, input.b … (see the Script guide)":`'${fn.name}' is not a function`);const args=[],kw=new Map();for(const a of e.args){if(a.star!==undefined)args.push(...this.iter(this.ev(a.star,f)));else if(a.dstar!==undefined){const d=this.ev(a.dstar,f);if(d instanceof Dict)for(const[k,v]of d.items())kw.set(k,v);else if(d instanceof NS)for(const k in d.o)kw.set(k,d.o[k]);}else if(a.kw)kw.set(a.kw,this.ev(a.v,f));else args.push(this.ev(a.v,f));}
+    if(fn===undefined||fn===null)this.raise('TypeError',"'NoneType' object is not callable");const ln=this.line;const r=this.call(fn,args,kw,e);this.line=ln;return r;}
+   case'star':this.raise('SyntaxError','cannot use starred expression here');
+  }this.raise('SyntaxError',e.k+" isn't supported");}
+  items(list,f){const out=[];for(const x of list){if(x.k==='star')out.push(...this.iter(this.ev(x.v,f)));else out.push(this.ev(x,f));}return out;}
+  comp(gens,i,fr,emit){if(i>=gens.length){emit(fr);return;}const g=gens[i];for(const x of this.iterGen(this.ev(g.iter,fr))){this.tick(null);this.assign(g.target,x,fr);if(g.ifs.every(c=>truthy(this.ev(c,fr))))this.comp(gens,i+1,fr,emit);}}
+  fpart(p,f){const v=this.ev(p.e,f);let s;const spec=p.spec?p.spec.map(x=>typeof x==='string'?x:this.fpart(x,f)).join(''):'';
+   if(p.conv==='r')s=spec?this.format(repr(v),spec):repr(v);else if(p.conv==='s')s=spec?this.format(this.str(v),spec):this.str(v);else s=this.format(v,spec);return(p.dbg?p.dbg:'')+s;}
+  // ---------- calls
+  call(fn,args,kw,node){kw=kw||new Map();
+   if(fn instanceof Builtin)return fn.fn(args,kw,this);
+   if(fn instanceof Bound){return this.call(fn.fn,[fn.self,...args],kw,node);}
+   if(fn instanceof PyFunc)return this.callFn(fn,args,kw);
+   if(fn instanceof PyClass){if(fn.isExc&&!fn.find('__init__')){const o=new PyObj(fn);o.d.set('args',tup(args.slice()));return o;}
+    const o=new PyObj(fn);if(fn.isExc)o.d.set('args',tup(args.slice()));const init=fn.find('__init__');if(init)this.call(init,[o,...args],kw);else if(args.length)this.raise('TypeError',fn.name+'() takes no arguments');return o;}
+   this.raise('TypeError',`'${tname(fn)}' object is not callable`);}
+  callFn(fn,args,kw){if(++this.depth>200){this.depth=0;throw new PyErr('RecursionError','maximum recursion depth exceeded (a function keeps calling itself)',this.line);}
+   try{const fr=new Frame(fn.frame&&fn.frame.isClass?fn.frame.p:fn.frame,fn.frame?fn.frame.g:this.g);const sc=fn.scan;if(sc.glob.size)fr.glob=new Set(sc.glob);if(sc.nonl.size)fr.nonl=new Set(sc.nonl);
+    fr.fn=fn;fr.self=args[0];const ps=fn.params;let ai=0;const used=new Set();
+    for(const p of ps){if(p.kind==='pos'){if(ai<args.length){fr.v.set(p.name,args[ai++]);used.add(p.name);}else if(kw.has(p.name)){fr.v.set(p.name,kw.get(p.name));used.add(p.name);}else if(p.dv!==undefined||p.d)fr.v.set(p.name,p.dv);else this.raise('TypeError',`${fn.name}() missing required argument: '${p.name}'`);}
+     else if(p.kind==='star'){fr.v.set(p.name,tup(args.slice(ai)));ai=args.length;}
+     else if(p.kind==='kw'){if(kw.has(p.name)){fr.v.set(p.name,kw.get(p.name));used.add(p.name);}else if(p.d)fr.v.set(p.name,p.dv);else this.raise('TypeError',`${fn.name}() missing keyword argument: '${p.name}'`);}}
+    if(ai<args.length)this.raise('TypeError',`${fn.name}() takes ${ps.filter(p=>p.kind==='pos').length} arguments but ${args.length} were given`);
+    const ds=ps.find(p=>p.kind==='dstar');const extra=[...kw.keys()].filter(k=>!used.has(k));
+    if(ds){const d=new Dict();for(const k of extra)d.set(k,kw.get(k));fr.v.set(ds.name,d);}else if(extra.length)this.raise('TypeError',`${fn.name}() got an unexpected keyword argument '${extra[0]}'`);
+    const r=this.block(fn.body,fr);return r&&r.t==='r'?r.v:null;}finally{this.depth--;}}
+  // ---------- operators
+  bin(op,a,b){const num=x=>typeof x==='number'||typeof x==='boolean';
+   switch(op){
+    case'+':if(num(a)&&num(b))return a+b;if(typeof a==='string'&&typeof b==='string'){if(a.length+b.length>5e6)this.raise('MemoryError','text too long');return a+b;}if(Array.isArray(a)&&Array.isArray(b)&&isTup(a)===isTup(b)){const r=a.concat(b);return isTup(a)?tup(r):r;}break;
+    case'-':if(num(a)&&num(b))return a-b;if(a instanceof PSet&&b instanceof PSet)return new PSet(a.vals().filter(x=>!b.has(x)));break;
+    case'*':if(num(a)&&num(b))return a*b;{const[s,n]=num(a)?[b,a]:[a,b];if(num(n)&&(typeof s==='string'||Array.isArray(s))){const k=Math.max(0,n|0);if(s.length*k>5e6)this.raise('MemoryError','result too big');if(typeof s==='string')return s.repeat(k);const r=[];for(let i=0;i<k;i++)r.push(...s);return isTup(s)?tup(r):r;}}break;
+    case'/':if(num(a)&&num(b)){if(!b)this.raise('ZeroDivisionError','division by zero');return a/b;}break;
+    case'//':if(num(a)&&num(b)){if(!b)this.raise('ZeroDivisionError','integer division or modulo by zero');return Math.floor(a/b);}break;
+    case'%':if(num(a)&&num(b)){if(!b)this.raise('ZeroDivisionError','integer division or modulo by zero');const r=a%b;return r&&(r<0)!==(b<0)?r+b:r;}if(typeof a==='string')return this.pct(a,b);break;
+    case'**':if(num(a)&&num(b))return a**b;break;
+    case'&':if(num(a)&&num(b))return typeof a==='boolean'&&typeof b==='boolean'?!!(a&b):a&b;if(a instanceof PSet&&b instanceof PSet)return new PSet(a.vals().filter(x=>b.has(x)));break;
+    case'|':if(num(a)&&num(b))return typeof a==='boolean'&&typeof b==='boolean'?!!(a|b):a|b;if(a instanceof PSet&&b instanceof PSet)return new PSet([...a.vals(),...b.vals()]);if(a instanceof Dict&&b instanceof Dict){const d=new Dict();for(const[k,v]of a.items())d.set(k,v);for(const[k,v]of b.items())d.set(k,v);return d;}break;
+    case'^':if(num(a)&&num(b))return typeof a==='boolean'&&typeof b==='boolean'?!!(a^b):a^b;if(a instanceof PSet&&b instanceof PSet)return new PSet([...a.vals().filter(x=>!b.has(x)),...b.vals().filter(x=>!a.has(x))]);break;
+    case'<<':if(num(a)&&num(b))return a*2**b;break;case'>>':if(num(a)&&num(b))return Math.floor(a/2**b);break;
+   }
+   const hint=op==='+'&&(typeof a==='string'||typeof b==='string')?' (use str(x) to turn a number into text, or int(x) to turn text into a number)':'';
+   this.raise('TypeError',`unsupported operand type(s) for ${op}: '${tname(a)}' and '${tname(b)}'`+hint);}
+  cmp(op,a,b){switch(op){case'==':return eq(a,b);case'!=':return!eq(a,b);case'is':return a===b||(a==null&&b==null);case'is not':return!(a===b||(a==null&&b==null));
+   case'in':return this.contains(b,a);case'not in':return!this.contains(b,a);}
+   const c=this.order(a,b);switch(op){case'<':return c<0;case'>':return c>0;case'<=':return c<=0;case'>=':return c>=0;}}
+  order(a,b){const num=x=>typeof x==='number'||typeof x==='boolean';if(num(a)&&num(b))return a<b?-1:a>b?1:0;if(typeof a==='string'&&typeof b==='string')return a<b?-1:a>b?1:0;
+   if(Array.isArray(a)&&Array.isArray(b)){for(let i=0;i<Math.min(a.length,b.length);i++){if(!eq(a[i],b[i]))return this.order(a[i],b[i]);}return a.length-b.length;}
+   if(a instanceof PSet&&b instanceof PSet){const sub=a.vals().every(x=>b.has(x)),sup=b.vals().every(x=>a.has(x));return sub&&sup?0:sub?-1:sup?1:NaN;}
+   this.raise('TypeError',`'<' not supported between instances of '${tname(a)}' and '${tname(b)}'`);}
+  contains(c,x){if(typeof c==='string'){if(typeof x!=='string')this.raise('TypeError',"'in <string>' requires string as left operand");return c.includes(x);}if(Array.isArray(c))return c.some(y=>eq(y,x));if(c instanceof Dict||c instanceof PSet)return c.has(x);
+   if(c instanceof Range){if(typeof x!=='number')return false;const i=(x-c.a)/c.s;return Number.isInteger(i)&&i>=0&&i<c.len;}if(c instanceof NS)return Object.prototype.hasOwnProperty.call(c.o,x);this.raise('TypeError',`argument of type '${tname(c)}' is not iterable`);}
+  // ---------- iteration
+  iterable(v){return typeof v==='string'||Array.isArray(v)||v instanceof Dict||v instanceof PSet||v instanceof Range||v instanceof NS;}
+  *iterGen(v){if(v instanceof Range){for(let i=0,n=v.len;i<n;i++)yield v.at(i);return;}yield*this.iter(v);}
+  iter(v){if(typeof v==='string')return[...v];if(Array.isArray(v))return v.slice();if(v instanceof Dict)return v.keys();if(v instanceof PSet)return v.vals();if(v instanceof Range){if(v.len>1e6)this.raise('MemoryError','range too big to turn into a list');const r=[];for(let i=0;i<v.len;i++)r.push(v.at(i));return r;}if(v instanceof NS)return Object.keys(v.o);
+   this.raise('TypeError',`'${tname(v)}' object is not iterable`);}
+  // ---------- items and attributes
+  idx(o,i){if(typeof i==='boolean')i=+i;if(typeof i!=='number'||!Number.isInteger(i))this.raise('TypeError',`${tname(o)} indices must be integers, not ${tname(i)}`);const n=o instanceof Range?o.len:o.length;const j=i<0?i+n:i;if(j<0||j>=n)this.raise('IndexError',`${tname(o)} index out of range`);return j;}
+  sl(n,s){const st=s.c==null?1:s.c;if(st===0)this.raise('ValueError','slice step cannot be zero');let a,b;const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+   if(st>0){a=s.a==null?0:cl(s.a<0?s.a+n:s.a,0,n);b=s.b==null?n:cl(s.b<0?s.b+n:s.b,0,n);}else{a=s.a==null?n-1:cl(s.a<0?s.a+n:s.a,-1,n-1);b=s.b==null?-1:cl(s.b<0?s.b+n:s.b,-1,n-1);}
+   const r=[];if(st>0)for(let i=a;i<b;i+=st)r.push(i);else for(let i=a;i>b;i+=st)r.push(i);return r;}
+  getitem(o,k){
+   if(k&&k.slice===1){if(typeof o==='string')return this.sl(o.length,k).map(i=>o[i]).join('');if(Array.isArray(o)){const r=this.sl(o.length,k).map(i=>o[i]);return isTup(o)?tup(r):r;}if(o instanceof Range)return this.sl(o.len,k).map(i=>o.at(i));this.raise('TypeError',`'${tname(o)}' object is not subscriptable`);}
+   if(typeof o==='string')return o[this.idx(o,k)];if(Array.isArray(o))return o[this.idx(o,k)];if(o instanceof Range)return o.at(this.idx(o,k));
+   if(o instanceof Dict){if(!o.has(k)){this.raise('KeyError',repr(k));}return o.get(k);}
+   if(o instanceof NS){const key=String(k);if(!Object.prototype.hasOwnProperty.call(o.o,key))return this.nsMissing(o,key);return o.o[key];}
+   if(o instanceof PyObj){const g=o.cls.find('__getitem__');if(g)return this.call(g,[o,k]);}
+   this.raise('TypeError',`'${tname(o)}' object is not subscriptable`);}
+  nsMissing(o,key){if(o.pins)this.raise('AttributeError',`${o.name} has no pin called '${key}' (it has: ${o.pins.join(', ')})`);if(o.name==='memory'||o.name==='shared')return null;this.raise('KeyError',repr(key));}
+  setitem(o,k,v){
+   if(isList(o)){if(k&&k.slice===1){const idx=this.sl(o.length,k);const vals=[...this.iter(v)];if((k.c==null||k.c===1)){const a=idx.length?idx[0]:Math.max(0,Math.min(o.length,k.a==null?0:(k.a<0?k.a+o.length:k.a)));o.splice(a,idx.length,...vals);return;}if(vals.length!==idx.length)this.raise('ValueError','attempt to assign sequence of wrong size');idx.forEach((i,j)=>o[i]=vals[j]);return;}o[this.idx(o,k)]=v;return;}
+   if(o instanceof Dict){o.set(k,v);return;}
+   if(o instanceof NS){if(o.ro)this.raise('TypeError',o.ro);o.o[String(k)]=v;return;}
+   if(o instanceof PyObj){const s=o.cls.find('__setitem__');if(s){this.call(s,[o,k,v]);return;}}
+   if(typeof o==='string')this.raise('TypeError',"'str' object does not support item assignment (text can't be changed in place; build a new one)");
+   if(isTup(o))this.raise('TypeError',"'tuple' object does not support item assignment");
+   this.raise('TypeError',`'${tname(o)}' object does not support item assignment`);}
+  delitem(o,k){if(isList(o)){if(k&&k.slice===1){const idx=this.sl(o.length,k).sort((a,b)=>b-a);for(const i of idx)o.splice(i,1);return;}o.splice(this.idx(o,k),1);return;}if(o instanceof Dict){if(!o.del(k))this.raise('KeyError',repr(k));return;}if(o instanceof NS&&!o.ro){delete o.o[String(k)];return;}this.raise('TypeError',`'${tname(o)}' object doesn't support item deletion`);}
+  getattr(o,name){
+   if(name.startsWith('__')&&!['__name__','__class__','__init__','__dict__','__doc__','__len__','__str__','__repr__'].includes(name))this.raise('AttributeError',`'${tname(o)}' object has no attribute '${name}'`);
+   if(o instanceof Super){for(const b of o.cls.bases){const v=b.find(name);if(v!==undefined)return v instanceof PyFunc?new Bound(o.self,v):v;}if(name==='__init__')return new Builtin('__init__',()=>null);this.raise('AttributeError',`'super' object has no attribute '${name}'`);}
+   if(o instanceof NS){if(Object.prototype.hasOwnProperty.call(o.o,name))return o.o[name];const m=NSM[name];if(m)return new Bound(o,m);return this.nsMissing(o,name);}
+   if(o instanceof PyObj){if(o.d.has(name))return o.d.get(name);if(name==='__class__')return o.cls;if(name==='__dict__'){const d=new Dict();for(const[k,v]of o.d)d.set(k,v);return d;}const v=o.cls.find(name);if(v!==undefined)return v instanceof PyFunc?new Bound(o,v):v;
+    if(o.cls.isExc&&name==='message')return this.str(o);this.raise('AttributeError',`'${o.cls.name}' object has no attribute '${name}'`);}
+   if(o instanceof PyClass){if(name==='__name__')return o.name;const v=o.find(name);if(v!==undefined)return v;this.raise('AttributeError',`type object '${o.name}' has no attribute '${name}'`);}
+   if(o instanceof Module){if(o.d.has(name))return o.d.get(name);this.raise('AttributeError',`module '${o.name}' has no attribute '${name}'`);}
+   if((o instanceof PyFunc||o instanceof Builtin)&&name==='__name__')return o.name;
+   const tbl=typeof o==='string'?STRM:isList(o)?LISTM:isTup(o)?TUPM:o instanceof Dict?DICTM:o instanceof PSet?SETM:typeof o==='number'?NUMM:null;
+   if(tbl&&tbl[name])return new Bound(o,tbl[name]);
+   if(name==='__class__')return this.B.get(tname(o))||null;
+   const hint=o===null||o===undefined?' (the value is None: was something not set or not returned?)':'';
+   this.raise('AttributeError',`'${tname(o)}' object has no attribute '${name}'`+hint);}
+  setattr(o,name,v){if(o instanceof NS){if(o.ro)this.raise('TypeError',o.ro);if(o.pins&&!o.pins.includes(name))this.raise('AttributeError',`${o.name} has no pin called '${name}' (it has: ${o.pins.join(', ')})`);o.o[name]=v;return;}
+   if(o instanceof PyObj){o.d.set(name,v);return;}if(o instanceof PyClass){o.d.set(name,v);return;}
+   this.raise('AttributeError',`can't set attributes on '${tname(o)}'`);}
+  str(v){if(typeof v==='string')return v;if(v instanceof PyObj){const s=v.cls.find('__str__');if(s&&!(v.cls.isExc&&!s))return this.str(this.call(s,[v]));if(v.cls.isExc||v.cls.sub(EXC.BaseException)){const a=v.d.get('args')||[];return a.length===0?'':a.length===1?this.str(a[0]):repr(a);}const r=v.cls.find('__repr__');if(r)return this.str(this.call(r,[v]));}
+   if(Array.isArray(v)||v instanceof Dict||v instanceof PSet)return this.reprDeep(v);return repr(v);}
+  reprDeep(v){const it=this;const R=(x,d)=>{if(d>20)return'...';if(x instanceof PyObj&&!x.cls.isExc){const r=x.cls.find('__repr__');if(r)return it.str(it.call(r,[x]));}
+    if(isTup(x))return'('+x.map(y=>R(y,d+1)).join(', ')+(x.length===1?',':'')+')';if(Array.isArray(x))return'['+x.map(y=>R(y,d+1)).join(', ')+']';
+    if(x instanceof Dict)return'{'+x.items().map(([k,y])=>R(k,d+1)+': '+R(y,d+1)).join(', ')+'}';if(x instanceof PSet)return x.size?'{'+x.vals().map(y=>R(y,d+1)).join(', ')+'}':'set()';return repr(x);};return R(v,0);}
+  // ---------- formatting
+  format(v,spec){if(!spec)return this.str(v);const m=/^(?:(.)?([<>^=]))?([+\- ])?(#)?(0)?(\d+)?([,_])?(?:\.(\d+))?([bcdeEfFgGnosxX%])?$/.exec(spec);if(!m)this.raise('ValueError',`Invalid format specifier '${spec}'`);
+   let[,fill,align,sign,alt,zero,width,group,prec,type]=m;fill=fill||(zero&&!align?'0':' ');align=align||(zero?'=':(typeof v==='number'&&type!=='s'?'>':'<'));let s;
+   if(typeof v==='boolean'&&type)v=+v;
+   if(typeof v==='number'){const neg=v<0||Object.is(v,-0);let a=Math.abs(v);const P=prec!==undefined?+prec:null;
+    switch(type){case'd':case'n':if(!Number.isInteger(v))this.raise('ValueError',"Unknown format code 'd' for object of type 'float'");s=String(a);break;case'f':case'F':s=a.toFixed(P??6);break;case'e':case'E':s=a.toExponential(P??6).replace(/e([+-])(\d)$/,'e$10$2');if(type==='E')s=s.toUpperCase();break;
+     case'%':s=(a*100).toFixed(P??6)+'%';break;case'x':s=(a|0).toString(16);if(alt)s='0x'+s;break;case'X':s=(a|0).toString(16).toUpperCase();if(alt)s='0X'+s;break;case'b':s=(a|0).toString(2);if(alt)s='0b'+s;break;case'o':s=(a|0).toString(8);if(alt)s='0o'+s;break;case'c':s=String.fromCharCode(a);break;
+     case'g':case'G':s=P===null?fnum(a):String(+a.toPrecision(P||1));break;default:s=P!==null?(Number.isInteger(a)&&!type?a.toFixed(P):a.toFixed(P)):fnum(a);}
+    if(group){const[i,d]=s.split('.');s=i.replace(/\B(?=(\d{3})+(?!\d))/g,group)+(d!==undefined?'.'+d:'');}
+    const sg=neg?'-':sign==='+'?'+':sign===' '?' ':'';
+    if(width&&align==='='){const w=+width-sg.length;while(s.length<w)s=fill+s;return sg+s;}s=sg+s;}
+   else{s=this.str(v);if(prec!==undefined)s=s.slice(0,+prec);}
+   const w=+width||0;if(s.length>=w)return s;const pad=w-s.length;
+   if(align==='<')return s+fill.repeat(pad);if(align==='>'||align==='=')return fill.repeat(pad)+s;const l=Math.floor(pad/2);return fill.repeat(l)+s+fill.repeat(pad-l);}
+  pct(fmt,args){const a=isTup(args)?[...args]:[args];let i=0;const r=fmt.replace(/%(\([^)]*\))?([-+ 0#]*)(\d+|\*)?(?:\.(\d+))?([sdifrxXeEgc%])/g,(m,key,flags,w,p,t)=>{if(t==='%')return'%';let v=key?this.getitem(args,key.slice(1,-1)):a[i++];
+    let spec=(flags.includes('-')?'<':'')+(flags.includes('+')?'+':'')+(flags.includes('0')?'0':'')+(w||'')+(p!==undefined?'.'+p:'');
+    if(t==='s')return this.format(this.str(v),spec);if(t==='r')return this.format(repr(v),spec);if(t==='i'||t==='d'){v=Math.trunc(v);t='d';}return this.format(v,spec+t);});
+   if(i<a.length&&!(args instanceof Dict))this.raise('TypeError','not all arguments converted during string formatting');return r;}
+  module(nm){const m=MODS[nm];if(!m)this.raise('ImportError',`module '${nm}' isn't available in Script nodes (you can import: ${Object.keys(MODS).join(', ')})`);return m(this);}
+  builtins(api){const B=new Map(),it=this;const b=(n,f)=>B.set(n,new Builtin(n,f));
+   b('print',(a,kw)=>{const sep=kw.has('sep')&&kw.get('sep')!==null?it.str(kw.get('sep')):' ',end=kw.has('end')&&kw.get('end')!==null?it.str(kw.get('end')):'\n';const end2=kw.has('end')?end:'\n';const s=a.map(x=>it.str(x)).join(sep);if(end2.endsWith('\n'))api.print(s+end2.slice(0,-1),false);else api.print(s+end2,true);return null;});
+   b('len',a=>{const v=a[0];if(typeof v==='string'||Array.isArray(v))return v.length;if(v instanceof Dict||v instanceof PSet)return v.size;if(v instanceof Range)return v.len;if(v instanceof NS)return Object.keys(v.o).length;if(v instanceof PyObj){const l=v.cls.find('__len__');if(l)return it.call(l,[v]);}it.raise('TypeError',`object of type '${tname(v)}' has no len()`);});
+   b('range',a=>{a=a.map(x=>{if(typeof x==='boolean')return+x;if(typeof x!=='number'||!Number.isInteger(x))it.raise('TypeError',`'${tname(x)}' object cannot be interpreted as an integer`);return x;});if(a.length===1)return new Range(0,a[0],1);if(a[2]===0)it.raise('ValueError','range() arg 3 must not be zero');return new Range(a[0],a[1],a[2]??1);});
+   b('str',a=>a.length?it.str(a[0]):'');b('repr',a=>repr(a[0]));b('ascii',a=>repr(a[0]));
+   b('int',a=>{const v=a[0],base=a[1];if(v===undefined)return 0;if(typeof v==='number')return Math.trunc(v);if(typeof v==='boolean')return+v;if(typeof v==='string'){const s=v.trim().replace(/_/g,'');const n=base?parseInt(s,base):/^[+-]?\d+$/.test(s)?parseInt(s,10):NaN;if(Number.isNaN(n))it.raise('ValueError',`invalid literal for int() with base ${base||10}: ${repr(v)}`);return n;}if(v===null)it.raise('TypeError',"int() argument must be a string or a number, not 'NoneType'");it.raise('TypeError',`int() can't convert '${tname(v)}'`);});
+   b('float',a=>{const v=a[0];if(v===undefined)return 0;if(typeof v==='number'||typeof v==='boolean')return+v;if(typeof v==='string'){const s=v.trim().toLowerCase();if(s==='inf'||s==='infinity'||s==='+inf')return Infinity;if(s==='-inf')return-Infinity;if(s==='nan')return NaN;if(!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(s))it.raise('ValueError',`could not convert string to float: ${repr(v)}`);return parseFloat(s);}it.raise('TypeError',`float() argument must be a string or a number, not '${tname(v)}'`);});
+   b('bool',a=>truthy(a[0]));
+   b('list',a=>a.length?[...it.iter(a[0])]:[]);b('tuple',a=>tup(a.length?[...it.iter(a[0])]:[]));b('set',a=>new PSet(a.length?it.iter(a[0]):[]));b('frozenset',a=>new PSet(a.length?it.iter(a[0]):[]));
+   b('dict',(a,kw)=>{const d=new Dict();if(a[0]!==undefined){const s=a[0];if(s instanceof Dict)for(const[k,v]of s.items())d.set(k,v);else if(s instanceof NS)for(const k in s.o)d.set(k,s.o[k]);else for(const p of it.iter(s)){const q=[...it.iter(p)];if(q.length!==2)it.raise('ValueError','dictionary update sequence element has wrong length');d.set(q[0],q[1]);}}for(const[k,v]of kw)d.set(k,v);return d;});
+   b('abs',a=>Math.abs(a[0]));
+   const mm=(isMin)=>(a,kw)=>{let xs=a.length===1?[...it.iter(a[0])]:a;if(!xs.length){if(kw.has('default'))return kw.get('default');it.raise('ValueError',(isMin?'min':'max')+'() arg is an empty sequence');}const key=kw.get('key');let best=xs[0],bk=key?it.call(key,[best]):best;for(const x of xs.slice(1)){const k=key?it.call(key,[x]):x;const c=it.order(k,bk);if(isMin?c<0:c>0){best=x;bk=k;}}return best;};
+   b('min',mm(true));b('max',mm(false));
+   b('sum',(a,kw)=>{let s=a[1]??kw.get('start')??0;for(const x of it.iterGen(a[0])){it.tick(null);s=it.bin('+',s,x);}return s;});
+   b('round',a=>{const x=a[0],n=a[1];if(n===undefined||n===null){const r=Math.round(x);return Math.abs(x%1)===0.5?(r%2===0?r:r-1):r;}const p=10**n;const y=x*p,r=Math.round(y);const v=(Math.abs(y%1)===0.5?(r%2===0?r:r-1):r)/p;return v;});
+   b('sorted',(a,kw)=>it.sort([...it.iter(a[0])],kw));b('reversed',a=>[...it.iter(a[0])].reverse());
+   b('enumerate',(a,kw)=>{const s=a[1]??kw.get('start')??0;return it.iter(a[0]).map((x,i)=>tup([i+s,x]));});
+   b('zip',a=>{const ls=a.map(x=>[...it.iter(x)]);const n=ls.length?Math.min(...ls.map(l=>l.length)):0;const r=[];for(let i=0;i<n;i++)r.push(tup(ls.map(l=>l[i])));return r;});
+   b('map',a=>{const f=a[0],ls=a.slice(1).map(x=>[...it.iter(x)]);const n=Math.min(...ls.map(l=>l.length));const r=[];for(let i=0;i<n;i++)r.push(it.call(f,ls.map(l=>l[i])));return r;});
+   b('filter',a=>it.iter(a[1]).filter(x=>truthy(a[0]===null?x:it.call(a[0],[x]))));
+   b('any',a=>it.iter(a[0]).some(truthy));b('all',a=>it.iter(a[0]).every(truthy));
+   b('chr',a=>String.fromCodePoint(a[0]));b('ord',a=>{if(typeof a[0]!=='string'||[...a[0]].length!==1)it.raise('TypeError','ord() expected a character');return a[0].codePointAt(0);});
+   b('hex',a=>(a[0]<0?'-0x':'0x')+Math.abs(a[0]).toString(16));b('bin',a=>(a[0]<0?'-0b':'0b')+Math.abs(a[0]).toString(2));b('oct',a=>(a[0]<0?'-0o':'0o')+Math.abs(a[0]).toString(8));
+   b('divmod',a=>tup([it.bin('//',a[0],a[1]),it.bin('%',a[0],a[1])]));b('pow',a=>a[2]!==undefined?it.bin('%',a[0]**a[1],a[2]):a[0]**a[1]);
+   b('isinstance',a=>{const ts=isTup(a[1])?a[1]:[a[1]];return ts.some(t=>it.isinst(a[0],t));});
+   b('type',a=>{const v=a[0];if(v instanceof PyObj)return v.cls;return B.get(tname(v))||new PyClass(tname(v),[],new Map());});
+   b('callable',a=>a[0]instanceof PyFunc||a[0]instanceof Builtin||a[0]instanceof Bound||a[0]instanceof PyClass);
+   b('getattr',a=>{try{return it.getattr(a[0],a[1]);}catch(e){if(a.length>2&&e instanceof PyErr)return a[2];throw e;}});b('setattr',a=>{it.setattr(a[0],a[1],a[2]);return null;});b('hasattr',a=>{try{it.getattr(a[0],a[1]);return true;}catch(e){return false;}});
+   b('format',a=>it.format(a[0],a[1]||''));b('hash',a=>hk(a[0]).length);b('id',a=>a[0]&&typeof a[0]==='object'?oid(a[0]):hk(a[0]).length);
+   b('iter',a=>it.iter(a[0]));b('next',a=>{const l=a[0];if(isList(l)&&l.length)return l.shift();if(a.length>1)return a[1];it.raise('StopIteration','');});
+   b('input',()=>it.raise('TypeError',"input() can't ask questions here: read wired values with input.a, input.b … (see the Script guide)"));
+   b('open',()=>it.raise('PermissionError',"files can't be opened from a Script node"));b('exit',()=>{throw new Exit();});b('quit',()=>{throw new Exit();});
+   b('super',(a,kw)=>{it.raise('TypeError','use super().method(...) inside a class method');});
+   for(const n in EXC)B.set(n,EXC[n]);B.set('PermissionError',exc('PermissionError','Exception'));B.set('MemoryError',exc('MemoryError','Exception'));B.set('IndentationError',exc('IndentationError','Exception'));B.set('SyntaxError',exc('SyntaxError','Exception'));
+   B.set('object',new PyClass('object',[],new Map()));
+   return B;}
+  isinst(v,t){if(t instanceof PyClass&&v instanceof PyObj)return v.cls.sub(t);if(t instanceof Builtin){const n=t.name;const tn=tname(v);if(n==='int')return tn==='int'||tn==='bool';if(n==='float')return typeof v==='number';return tn===n;}if(t instanceof PyClass)return tname(v)===t.name;return false;}
+  sort(xs,kw){const key=kw.get('key'),rev=truthy(kw.get('reverse'));const ks=key?xs.map(x=>this.call(key,[x])):xs;const idx=xs.map((_,i)=>i);idx.sort((i,j)=>{this.tick(null);const c=this.order(ks[i],ks[j]);return(rev?-c:c)||i-j;});return idx.map(i=>xs[i]);}
+ }
+ class Exit{}
+ let SI=null;
+ // which names a function assigns (so they stay local to it)
+ function scanBody(body){const assigned=new Set(),glob=new Set(),nonl=new Set();const tg=t=>{if(!t)return;if(t.k==='name')assigned.add(t.id);else if(t.k==='tuple'||t.k==='list')t.items.forEach(tg);else if(t.k==='star')tg(t.v);};
+  const walk=b=>{for(const s of b){switch(s.k){case'assign':s.targets.forEach(tg);break;case'aug':tg(s.target);break;case'for':tg(s.target);walk(s.body);walk(s.orelse);break;case'def':case'class':assigned.add(s.name);break;
+   case'if':case'while':walk(s.body);walk(s.orelse);break;case'try':walk(s.body);s.handlers.forEach(h=>{if(h.name)assigned.add(h.name);walk(h.body);});walk(s.orelse);walk(s.fin);break;case'global':s.names.forEach(n=>glob.add(n));break;case'nonlocal':s.names.forEach(n=>nonl.add(n));break;
+   case'import':s.names.forEach(n=>assigned.add(n.as||n.nm.split('.')[0]));break;case'from':s.names.forEach(n=>assigned.add(n.as||n.nm));break;}}};walk(body);return{assigned,glob,nonl};}
+ // ---------------- methods of built-in types
+ const M=f=>new Builtin('',f);
+ const sp=(it,s,sep,max)=>{if(sep===null||sep===undefined){let r=s.trim().split(/\s+/);if(r.length===1&&r[0]==='')r=[];if(max>=0&&r.length>max+1){const head=r.slice(0,max);let rest=s.trim();for(const h of head)rest=rest.slice(rest.indexOf(h)+h.length).replace(/^\s+/,'');return[...head,rest];}return r;}
+  if(sep==='')it.raise('ValueError','empty separator');const r=s.split(sep);if(max>=0&&r.length>max+1)return[...r.slice(0,max),r.slice(max).join(sep)];return r;};
+ const strip=(s,ch,l,r)=>{const set=ch==null?null:new Set(ch);const ok=c=>set?set.has(c):/\s/.test(c);let a=0,b=s.length;if(l)while(a<b&&ok(s[a]))a++;if(r)while(b>a&&ok(s[b-1]))b--;return s.slice(a,b);};
+ const STRM={upper:M(a=>a[0].toUpperCase()),lower:M(a=>a[0].toLowerCase()),casefold:M(a=>a[0].toLowerCase()),strip:M(a=>strip(a[0],a[1],1,1)),lstrip:M(a=>strip(a[0],a[1],1,0)),rstrip:M(a=>strip(a[0],a[1],0,1)),
+  split:new Builtin('split',(a,kw,it)=>sp(it,a[0],a[1]??kw.get('sep')??null,a[2]??kw.get('maxsplit')??-1)),rsplit:new Builtin('rsplit',(a,kw,it)=>{const sep=a[1]??kw.get('sep')??null,max=a[2]??kw.get('maxsplit')??-1;if(max<0||sep===null)return sp(it,a[0],sep,max);const r=a[0].split(sep);return r.length>max+1?[r.slice(0,r.length-max).join(sep),...r.slice(r.length-max)]:r;}),
+  splitlines:M(a=>a[0].split(/\r?\n/).filter((x,i,arr)=>!(i===arr.length-1&&x===''))),join:new Builtin('join',(a,kw,it)=>it.iter(a[1]).map(x=>{if(typeof x!=='string')it.raise('TypeError',`sequence item: expected str instance, ${tname(x)} found (use str(x) first)`);return x;}).join(a[0])),
+  replace:M(a=>{if(a[3]!==undefined){let s=a[0],n=a[3],out='';while(n-->0){const i=s.indexOf(a[1]);if(i<0)break;out+=s.slice(0,i)+a[2];s=s.slice(i+a[1].length);}return out+s;}return a[0].split(a[1]).join(a[2]);}),
+  find:M(a=>a[0].indexOf(a[1],a[2]||0)),rfind:M(a=>a[0].lastIndexOf(a[1])),index:new Builtin('index',(a,kw,it)=>{const i=a[0].indexOf(a[1],a[2]||0);if(i<0)it.raise('ValueError','substring not found');return i;}),rindex:new Builtin('rindex',(a,kw,it)=>{const i=a[0].lastIndexOf(a[1]);if(i<0)it.raise('ValueError','substring not found');return i;}),
+  count:M(a=>a[1]===''?a[0].length+1:a[0].split(a[1]).length-1),startswith:M(a=>(isTup(a[1])?a[1]:[a[1]]).some(p=>a[0].startsWith(p,a[2]||0))),endswith:M(a=>(isTup(a[1])?a[1]:[a[1]]).some(p=>a[0].endsWith(p))),
+  isdigit:M(a=>/^\d+$/.test(a[0])),isnumeric:M(a=>/^\d+$/.test(a[0])),isdecimal:M(a=>/^\d+$/.test(a[0])),isalpha:M(a=>/^\p{L}+$/u.test(a[0])),isalnum:M(a=>/^[\p{L}\d]+$/u.test(a[0])),isspace:M(a=>/^\s+$/.test(a[0])),
+  isupper:M(a=>/\p{Lu}/u.test(a[0])&&a[0]===a[0].toUpperCase()),islower:M(a=>/\p{Ll}/u.test(a[0])&&a[0]===a[0].toLowerCase()),istitle:M(a=>a[0].length>0&&a[0]===a[0].replace(/\w\S*/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase())),isidentifier:M(a=>/^[A-Za-z_]\w*$/.test(a[0])),
+  title:M(a=>a[0].replace(/[A-Za-z]+/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase())),capitalize:M(a=>a[0].charAt(0).toUpperCase()+a[0].slice(1).toLowerCase()),swapcase:M(a=>[...a[0]].map(c=>c===c.toUpperCase()?c.toLowerCase():c.toUpperCase()).join('')),
+  center:M(a=>{const w=a[1],f=a[2]||' ',s=a[0];if(s.length>=w)return s;const pad=w-s.length,l=Math.floor(pad/2)+(pad%2&&s.length%2?1:0);return f.repeat(l)+s+f.repeat(pad-l);}),ljust:M(a=>a[0].padEnd(a[1],a[2]||' ')),rjust:M(a=>a[0].padStart(a[1],a[2]||' ')),
+  zfill:M(a=>{const s=a[0],neg=/^[+-]/.test(s);return neg?s[0]+s.slice(1).padStart(a[1]-1,'0'):s.padStart(a[1],'0');}),partition:M(a=>{const i=a[0].indexOf(a[1]);return tup(i<0?[a[0],'','']:[a[0].slice(0,i),a[1],a[0].slice(i+a[1].length)]);}),rpartition:M(a=>{const i=a[0].lastIndexOf(a[1]);return tup(i<0?['','',a[0]]:[a[0].slice(0,i),a[1],a[0].slice(i+a[1].length)]);}),
+  removeprefix:M(a=>a[0].startsWith(a[1])?a[0].slice(a[1].length):a[0]),removesuffix:M(a=>a[1]&&a[0].endsWith(a[1])?a[0].slice(0,-a[1].length):a[0]),expandtabs:M(a=>a[0].replace(/\t/g,' '.repeat(a[1]??8))),
+  format:new Builtin('format',(a,kw,it)=>{const s=a[0],args=a.slice(1);let auto=0;return s.replace(/\{\{|\}\}|\{([^{}!:]*)(?:!([rs]))?(?::([^{}]*))?\}/g,(m,f,conv,spec)=>{if(m==='{{')return'{';if(m==='}}')return'}';let v;
+    const path=(f||'').split(/\.|\[/);let head=path[0];if(head==='')v=args[auto++];else if(/^\d+$/.test(head))v=args[+head];else{if(!kw.has(head))it.raise('KeyError',repr(head));v=kw.get(head);}
+    for(const p of path.slice(1)){if(p.endsWith(']')){const k=p.slice(0,-1);v=it.getitem(v,/^\d+$/.test(k)?+k:k);}else v=it.getattr(v,p);}
+    if(v===undefined)it.raise('IndexError','Replacement index out of range for positional args');if(conv==='r')v=repr(v);return it.format(v,spec||'');});}),
+  encode:M(a=>a[0])};
+ const LISTM={append:M(a=>{if(a[0].length>=1e6)throw new PyErr('MemoryError','list too big');a[0].push(a[1]);return null;}),extend:new Builtin('extend',(a,kw,it)=>{a[0].push(...it.iter(a[1]));return null;}),insert:M(a=>{let i=a[1];if(i<0)i=Math.max(0,a[0].length+i);a[0].splice(i,0,a[2]);return null;}),
+  pop:new Builtin('pop',(a,kw,it)=>{const l=a[0];if(!l.length)it.raise('IndexError','pop from empty list');const i=a[1]===undefined?l.length-1:it.idx(l,a[1]);return l.splice(i,1)[0];}),
+  remove:new Builtin('remove',(a,kw,it)=>{const i=a[0].findIndex(x=>eq(x,a[1]));if(i<0)it.raise('ValueError','list.remove(x): x not in list');a[0].splice(i,1);return null;}),
+  index:new Builtin('index',(a,kw,it)=>{const i=a[0].findIndex((x,j)=>j>=(a[2]||0)&&eq(x,a[1]));if(i<0)it.raise('ValueError',repr(a[1])+' is not in list');return i;}),count:M(a=>a[0].filter(x=>eq(x,a[1])).length),
+  sort:new Builtin('sort',(a,kw,it)=>{const r=it.sort(a[0],kw);a[0].splice(0,a[0].length,...r);return null;}),reverse:M(a=>{a[0].reverse();return null;}),clear:M(a=>{a[0].length=0;return null;}),copy:M(a=>a[0].slice())};
+ const TUPM={index:LISTM.index,count:LISTM.count};
+ const DICTM={get:M(a=>a[0].has(a[1])?a[0].get(a[1]):(a[2]===undefined?null:a[2])),keys:M(a=>a[0].keys()),values:M(a=>a[0].vals()),items:M(a=>a[0].items()),
+  pop:new Builtin('pop',(a,kw,it)=>{if(a[0].has(a[1])){const v=a[0].get(a[1]);a[0].del(a[1]);return v;}if(a.length>2)return a[2];it.raise('KeyError',repr(a[1]));}),
+  popitem:new Builtin('popitem',(a,kw,it)=>{const ks=a[0].keys();if(!ks.length)it.raise('KeyError','popitem(): dictionary is empty');const k=ks[ks.length-1],v=a[0].get(k);a[0].del(k);return tup([k,v]);}),
+  update:new Builtin('update',(a,kw,it)=>{const d=a[0];if(a[1]instanceof Dict)for(const[k,v]of a[1].items())d.set(k,v);else if(a[1]!==undefined)for(const p of it.iter(a[1])){const q=[...it.iter(p)];d.set(q[0],q[1]);}for(const[k,v]of kw)d.set(k,v);return null;}),
+  setdefault:M(a=>{if(!a[0].has(a[1]))a[0].set(a[1],a[2]===undefined?null:a[2]);return a[0].get(a[1]);}),clear:M(a=>{a[0].m.clear();return null;}),copy:M(a=>{const d=new Dict();for(const[k,v]of a[0].items())d.set(k,v);return d;})};
+ const SETM={add:M(a=>{a[0].add(a[1]);return null;}),remove:new Builtin('remove',(a,kw,it)=>{if(!a[0].del(a[1]))it.raise('KeyError',repr(a[1]));return null;}),discard:M(a=>{a[0].del(a[1]);return null;}),
+  pop:new Builtin('pop',(a,kw,it)=>{const v=a[0].vals();if(!v.length)it.raise('KeyError','pop from an empty set');a[0].del(v[0]);return v[0];}),clear:M(a=>{a[0].m.clear();return null;}),copy:M(a=>new PSet(a[0].vals())),
+  union:new Builtin('union',(a,kw,it)=>new PSet([...a[0].vals(),...a.slice(1).flatMap(x=>it.iter(x))])),intersection:new Builtin('intersection',(a,kw,it)=>{const o=new PSet(it.iter(a[1]));return new PSet(a[0].vals().filter(x=>o.has(x)));}),
+  difference:new Builtin('difference',(a,kw,it)=>{const o=new PSet(it.iter(a[1]));return new PSet(a[0].vals().filter(x=>!o.has(x)));}),update:new Builtin('update',(a,kw,it)=>{for(const x of it.iter(a[1]))a[0].add(x);return null;}),
+  issubset:new Builtin('issubset',(a,kw,it)=>{const o=new PSet(it.iter(a[1]));return a[0].vals().every(x=>o.has(x));}),issuperset:new Builtin('issuperset',(a,kw,it)=>it.iter(a[1]).every(x=>a[0].has(x)))};
+ const NUMM={is_integer:M(a=>Number.isInteger(a[0])),bit_length:M(a=>a[0]?Math.floor(Math.log2(Math.abs(a[0])))+1:0)};
+ const NSM={get:M(a=>Object.prototype.hasOwnProperty.call(a[0].o,a[1])?a[0].o[a[1]]:(a[2]===undefined?null:a[2])),keys:M(a=>Object.keys(a[0].o)),values:M(a=>Object.values(a[0].o)),items:M(a=>Object.entries(a[0].o).map(([k,v])=>tup([k,v]))),
+  clear:new Builtin('clear',(a,kw,it)=>{if(a[0].ro)it.raise('TypeError',a[0].ro);for(const k in a[0].o)delete a[0].o[k];return null;}),setdefault:M(a=>{if(!(a[1] in a[0].o))a[0].o[a[1]]=a[2]===undefined?null:a[2];return a[0].o[a[1]];})};
+ // ---------------- modules
+ const MODS={
+  math:it=>{const d=new Map(),f=(n,fn)=>d.set(n,new Builtin(n,fn));d.set('pi',Math.PI);d.set('e',Math.E);d.set('tau',2*Math.PI);d.set('inf',Infinity);d.set('nan',NaN);
+   for(const n of['sin','cos','tan','asin','acos','atan','sinh','cosh','tanh','exp','log2','log10','floor','ceil','trunc','cbrt','expm1','log1p'])f(n,a=>Math[n](a[0]));
+   f('sqrt',a=>{if(a[0]<0)it.raise('ValueError','math domain error');return Math.sqrt(a[0]);});f('log',a=>{if(a[0]<=0)it.raise('ValueError','math domain error');return a[1]?Math.log(a[0])/Math.log(a[1]):Math.log(a[0]);});
+   f('atan2',a=>Math.atan2(a[0],a[1]));f('pow',a=>a[0]**a[1]);f('fabs',a=>Math.abs(a[0]));f('hypot',a=>Math.hypot(...a));f('degrees',a=>a[0]*180/Math.PI);f('radians',a=>a[0]*Math.PI/180);
+   f('gcd',a=>{let[x,y]=a.map(Math.abs);while(y)[x,y]=[y,x%y];return x;});f('factorial',a=>{if(a[0]<0||!Number.isInteger(a[0]))it.raise('ValueError','factorial() only accepts whole numbers 0 or more');let r=1;for(let i=2;i<=a[0];i++)r*=i;return r;});
+   f('isclose',(a,kw)=>Math.abs(a[0]-a[1])<=Math.max((kw.get('rel_tol')??1e-9)*Math.max(Math.abs(a[0]),Math.abs(a[1])),kw.get('abs_tol')??0));f('copysign',a=>Math.sign(a[1])*Math.abs(a[0])||(Object.is(a[1],-0)?-Math.abs(a[0]):Math.abs(a[0])));
+   f('isfinite',a=>Number.isFinite(a[0]));f('isinf',a=>a[0]===Infinity||a[0]===-Infinity);f('isnan',a=>Number.isNaN(a[0]));f('comb',a=>{let r=1;for(let i=1;i<=a[1];i++)r=r*(a[0]-a[1]+i)/i;return Math.round(r);});f('perm',a=>{let r=1;for(let i=0;i<(a[1]??a[0]);i++)r*=a[0]-i;return r;});f('dist',a=>Math.hypot(...[...a[0]].map((x,i)=>x-a[1][i])));f('prod',a=>it.iter(a[0]).reduce((x,y)=>x*y,1));f('fsum',a=>it.iter(a[0]).reduce((x,y)=>x+y,0));
+   return new Module('math',d);},
+  random:it=>{const d=new Map(),f=(n,fn)=>d.set(n,new Builtin(n,fn));f('random',()=>Math.random());f('randint',a=>a[0]+Math.floor(Math.random()*(a[1]-a[0]+1)));f('uniform',a=>a[0]+Math.random()*(a[1]-a[0]));
+   f('randrange',a=>{const[s,e,st]=a.length===1?[0,a[0],1]:[a[0],a[1],a[2]??1];const n=Math.ceil((e-s)/st);if(n<=0)it.raise('ValueError','empty range for randrange()');return s+st*Math.floor(Math.random()*n);});
+   f('choice',a=>{const l=[...it.iter(a[0])];if(!l.length)it.raise('IndexError','Cannot choose from an empty sequence');return l[Math.floor(Math.random()*l.length)];});
+   f('shuffle',a=>{const l=a[0];for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]];}return null;});
+   f('sample',a=>{const l=[...it.iter(a[0])];for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]];}return l.slice(0,a[1]);});f('choices',(a,kw)=>{const l=[...it.iter(a[0])],k=kw.get('k')??1;return Array.from({length:k},()=>l[Math.floor(Math.random()*l.length)]);});
+   f('seed',()=>null);f('gauss',a=>{const u=1-Math.random(),v=Math.random();return(a[0]||0)+(a[1]??1)*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);});
+   return new Module('random',d);},
+  time:it=>{const d=new Map(),f=(n,fn)=>d.set(n,new Builtin(n,fn));f('time',()=>Date.now()/1000);f('monotonic',()=>performance.now()/1000);f('perf_counter',()=>performance.now()/1000);
+   f('sleep',()=>it.raise('RuntimeError',"sleep() would freeze the game: use a Delay or Clock node to wait instead"));f('strftime',a=>{const t=new Date(),p=x=>String(x).padStart(2,'0');return String(a[0]).replace(/%H/g,p(t.getHours())).replace(/%M/g,p(t.getMinutes())).replace(/%S/g,p(t.getSeconds())).replace(/%Y/g,t.getFullYear()).replace(/%m/g,p(t.getMonth()+1)).replace(/%d/g,p(t.getDate()));});return new Module('time',d);},
+  string:()=>{const d=new Map();d.set('ascii_letters','abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');d.set('ascii_lowercase','abcdefghijklmnopqrstuvwxyz');d.set('ascii_uppercase','ABCDEFGHIJKLMNOPQRSTUVWXYZ');d.set('digits','0123456789');d.set('hexdigits','0123456789abcdefABCDEF');d.set('punctuation','!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~');d.set('whitespace',' \t\n\r\x0b\x0c');return new Module('string',d);},
+  json:it=>{const d=new Map(),f=(n,fn)=>d.set(n,new Builtin(n,fn));f('dumps',(a,kw)=>JSON.stringify(toHost(a[0]),null,kw.get('indent')??undefined));f('loads',a=>{try{return fromHost(JSON.parse(a[0]));}catch(e){it.raise('ValueError','invalid JSON: '+e.message);}});return new Module('json',d);},
+ };
+ // ---------------- host <-> python values
+ function fromHost(v,d){d=d||0;if(v===undefined||v===null)return null;if(typeof v==='number'||typeof v==='string'||typeof v==='boolean')return v;if(d>30)return null;if(Array.isArray(v))return v.map(x=>fromHost(x,d+1));if(typeof v==='object'){const o=new Dict();for(const k of Object.keys(v))o.set(k,fromHost(v[k],d+1));return o;}return String(v);}
+ function toHost(v,d){d=d||0;if(v===null||v===undefined)return null;if(typeof v==='number'||typeof v==='string'||typeof v==='boolean')return v;if(d>30)return null;if(Array.isArray(v))return v.map(x=>toHost(x,d+1));if(v instanceof PSet)return v.vals().map(x=>toHost(x,d+1));if(v instanceof Range){const r=[];for(let i=0;i<Math.min(v.len,1e5);i++)r.push(v.at(i));return r;}
+  if(v instanceof Dict){const o={};for(const[k,x]of v.items())o[typeof k==='string'?k:repr(k)]=toHost(x,d+1);return o;}if(v instanceof NS){const o={};for(const k in v.o)o[k]=toHost(v.o[k],d+1);return o;}return repr(v);}
+ // run code: api = {print, globals:{name:value}}  values in globals are already Python values
+ function run(code,api,opt){let prog;try{prog=parse(code);}catch(e){if(e instanceof PyErr)throw Object.assign(Error(e.type+': '+e.msg),{line:e.line});throw e;}
+  const it=new It(api,opt&&opt.limit);
+  try{it.block(prog,it.g);}catch(e){if(e instanceof Exit)return it.steps;
+   if(e instanceof PyErr){const m=e.obj?e.obj.cls.name+(it.str(e.obj)?': '+it.str(e.obj):''):e.type+(e.msg?': '+e.msg:'');throw Object.assign(Error(m),{line:e.line||it.line});}
+   if(e instanceof Fatal)throw Object.assign(Error(e.message),{line:it.line});
+   if(e instanceof RangeError)throw Object.assign(Error('RecursionError: maximum recursion depth exceeded'),{line:it.line});
+   throw Object.assign(Error(e.message||String(e)),{line:it.line});}
+  return it.steps;}
+ return{run,parse,NS,Dict,fromHost,toHost,repr,str:v=>{SI=SI||new It({print(){},globals:{}});return SI.str(v);}};
+})();
+
+/* ======================= v6.17: ONE SCRIPT API FOR EVERY LANGUAGE ======================= */
+// Every language sees the same things: input.a … (read the wires), output.text / output.number / output.o1 … (send values out),
+// print(), clear(), emit(), memory (kept between runs), shared (the board's shared variables) and runs.
+const SLANGS=['Latchscript','Lua','JavaScript','Python'];
+const SLANG={Latchscript:{k:'latch',short:'LS',col:'#ffb020',cm:'#',ext:'.latch'},Lua:{k:'lua',short:'Lua',col:'#3d9bff',cm:'--',ext:'.lua'},JavaScript:{k:'js',short:'JS',col:'#f2d33a',cm:'//',ext:'.js'},Python:{k:'py',short:'Py',col:'#44c479',cm:'#',ext:'.py'}};
+const scLang=n=>SLANG[n&&n.p&&n.p.lang]?n.p.lang:'Latchscript';
+const SC_LIMIT={Latchscript:50000,Lua:3000000,JavaScript:400000,Python:400000};
+// ---- engines that live in their own files are fetched the first time a script needs them
+const VEND={};
+function vendLoad(name){if(VEND[name])return VEND[name];
+ VEND[name]=new Promise((ok,bad)=>{const inl=document.getElementById('vend-'+name);const s=document.createElement('script');
+  if(inl){s.textContent=inl.textContent;document.head.appendChild(s);setTimeout(ok,0);return;}
+  s.src='vendor/'+name+'.js';s.onload=()=>ok();s.onerror=()=>{VEND[name]=null;bad(Error('could not load the '+name+' engine'));};document.head.appendChild(s);});
+ return VEND[name];}
+const langReady=l=>l==='JavaScript'?!!window.acorn:l==='Lua'?!!window.LatchLua:true;
+const langNeed=l=>l==='JavaScript'?vendLoad('acorn'):l==='Lua'?vendLoad('lua'):Promise.resolve();
+// ---- pins of a Script node
+const SC_LET='abcdefgh';
+const scIns=n=>{const k=clamp(((n.p&&n.p.inputs)??2)|0,1,8);return[...SC_LET.slice(0,k).split(''),'t'];};
+const scOuts=n=>{const k=clamp(((n.p&&n.p.outputs)??0)|0,0,8);return['text','number',...Array.from({length:k},(_,i)=>'o'+(i+1))];};
+// a value typed into the inspector for an unwired Any input: "5" means the number 5
+const scTyped=v=>typeof v==='string'&&/^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(v)?parseFloat(v):v;
+// ---- plain host values (what crosses into and out of a script)
+function scPlain(v,d){d=d||0;if(v===undefined)return null;if(v===null||typeof v==='number'||typeof v==='string'||typeof v==='boolean')return typeof v==='number'&&!isFinite(v)?(isNaN(v)?0:v):v;if(d>30)return null;
+ if(Array.isArray(v))return v.slice(0,100000).map(x=>scPlain(x,d+1));if(v instanceof Map){const o={};for(const[k,x]of v)o[String(k)]=scPlain(x,d+1);return o;}if(v instanceof Set)return[...v].map(x=>scPlain(x,d+1));
+ if(typeof v==='object'){const o={};for(const k of Object.keys(v)){if(k==='__proto__'||k==='constructor'||k==='prototype')continue;const x=v[k];if(typeof x==='function'||(x&&x.__get!==undefined&&x.__set!==undefined))continue;o[k]=scPlain(x,d+1);}return o;}return null;}
+const scStr=v=>v===null||v===undefined?'':typeof v==='string'?v:typeof v==='number'?fmtN(v):typeof v==='boolean'?(v?'true':'false'):JSON.stringify(v);
+// What kind of value is this, in words a player understands
+const scKind=v=>v===null||v===undefined?'nothing':typeof v==='number'?'number':typeof v==='string'?(/^#[0-9a-f]{6}$/i.test(v)?'text (a colour)':'text'):typeof v==='boolean'?'on/off':Array.isArray(v)?'list':'table';
+// ---- run one script. io={lang,code,ins:{a,b,t…},pins:[…],outs:[…],text,number,extra:{o1…},memory,shared,runs}
+function scriptExec(io){const lang=io.lang,t0=performance.now();
+ const out={text:io.text||'',number:io.number||0,extra:Object.assign({},io.extra||{})},st={emits:0,cont:false};
+ const write=(s,cont)=>{s=String(s);if(out.text&&!st.cont)out.text+='\n';out.text+=s;st.cont=!!cont;if(out.text.length>200000)out.text=out.text.slice(-200000);};
+ const res={memory:io.memory,shared:io.shared};let steps=0;
+ if(lang==='Lua')steps=scLua(io,out,st,write,res);
+ else if(lang==='JavaScript')steps=scJS(io,out,st,write,res);
+ else if(lang==='Python')steps=scPy(io,out,st,write,res);
+ else steps=scLatch(io,out,st,write,res);
+ return{text:out.text,number:out.number,extra:out.extra,emits:st.emits,memory:res.memory,shared:res.shared,steps,ms:performance.now()-t0};}
+const pinErr=(what,k,list)=>Error(`${what} has no pin called "${k}" (it has: ${list.join(', ')})`);
+function scOutSet(out,k,v,io){if(k==='text'){out.text=scStr(scPlain(v));return;}if(k==='number'){out.number=co(scPlain(v),'num');return;}if(io.outs.includes(k)){out.extra[k]=scPlain(v);return;}throw pinErr('output',k,io.outs);}
+const scOutGet=(out,k)=>k==='text'?out.text:k==='number'?out.number:out.extra[k];
+// ---------- Latchscript
+function scLatch(io,out,st,write,res){const prog=parseScript(io.code);const vars=res.memory&&typeof res.memory==='object'&&!Array.isArray(res.memory)?res.memory:{};
+ const env={vars,ins:io.ins,pins:io.pins,outs:io.outs,runs:io.runs,a:io.ins.a,b:io.ins.b,t:io.ins.t,get txt(){return out.text;},set txt(v){out.text=v;st.cont=false;},get num(){return out.number;},set num(v){out.number=v;},
+  print:s=>write(s),emit:()=>st.emits++,oset:(k,v)=>scOutSet(out,k,v,io),oget:k=>scOutGet(out,k),shared:res.shared};
+ const n=runScript(prog,env,SC_LIMIT.Latchscript);res.memory=vars;return n;}
+// ---------- JavaScript
+function scJS(io,out,st,write,res){if(!window.acorn)throw Object.assign(Error('the JavaScript engine is still loading'),{loading:1});
+ const N=JSX.nat,fmt=a=>a.map(x=>typeof x==='string'?x:JSX.show(x,1)).join(' ');
+ const input=Object.create(null);for(const k of io.pins)input[k]=io.ins[k];
+ const output=Object.create(null);for(const k of io.outs)output[k]=scOutGet(out,k);
+ JSX.hook(input,{get:k=>{if(k in input)return input[k];if(k==='toString')return undefined;throw pinErr('input',k,io.pins);},set:k=>{throw Error('input is read-only: inputs come from wires (try memory.'+k+' or a variable instead)');}});
+ JSX.hook(output,{get:k=>{if(!io.outs.includes(k))throw pinErr('output',k,io.outs);return scOutGet(out,k);},set:(k,v)=>{scOutSet(out,k,v,io);output[k]=scOutGet(out,k);return v;}});
+ const memory=jsIn(res.memory&&typeof res.memory==='object'&&!Array.isArray(res.memory)?res.memory:{}),shared=jsIn(res.shared||{});
+ const api={input,output,memory,shared,runs:io.runs,
+  print:N((...a)=>{write(fmt(a));},'print'),clear:N(()=>{out.text='';st.cont=false;},'clear'),emit:N(()=>{st.emits++;},'emit'),
+  out:N(v=>{out.number=co(scPlain(v),'num');},'out'),write:N((...a)=>{write(fmt(a),true);},'write'),
+  type:N(v=>scKind(scPlain(v)),'type')};
+ for(const k of io.pins)api[k]=io.ins[k];
+ const steps=JSX.run(io.code,api,{limit:SC_LIMIT.JavaScript});
+ res.memory=scPlain(memory);res.shared=scPlain(shared);return steps;}
+function jsIn(v){if(Array.isArray(v))return v.map(jsIn);if(v&&typeof v==='object'){const o=Object.create(null);for(const k of Object.keys(v))o[k]=jsIn(v[k]);return o;}return v;}
+// ---------- Python
+function scPy(io,out,st,write,res){const NS=PYX.NS,fh=PYX.fromHost,th=PYX.toHost;
+ const inObj={};for(const k of io.pins)inObj[k]=fh(io.ins[k]);
+ const input=new NS('input',inObj,{ro:'input is read-only: inputs come from wires (try memory["x"] or a variable instead)',pins:io.pins});
+ const outObj={},init={};for(const k of io.outs){outObj[k]=fh(scOutGet(out,k));init[k]=JSON.stringify(th(outObj[k]));}
+ const output=new NS('output',outObj,{pins:io.outs});
+ // keep output.text and print() in step: print appends to whatever output.text holds right now
+ const sync=()=>{for(const k of io.outs){const v=th(outObj[k]);if(k==='text'||JSON.stringify(v)!==init[k])scOutSet(out,k,v,io);}};
+ const m0=res.memory&&typeof res.memory==='object'&&!Array.isArray(res.memory)?res.memory:{};const memObj={};for(const k in m0)memObj[k]=fh(m0[k]);
+ const shObj={};for(const k in(res.shared||{}))shObj[k]=fh(res.shared[k]);
+ const memory=new NS('memory',memObj),shared=new NS('shared',shObj);
+ const g={input,output,memory,shared,runs:io.runs};for(const k of io.pins)g[k]=inObj[k];
+ const pr=(s,cont)=>{out.text=String(outObj.text??'');write(s,cont);outObj.text=out.text;};
+ const fns={clear:()=>{outObj.text='';st.cont=false;return null;},emit:()=>{st.emits++;return null;},out:a=>{outObj.number=co(th(a[0]),'num');return null;},write:a=>{pr(a.map(x=>PYX.str(x)).join(' '),true);return null;}};
+ const steps=PYX.run(io.code,{print:pr,globals:g,fns},{limit:SC_LIMIT.Python});
+ sync();const mo={};for(const k in memObj)mo[k]=th(memObj[k]);res.memory=mo;const so={};for(const k in shObj)so[k]=th(shObj[k]);res.shared=so;return steps;}
+// ---------- Lua (real Lua 5.3, through the bundled engine)
+const LUA_PRE=`local _in,_pins,_out,_onames,_st=...
+local function _list(t) local r={} for k in pairs(t) do r[#r+1]=k end table.sort(r) return table.concat(r,", ") end
+local _show
+_show=function(v,d) d=d or 0 local t=type(v)
+ if t=="string" then return d>0 and string.format("%q",v) or v end
+ if t~="table" then return tostring(v) end
+ if d>3 then return "{...}" end
+ local n,parts=#v,{}
+ for i=1,n do parts[#parts+1]=_show(v[i],d+1) end
+ local keys={} for k in pairs(v) do if not(math.type(k)=="integer" and k>=1 and k<=n) then keys[#keys+1]=k end end
+ table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
+ for _,k in ipairs(keys) do parts[#parts+1]=(type(k)=="string" and k:match("^[%a_][%w_]*$") and k or "["..tostring(k).."]").."=".._show(v[k],d+1) end
+ return "{"..table.concat(parts,", ").."}" end
+input=setmetatable({},{__index=function(_,k) if _pins[k] then return _in[k] end error('input has no pin called "'..tostring(k)..'" (it has: '.._st.pinlist..')',2) end,
+ __newindex=function(_,k) error("input is read-only: inputs come from wires (try memory."..tostring(k).." instead)",2) end,__pairs=function() return next,_in,nil end})
+output=setmetatable({},{__index=function(_,k) if _onames[k] then return _out[k] end error('output has no pin called "'..tostring(k)..'" (it has: '.._st.outlist..')',2) end,
+ __newindex=function(_,k,v) if not _onames[k] then error('output has no pin called "'..tostring(k)..'" (it has: '.._st.outlist..')',2) end _out[k]=v end,__pairs=function() return next,_out,nil end})
+function print(...) local n=select("#",...) local p={} for i=1,n do p[i]=_show((select(i,...))) end local s=table.concat(p," ")
+ local cur=_out.text if cur==nil then cur="" end cur=tostring(cur)
+ if cur~="" and not _st.cont then cur=cur.."\\n" end _out.text=cur..s _st.cont=false end
+function write(...) print(...) _st.cont=true end
+function clear() _out.text="" _st.cont=false end
+function emit() _st.emits=_st.emits+1 end
+function out(v) _out.number=v end
+show=_show
+for k,v in pairs(_in) do _ENV[k]=v end
+`;
+function scLua(io,out,st,write,res){if(!window.LatchLua)throw Object.assign(Error('the Lua engine is still loading'),{loading:1});
+ const{lua,lauxlib,core,libs}=LatchLua,ls=core.to_luastring,L=lauxlib.luaL_newstate();
+ try{for(const k of['base','string','table','math','utf8']){lauxlib.luaL_requiref(L,ls(k==='base'?'_G':k),libs[k],1);lua.lua_pop(L,1);}
+  for(const k of['dofile','loadfile','require','collectgarbage'])luaSet(L,k,null);
+  // a small, safe os library
+  lua.lua_newtable(L);const fn=(nm,f)=>{lua.lua_pushjsfunction(L,f);lua.lua_setfield(L,-2,ls(nm));};
+  fn('time',L2=>{lua.lua_pushinteger(L2,Math.floor(Date.now()/1000));return 1;});fn('clock',L2=>{lua.lua_pushnumber(L2,performance.now()/1000);return 1;});
+  fn('date',L2=>{const f=lua.lua_isstring(L2,1)?lua.lua_tojsstring(L2,1):'%c',d=new Date(),p=x=>String(x).padStart(2,'0');lua.lua_pushstring(L2,ls(f.replace(/%H/g,p(d.getHours())).replace(/%M/g,p(d.getMinutes())).replace(/%S/g,p(d.getSeconds())).replace(/%Y/g,d.getFullYear()).replace(/%m/g,p(d.getMonth()+1)).replace(/%d/g,p(d.getDate())).replace(/%c/g,d.toLocaleString())));return 1;});
+  lua.lua_setglobal(L,ls('os'));
+  luaSet(L,'memory',res.memory&&typeof res.memory==='object'&&!Array.isArray(res.memory)?res.memory:{});luaSet(L,'shared',res.shared||{});luaSet(L,'runs',io.runs);
+  let n=0;const lim=SC_LIMIT.Lua/1000;lua.lua_sethook(L,(L2)=>{if(++n>lim)lauxlib.luaL_error(L2,ls('step limit hit (endless loop?)'));},lua.LUA_MASKCOUNT,1000);
+  // run the prelude with the pin tables, then the player's code
+  if(lauxlib.luaL_loadbuffer(L,ls(LUA_PRE),null,ls('=prelude'))!==0)throw Error(lua.lua_tojsstring(L,-1));
+  const ins={};for(const k of io.pins)ins[k]=io.ins[k];luaPush(L,ins);luaPush(L,Object.fromEntries(io.pins.map(k=>[k,true])));
+  const o0={};for(const k of io.outs)o0[k]=scOutGet(out,k);luaPush(L,o0);luaPush(L,Object.fromEntries(io.outs.map(k=>[k,true])));
+  luaPush(L,{emits:0,cont:false,pinlist:io.pins.join(', '),outlist:io.outs.join(', ')});
+  lua.lua_pushvalue(L,-3);lua.lua_setglobal(L,ls('_OUT'));lua.lua_pushvalue(L,-1);lua.lua_setglobal(L,ls('_ST'));
+  if(lua.lua_pcall(L,5,0,0)!==0)throw Error(lua.lua_tojsstring(L,-1));
+  // keep the state flag for write() continuation
+  lua.lua_getglobal(L,ls('_ST'));lua.lua_pushboolean(L,st.cont);lua.lua_setfield(L,-2,ls('cont'));lua.lua_pop(L,1);
+  if(lauxlib.luaL_loadbuffer(L,ls(io.code),null,ls('=script'))!==0)throw luaErr(lua.lua_tojsstring(L,-1));
+  if(lua.lua_pcall(L,0,0,0)!==0){const v=lua.lua_isstring(L,-1)?lua.lua_tojsstring(L,-1):'error: '+JSON.stringify(luaRead(L,-1,0));throw luaErr(v);}
+  lua.lua_getglobal(L,ls('_OUT'));const o=luaRead(L,-1,0)||{};lua.lua_pop(L,1);
+  for(const k of io.outs)if(k in o)scOutSet(out,k,o[k],io);
+  lua.lua_getglobal(L,ls('_ST'));const s=luaRead(L,-1,0)||{};lua.lua_pop(L,1);st.emits+=s.emits|0;st.cont=!!s.cont;
+  lua.lua_getglobal(L,ls('memory'));res.memory=luaRead(L,-1,0)||{};lua.lua_pop(L,1);
+  lua.lua_getglobal(L,ls('shared'));res.shared=luaRead(L,-1,0)||{};lua.lua_pop(L,1);
+  return n*1000;}finally{try{lua.lua_close(L);}catch(e){}}}
+function luaErr(m){const x=/^(?:script):(\d+): ([\s\S]*)$/.exec(m);if(x)return Object.assign(Error(x[2]),{line:+x[1]});return Error(m.replace(/^prelude:\d+: /,''));}
+function luaSet(L,k,v){luaPush(L,v);LatchLua.lua.lua_setglobal(L,LatchLua.core.to_luastring(k));}
+function luaPush(L,v,d){const{lua,core}=LatchLua;d=d||0;
+ if(v===null||v===undefined)lua.lua_pushnil(L);else if(typeof v==='boolean')lua.lua_pushboolean(L,v);
+ else if(typeof v==='number'){if(Number.isInteger(v)&&Math.abs(v)<2**53)lua.lua_pushinteger(L,v);else lua.lua_pushnumber(L,v);}
+ else if(typeof v==='string')lua.lua_pushstring(L,core.to_luastring(v));
+ else if(Array.isArray(v)){lua.lua_createtable(L,v.length,0);if(d<30)v.forEach((x,i)=>{luaPush(L,x,d+1);lua.lua_rawseti(L,-2,i+1);});}
+ else if(typeof v==='object'){lua.lua_newtable(L);if(d<30)for(const k of Object.keys(v)){luaPush(L,v[k],d+1);lua.lua_setfield(L,-2,core.to_luastring(k));}}
+ else lua.lua_pushnil(L);}
+function luaRead(L,idx,d){const{lua}=LatchLua;const t=lua.lua_type(L,idx);
+ switch(t){case lua.LUA_TNIL:return null;case lua.LUA_TBOOLEAN:return lua.lua_toboolean(L,idx);case lua.LUA_TNUMBER:return lua.lua_tonumber(L,idx);case lua.LUA_TSTRING:return lua.lua_tojsstring(L,idx);
+  case lua.LUA_TTABLE:{if(d>30)return null;idx=lua.lua_absindex(L,idx);const arr=[],obj={};let isArr=true,n=0;lua.lua_pushnil(L);
+   while(lua.lua_next(L,idx)!==0){const kt=lua.lua_type(L,-2);let k;if(kt===lua.LUA_TNUMBER){k=lua.lua_tonumber(L,-2);}else if(kt===lua.LUA_TSTRING){k=lua.lua_tojsstring(L,-2);isArr=false;}else{lua.lua_pop(L,1);continue;}
+    const v=luaRead(L,-1,d+1);lua.lua_pop(L,1);if(typeof k==='number'&&Number.isInteger(k)&&k>=1){arr[k-1]=v;n++;}else{isArr=false;}obj[String(k)]=v;if(n>100000)break;}
+   if(isArr&&n===arr.length&&n>0)return arr;if(isArr&&n===0)return{};return obj;}
+  default:return null;}}
+// ---------- the Script node runs here
+function scriptRun(c){const r=c.r,n=c.n,st=c.st,lang=scLang(n);st.vars=st.vars||{};
+ if(!langReady(lang)){if(!st.wait){st.wait=1;st.err='';st.txt=(st.txt?st.txt+'\n':'')+'(loading the '+lang+' engine…)';bump();
+   langNeed(lang).then(()=>{st.wait=0;st.txt=String(st.txt||'').replace(/\n?\(loading the [^)]*\)$/,'');let live=false;if(root)root.each(x=>{if(x===r)live=true;});if(live&&r.d.on&&r.d.on.run)r.d.on.run(mkc(r));}).catch(e=>{st.wait=0;st.err=e.message;bump();});}return;}
+ st.runs=(st.runs|0)+1;const pins=scIns(n),outs=scOuts(n),ins={};
+ for(const k of pins){let v=c.get(k);if(!c.wired(k)&&k!=='t')v=scTyped(v);ins[k]=v;}
+ const shared=scPlain(W.vars)||{};const before=JSON.stringify(shared);
+ let r2=null;try{r2=scriptExec({lang,code:c.get('code'),ins,pins,outs,text:st.txt||'',number:st.num||0,extra:st.x||{},memory:st.vars,shared,runs:st.runs});st.err='';st.eline=0;}
+ catch(e){st.err=(e.line?'line '+e.line+': ':'')+e.message;st.eline=e.line||0;}
+ if(r2){st.txt=r2.text;st.num=r2.number;st.x=r2.extra;st.vars=r2.memory||{};st.ms=r2.ms;st.steps=r2.steps;
+  if(JSON.stringify(r2.shared)!==before)for(const k of Object.keys(r2.shared||{}))if(JSON.stringify(r2.shared[k])!==JSON.stringify(shared[k]))setVar(k,r2.shared[k]);}
+ bump();if(typeof scEdPing==='function')scEdPing(n.id);
+ if(r2)for(let k=0;k<r2.emits&&k<100;k++)c.fire('emit');if(!st.err)c.fire('done');}
+
+/*</617a>*/
 /* ======================= NODE LIBRARY ======================= */
 const CATS={ev:'Events & timing',game:'Game kit',world:'World',motion:'Motion',logic:'Logic',adv:'Advanced logic',cpu:'CPU kit',math:'Math',text:'Text',data:'Variables & memory',color:'Colour',ui:'UI',dev:'Devices',comp:'Computer',chip:'Chips',misc:'Notes'};
 const D={};
@@ -1095,13 +2058,17 @@ def('UICON',{n:'UI Console',cat:'ui',ins:[...UIC,...XY(10,10),['w','num',300],['
  ui:{make:()=>{const e=document.createElement('div');e.className='u-con';return e;},upd:(c,e,P)=>{place(c,e,P);sty(e,'color',c.get('color'));if(c.st.d||e._n===undefined){c.st.d=0;e._n=1;e.textContent=(c.st.l||[]).join('\n');e.scrollTop=e.scrollHeight;}}}});
 
 // ---------- computer
-def('SCRIPT',{n:'Script',cat:'comp',w:250,ins:[['run','trig'],['reset','trig'],['a','num'],['b','num'],['t','text'],['code','text','clear\nprint "Hello World!"\nprint "a + b = " + (a + b)\nout a + b',{a:1}]],
- outs:[['out','text'],['num','num'],['emit','trig'],['done','trig'],['error','bool'],['errText','text',undefined,{l:'Error text'}]],x:{h:118,html:n=>`<div class="codep">${hl(n.p.code??D.SCRIPT.ins[5].d)}</div>`},
- desc:'Runs a small script each time Run fires. See Help for the commands.',
- on:{run:c=>{const st=c.st;st.vars=st.vars||{};st.runs=(st.runs|0)+1;const src=c.get('code');let em=0;
-   try{if(st.src!==src){st.prog=parseScript(src);st.src=src;}const env={vars:st.vars,a:c.get('a'),b:c.get('b'),t:c.get('t'),runs:st.runs,txt:st.txt||'',num:st.num||0,emit:()=>em++};runScript(st.prog,env);st.txt=env.txt;st.num=env.num;st.err='';}catch(e){st.err=e.message;st.src=null;}
-   bump();for(let k=0;k<em&&k<100;k++)c.fire('emit');if(!st.err)c.fire('done');},reset:c=>{c.st.vars={};c.st.txt='';c.st.num=0;c.st.err='';c.st.runs=0;}},
- val:{out:c=>c.st.txt||'',num:c=>c.st.num||0,error:c=>!!c.st.err,errText:c=>c.st.err||''}});
+const SC_INH=k=>k==='t'?'Text input. In your script: input.t (or just t).':'Value input: a number, text or on/off. In your script: input.'+k+' (or just '+k+').';
+const SC_OUTS=n=>norm([['out','text',undefined,{l:'Text',h:'output.text: what print() wrote, or what you set output.text to.'}],['num','num',undefined,{l:'Number',h:'output.number: set it with output.number = 5 (or out(5)).'}],
+ ...scOuts(n).slice(2).map(k=>[k,'any',undefined,{l:'Out '+k.slice(1),h:'output.'+k+': set it with output.'+k+' = value.'}]),['emit','trig',undefined,{h:'Fires once for every emit() in your script.'}],['done','trig',undefined,{h:'Fires after every run that finished without an error.'}],['error','bool',undefined,{h:'On when the last run hit an error.'}],['errText','text',undefined,{l:'Error text',h:'What went wrong, and on which line.'}]]);
+def('SCRIPT',{n:'Script',cat:'comp',w:270,ins:[['run','trig',undefined,{h:'Fire it to run the script once.'}],['reset','trig',undefined,{h:'Clears memory, the outputs and the run count.'}],['a','any',0,{h:SC_INH('a')}],['b','any',0,{h:SC_INH('b')}],['t','text','',{h:SC_INH('t')}],['code','text','clear\nprint "Hello World!"\nprint "a + b = " + (a + b)\nout a + b',{a:1,l:'Code'}]],
+ cfg:[['lang','text','Latchscript',opt(...SLANGS),{l:'Language',h:'Which language the code is written in: Latchscript, Lua, JavaScript or Python.'}],['inputs','num',2,{l:'Value inputs',h:'How many value inputs (1 to 8): a, b, c … h. There is always a text input t as well.'}],['outputs','num',0,{l:'Extra outputs',h:'Extra outputs o1 to o8 (0 to 8). Set them in code with output.o1 = value.'}]],
+ io:n=>({ins:norm([['run','trig',undefined,{h:'Fire it to run the script once.'}],['reset','trig',undefined,{h:'Clears memory, the outputs and the run count.'}],...scIns(n).filter(k=>k!=='t').map(k=>[k,'any',0,{h:SC_INH(k)}]),['t','text','',{h:SC_INH('t')}],['code','text',D.SCRIPT?D.SCRIPT.ins[5].d:'',{a:1,l:'Code'}]]),outs:SC_OUTS(n)}),
+ outs:[['out','text',undefined,{l:'Text'}],['num','num',undefined,{l:'Number'}],['emit','trig'],['done','trig'],['error','bool'],['errText','text',undefined,{l:'Error text'}]],
+ x:{h:150,html:n=>{const l=scLang(n),code=String(n.p.code??D.SCRIPT.ins[5].d),lines=code.split('\n').length;return`<div class="scbar"><b class="sclang" style="--lc:${SLANG[l].col}">${l}</b><span>${lines} line${lines===1?'':'s'}</span><button class="scopen" data-scopen title="Open the code editor">⤢ Edit code</button></div><div class="codep l-${SLANG[l].k}" title="Double-click to open the code editor">${hl(code,l)}</div>`;}},
+ desc:'Runs a small program each time Run fires, in Latchscript, Lua, JavaScript or Python. Read wires with input.a, input.b, input.t; send values out with print(), output.number, output.o1 and emit(). Open the code editor for line numbers, suggestions and the full Script guide.',
+ on:{run:c=>scriptRun(c),reset:c=>{c.st.vars={};c.st.txt='';c.st.num=0;c.st.x={};c.st.err='';c.st.eline=0;c.st.runs=0;}},
+ val:{out:c=>c.st.txt||'',num:c=>c.st.num||0,error:c=>!!c.st.err,errText:c=>c.st.err||'',...Object.fromEntries([1,2,3,4,5,6,7,8].map(i=>['o'+i,c=>{const v=(c.st.x||{})['o'+i];return v===undefined||v===null?0:typeof v==='object'?JSON.stringify(v):v;}]))}});
 let AC=null;
 def('BEEP',{n:'Beeper',cat:'comp',w:140,ins:[['play','trig'],['freq','num',440,{l:'Pitch (Hz)'}],['ms','num',150,{l:'Length (ms)'}],['volume','num',0.2],['wave','text','square',opt('sine','square','sawtooth','triangle')]],outs:[['played','trig']],desc:'Plays a tone.',
  on:{play:c=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=c.get('wave');o.frequency.value=clamp(c.get('freq'),20,20000);g.gain.value=clamp(c.get('volume'),0,1);o.connect(g).connect(AC.destination);const t=AC.currentTime;o.start(t);g.gain.setValueAtTime(g.gain.value,t+Math.max(.01,c.get('ms')/1000)-.01);g.gain.linearRampToValueAtTime(0,t+Math.max(.01,c.get('ms')/1000));o.stop(t+Math.max(.01,c.get('ms')/1000)+.02);}catch(e){}c.fire('played');}}});
@@ -1993,7 +2960,7 @@ const EX={
  lesson6:{learn:1,name:'Lesson 6 · Scripts and disks',make(){return lessonMk('Lesson 6 · Scripts and disks','#ff5fa8',(row,N,L,T)=>{
   row('LESSON 6: SCRIPTS AND DISKS\n\nThe Script node runs a few lines of code every time its Run input fires.\n\nPress FIRE on Roll! The script picks a number from 1 to 6, prints a message and outputs the number.',520,y=>{const go=N('PULSE',280,y,{},'Roll!'),sc=N('SCRIPT',500,y,{code:LIBSEED_DICE},'Dice script'),tm=N('TERM',820,y,{},'Screen'),sg=N('SEG7',820,y+380,{digits:1,size:56,color:'#9b7bff'},'Dice');
    sc.p.disk={t:'Dice Roller',a:'Latchwork',c:'#9b7bff',h:diskHash(LIBSEED_DICE)};L(go,'go',sc,'run');L(go,'go',tm,'clear');L(sc,'out',tm,'value');L(sc,'done',tm,'printText');L(sc,'num',sg,'value');});
-  row('THE SCRIPT LANGUAGE\n\nprint "text" shows text\nclear empties the text\nout 5 sets the Num output\nemit fires the Emit output\nx = 3 makes a variable\nif … else … end\nrepeat 3 … end\nrand(6) is a random number 0 to 5\n\nInputs a, b and t can be used as names.',0);
+  row('FOUR LANGUAGES\n\nScripts can be written in Latchscript, Lua, JavaScript or Python. Pick one in the inspector or at the top of the code editor.\n\nRead inputs with input.a, input.b, input.t. Send results with print(...), output.text, output.number and emit().\n\nPress ⤢ Edit code for the full editor with line numbers and suggestions. Its Guide button opens the full Script guide with examples you can run.',0);
   row('DISKS\n\nThe strip under the Script node is a disk drive. It holds the Dice Roller disk.\n\nClick the drive to eject it, insert a different disk, or save your own script as a disk.\n\nOpen Library at the top to find disks other makers shared, and to share yours. Program ROMs take disks too.',0);
   row('TRY IT YOURSELF\n\n1. Click the drive and insert the Coin Flip disk (save it from the Library first).\n2. Edit the script: change rand(6) to rand(20) for a 20-sided die.\n3. Save it as your own disk, then upload it in the Library.',0);});}},
  blank:{name:'Empty board',make(){return{v:2,name:'Untitled',g:{nodes:[],wires:[]},chips:{},disp:{bg:'#050809'}};}}};
@@ -2601,7 +3568,8 @@ $('#bHelp').onclick=()=>modal(`<h2>How it works</h2><div class="rw" style="margi
 <p><b>Every property is a socket.</b> Set it in the Inspector, or wire something into it to drive it live. A button's colour, a clock's interval, a label's text: all wireable.</p>
 <p><b>The Display</b> shows every UI node. Wire UI nodes into a UI Composer's Panel to group them, and set its layout to row, column or grid. Turn on Keys to send the keyboard to On Key nodes.</p>
 <p><b>Chips.</b> Select nodes and press Make chip. Wires crossing the selection become the chip's sockets. Open a chip to edit it; add Chip Input and Chip Output nodes to give it more sockets. Chips can hold chips, so you can build adders, registers, a CPU.</p>
-<p><b>Script commands:</b> print "text", clear, out number, emit (fires Emit), store name = value (writes a shared variable), x = value, if … else … end, repeat n … end (i counts), while … end. Reads a, b, t, runs and any shared variable. Functions: len, str, num, rand, chr, code, upper, lower, min, max, abs, floor, round, sqrt, time.</p>
+<p><b>Script languages:</b> the Script node runs Latchscript, Lua, JavaScript or Python. Every language reads <code>input.a</code>, <code>input.b</code>, <code>input.t</code> and writes <code>output.text</code>, <code>output.number</code>, <code>output.o1</code>…, with <code>print()</code>, <code>clear()</code> and <code>emit()</code>. Press ⤢ Edit code on the node for the full editor, and <a href="#" data-sgopen>open the Script guide</a> for everything with runnable examples.</p>
+<p><b>Latchscript commands:</b> print "text", clear, out number, emit (fires Emit), store name = value (writes a shared variable), x = value, if … else … end, repeat n … end (i counts), while … end. Reads a, b, t, runs and any shared variable. Functions: len, str, num, rand, chr, code, upper, lower, min, max, abs, floor, round, sqrt, time.</p>
 <div class="rw"><button class="hb on" data-close>Close</button></div>`);
 $('#hU').onclick=undo;$('#hR').onclick=redo;$('#hD').onclick=delSel;$('#hF').onclick=fit;$('#hZi').onclick=()=>zoomAt(1.2);$('#hZo').onclick=()=>zoomAt(1/1.2);$('#hC').onclick=makeChip;
 $('#top').addEventListener('click',e=>{if(e.target.id==='cBack')closeChip();});
@@ -3972,11 +4940,11 @@ const LIBSEED_DICE='clear\nr = rand(6) + 1\nprint "You rolled a " + r + "!"\nif 
 function libDl(name,text){const b=new Blob([text],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 const fileSafe=s=>String(s||'untitled').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'untitled';
 function libPickFile(cb){const i=document.createElement('input');i.type='file';i.accept='.lwdisk,.lwproj,.json,.txt';i.onchange=()=>{const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>cb(String(r.result),f.name);r.readAsText(f);};i.click();}
-function diskParse(text){const j=JSON.parse(text);if(!j||j.fmt!=='latchwork-disk'||!DTYPE[j.dtype]||typeof j.code!=='string')throw Error('not a disk');return{dtype:j.dtype,title:String(j.title||'Untitled disk').slice(0,60),author:String(j.author||'Unknown maker').slice(0,40),desc:String(j.desc||'').slice(0,600),color:/^#[0-9a-f]{6}$/i.test(j.color)?j.color:'#3d9bff',code:j.code.slice(0,20000)};}
-const diskFile=d=>JSON.stringify({fmt:'latchwork-disk',v:1,dtype:d.dtype,title:d.title,author:d.author,desc:d.desc||'',color:d.color,code:d.code},null,1);
+function diskParse(text){const j=JSON.parse(text);if(!j||j.fmt!=='latchwork-disk'||!DTYPE[j.dtype]||typeof j.code!=='string')throw Error('not a disk');return{dtype:j.dtype,title:String(j.title||'Untitled disk').slice(0,60),author:String(j.author||'Unknown maker').slice(0,40),desc:String(j.desc||'').slice(0,600),color:/^#[0-9a-f]{6}$/i.test(j.color)?j.color:'#3d9bff',code:j.code.slice(0,20000),lang:SLANGS.includes(j.lang)?j.lang:'Latchscript'};}
+const diskFile=d=>JSON.stringify({fmt:'latchwork-disk',v:1,dtype:d.dtype,lang:d.dtype==='script'?(d.lang||'Latchscript'):undefined,title:d.title,author:d.author,desc:d.desc||'',color:d.color,code:d.code},null,1);
 
 // ---- the floppy picture ----
-function diskSVG(d,big){const c=d.color||'#3d9bff',lab=esc(String(d.title||'').slice(0,big?26:20)),au=esc(String(d.author||'').slice(0,22)),t=d.dtype==='sf8'?'SF-8':'SCRIPT';
+function diskSVG(d,big){const c=d.color||'#3d9bff',lab=esc(String(d.title||'').slice(0,big?26:20)),au=esc(String(d.author||'').slice(0,22)),t=d.dtype==='sf8'?'SF-8':({Lua:'LUA',JavaScript:'JS',Python:'PYTHON'}[d.lang]||'SCRIPT');
  return`<svg class="flop" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="fg${big?1:0}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs>
  <path d="M8 4h96l12 12v96a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="${c}"/><path d="M8 4h96l12 12v96a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="url(#fg${big?1:0})"/>
  <rect x="30" y="4" width="56" height="34" rx="2" fill="#c9ced6"/><rect x="34" y="4" width="48" height="30" fill="#aeb4bd"/><rect x="64" y="9" width="11" height="21" rx="1.5" fill="#3b4048"/>
@@ -4003,7 +4971,7 @@ const LIBK='latchwork-library-v1';let LIBS=null;
 const libNow=()=>Date.now(),DAY=864e5;
 function libSeed(S){const t=libNow(),it=(o)=>S.items.push(Object.assign({likes:0,downloads:0,tags:[],desc:'',seed:1},o));
  const sf=(id,title,author,desc,code,color,likes,dls,age,tags)=>it({id,kind:'disk',dtype:'sf8',title,author,desc,code,color,likes,downloads:dls,created:t-age*DAY,tags:['SF-8',...tags]});
- const sc=(id,title,author,desc,code,color,likes,dls,age,tags)=>it({id,kind:'disk',dtype:'script',title,author,desc,code,color,likes,downloads:dls,created:t-age*DAY,tags:['Script',...tags]});
+ const sc=(id,title,author,desc,code,color,likes,dls,age,tags,lang='Latchscript')=>it({id,kind:'disk',dtype:'script',lang,title,author,desc,code,color,likes,downloads:dls,created:t-age*DAY,tags:['Script',...(lang!=='Latchscript'?[lang]:[]),...tags]});
  const pj=(id,title,author,desc,ref,likes,dls,age,tags)=>it({id,kind:'project',title,author,desc,ref,likes,downloads:dls,created:t-age*DAY,tags});
  sf('d-fib','Fibonacci','pixel_pete','Prints the Fibonacci numbers until they no longer fit in 8 bits. A classic first program.',SF8EX.fib.s,'#ffb020',41,128,9,['maths','classic']);
  sf('d-hello','Hello, World!','sf8_club','The very first program everyone writes. Prints HELLO, WORLD! one letter at a time.',SF8EX.hello.s,'#44c479',37,203,12,['beginner','text']);
@@ -4016,6 +4984,9 @@ function libSeed(S){const t=libNow(),it=(o)=>S.items.push(Object.assign({likes:0
  sc('d-coin','Coin Flip','lucky_lou','Heads or tails? Outputs 1 for heads and 0 for tails.','clear\nif rand(2) == 0\n  print "Heads!"\n  out 1\nelse\n  print "Tails!"\n  out 0\nend','#ffb020',19,77,7,['games','random']);
  sc('d-fizz','FizzBuzz Counter','bitflipper','Each run counts one higher. Multiples of 3 say Fizz, multiples of 5 say Buzz, and both say FizzBuzz.','clear\nn = runs\nif n % 15 == 0\n  print "FizzBuzz"\nelse\n  if n % 3 == 0\n    print "Fizz"\n  else\n    if n % 5 == 0\n      print "Buzz"\n    else\n      print n\n    end\n  end\nend\nout n','#44c479',24,58,5,['maths','classic']);
  sc('d-rocket','Rocket Launch','rocketfuel','Wire a Clock into Run. Counts down from 10, then prints LIFTOFF and fires Emit once. Press Reset on the Script to try again.','clear\nleft = 10 - runs\nif left > 0\n  print "T-minus " + left\nelse\n  if left == 0\n    print "LIFTOFF!"\n    emit\n  else\n    print "In orbit"\n  end\nend\nout max(left, 0)','#ff5b23',29,66,3,['games','timers']);
+ sc("d-luamood","Mood Lamp (Lua)","moonbeam","Wire a Slider into a (0 to 100). Picks a colour for a Lamp from cool blue to hot red and names the mood. Written in Lua.","-- input.a: 0 to 100\nlocal moods = {\n  {20, \"#3d9bff\", \"calm\"},\n  {50, \"#44c479\", \"happy\"},\n  {80, \"#ffb020\", \"excited\"},\n  {101, \"#ff4d4d\", \"furious\"},\n}\nfor _, m in ipairs(moods) do\n  if input.a < m[1] then\n    output.text = m[2]\n    output.o1 = m[3]\n    break\n  end\nend\noutput.number = input.a","#3d9bff",22,64,4,["colour", "lamp"],"Lua");
+ sc("d-jsdice","Dice Pool (JavaScript)","js_jules","Rolls input.a dice (default 3), lists every roll, and outputs the total. Emits when you roll all sixes. Written in JavaScript.","// input.a: how many dice to roll\nconst count = Math.max(1, Math.min(10, Number(input.a) || 3));\nconst rolls = Array.from({ length: count }, () => Math.floor(Math.random() * 6) + 1);\nconst total = rolls.reduce((s, r) => s + r, 0);\nclear();\nprint(`Rolled ${rolls.join(\" + \")} = ${total}`);\noutput.number = total;\nif (rolls.every(r => r === 6)) emit();","#f2d33a",28,91,3,["games", "random"],"JavaScript");
+ sc("d-pystats","Running Stats (Python)","py_pat","Wire a sensor or Slider into a and a Clock into Run. Keeps the last 10 readings and prints the min, max and average. Written in Python.","# input.a: a new reading each run\nreadings = memory.get(\"r\") or []\nreadings.append(input.a)\nreadings = readings[-10:]\nmemory[\"r\"] = readings\n\navg = sum(readings) / len(readings)\nclear()\nprint(f\"Readings: {len(readings)}\")\nprint(f\"Min {min(readings)}  Max {max(readings)}\")\nprint(f\"Average {avg:.1f}\")\noutput.number = round(avg, 1)","#44c479",31,110,2,["maths", "sensors"],"Python");
  sc('d-code','Secret Code Checker','vault_rat','Feed a number into input a. If it matches 4217 the script prints ACCESS GRANTED and fires Emit, so you can wire Emit to a door.','clear\nif a == 4217\n  print "ACCESS GRANTED"\n  emit\n  out 1\nelse\n  print "WRONG CODE"\n  out 0\nend','#2a2f3a',21,49,8,['security','doors']);
  sc('d-fortune','Fortune Teller','madame_ohm','Ask it a yes or no question, then press Run.','clear\nf = rand(6)\nif f == 0\n  print "It is certain."\nend\nif f == 1\n  print "Ask again later."\nend\nif f == 2\n  print "The wires say yes."\nend\nif f == 3\n  print "Very doubtful."\nend\nif f == 4\n  print "Signs point to yes."\nend\nif f == 5\n  print "My circuits say no."\nend\nout f','#ff5fa8',17,38,1,['games','random']);
  sc('d-avg','Running Average','dataduck','Each run adds input a to a total and prints the average so far. Handy with sensors.','if runs == 1\n  total = 0\nend\ntotal = total + a\navg = total / runs\nclear\nprint "Average: " + round(avg * 10) / 10\nout avg','#00c2a8',9,21,11,['maths','sensors']);
@@ -4036,17 +5007,18 @@ function libSeed(S){const t=libNow(),it=(o)=>S.items.push(Object.assign({likes:0
  C('d-code','vault_rat','Change 4217 to your own code, obviously.',25);}
 function libLoad(){if(LIBS)return LIBS;try{LIBS=JSON.parse(localStorage.getItem(LIBK));}catch(e){}
  if(!LIBS||!Array.isArray(LIBS.items))LIBS={items:[],comments:{},liked:{},reports:{},storage:[],v:1};
- if(!LIBS.seeded){libSeed(LIBS);LIBS.seeded=1;libSave();}return LIBS;}
+ if(!LIBS.seeded){libSeed(LIBS);LIBS.seeded=2;libSave();}
+ else if(LIBS.seeded<2){const T={items:[]};libSeed(T);const have=new Set(LIBS.items.map(x=>x.id));for(const x of T.items)if(!have.has(x.id))LIBS.items.push(x);LIBS.seeded=2;libSave();}return LIBS;}
 function libSave(){try{localStorage.setItem(LIBK,JSON.stringify(LIBS));return true;}catch(e){libToast('Storage on this device is full. Remove something from Storage and try again.');return false;}}
 const libLag=v=>new Promise(r=>setTimeout(()=>r(v),90+Math.random()*240));
-function libPayload(it){if(it.kind==='project'){if(it.ref&&EX[it.ref])return EX[it.ref].make();return clone(it.project);}return{dtype:it.dtype,title:it.title,author:it.author,desc:it.desc,color:it.color,code:it.code};}
+function libPayload(it){if(it.kind==='project'){if(it.ref&&EX[it.ref])return EX[it.ref].make();return clone(it.project);}return{dtype:it.dtype,lang:it.lang,title:it.title,author:it.author,desc:it.desc,color:it.color,code:it.code};}
 const LibAPI={
  async list(o={}){const S=libLoad();let a=S.items.filter(x=>!S.reports[x.id]&&(!o.kind||x.kind===o.kind));
   if(o.tag)a=a.filter(x=>(x.tags||[]).includes(o.tag));if(o.q){const q=o.q.toLowerCase();a=a.filter(x=>(x.title+' '+x.author+' '+x.desc+' '+(x.tags||[]).join(' ')).toLowerCase().includes(q));}
   const lk=x=>x.likes+(S.liked[x.id]?1:0),sorts={popular:(p,q)=>lk(q)*3+q.downloads-(lk(p)*3+p.downloads),new:(p,q)=>q.created-p.created,downloads:(p,q)=>q.downloads-p.downloads,liked:(p,q)=>lk(q)-lk(p)};
   a.sort(sorts[o.sort]||sorts.popular);return libLag(a.map(x=>libView(x)));},
  async get(id){const S=libLoad(),x=S.items.find(i=>i.id===id);return libLag(x?libView(x):null);},
- async upload(o){const S=libLoad();const x={id:'u-'+uid(),kind:o.kind,dtype:o.dtype,title:o.title,author:libMe(),desc:o.desc,tags:o.tags,color:o.color,code:o.code,project:o.project,likes:0,downloads:0,created:libNow(),mine:1};
+ async upload(o){const S=libLoad();const x={id:'u-'+uid(),kind:o.kind,dtype:o.dtype,title:o.title,author:libMe(),desc:o.desc,tags:o.tags,color:o.color,code:o.code,lang:o.lang,project:o.project,likes:0,downloads:0,created:libNow(),mine:1};
   S.items.push(x);if(!libSave()){S.items.pop();throw Error('full');}return libLag(libView(x));},
  async remove(id){const S=libLoad();S.items=S.items.filter(x=>!(x.id===id&&x.mine));delete S.comments[id];libSave();return libLag(true);},
  async comments(id){const S=libLoad();return libLag((S.comments[id]||[]).slice().sort((a,b)=>a.t-b.t));},
@@ -4067,10 +5039,10 @@ const libAgo=t=>{const s=(libNow()-t)/1000;if(s<60)return'just now';if(s<3600)re
 // ---- disks in nodes ----
 function diskOf(n){const k=DISKK[n.type];return k?{k,code:n.p[k.key]??k.def()}:null;}
 function diskInsert(id,d){const n=byId(id);if(!n)return false;const k=DISKK[n.type];if(!k)return false;if(d.dtype!==k.dtype){toast('That is a '+DTYPE[d.dtype].toLowerCase()+'. This '+k.what+' slot needs a '+DTYPE[k.dtype].toLowerCase()+'.');return false;}
- pushUndo();if(!n.p.disk)n.p.diskPrev=n.p[k.key]===undefined?null:n.p[k.key];n.p[k.key]=d.code;n.p.disk={t:d.title,a:d.author,c:d.color,h:diskHash(d.code)};
+ pushUndo();if(!n.p.disk){n.p.diskPrev=n.p[k.key]===undefined?null:n.p[k.key];if(n.type==='SCRIPT')n.p.diskPrevLang=scLang(n);}n.p[k.key]=d.code;if(n.type==='SCRIPT')n.p.lang=SLANGS.includes(d.lang)?d.lang:'Latchscript';n.p.disk={t:d.title,a:d.author,c:d.color,h:diskHash(d.code)};
  rerenderNode(n);changed();renderInsp();toast('Inserted "'+d.title+'" into '+(n.label||D[n.type].n)+'.');return true;}
 function diskEject(id){const n=byId(id);if(!n||!n.p.disk)return;const k=DISKK[n.type];pushUndo();const was=n.p.disk.t;
- if(n.p.diskPrev===null||n.p.diskPrev===undefined)delete n.p[k.key];else n.p[k.key]=n.p.diskPrev;delete n.p.diskPrev;delete n.p.disk;rerenderNode(n);changed();renderInsp();toast('Ejected "'+was+'".');}
+ if(n.p.diskPrev===null||n.p.diskPrev===undefined)delete n.p[k.key];else n.p[k.key]=n.p.diskPrev;if(n.type==='SCRIPT'){if(n.p.diskPrevLang)n.p.lang=n.p.diskPrevLang;delete n.p.diskPrevLang;}delete n.p.diskPrev;delete n.p.disk;rerenderNode(n);changed();renderInsp();toast('Ejected "'+was+'".');}
 const _nodeHTML6=nodeHTML;nodeHTML=function(n){const h=_nodeHTML6(n);const k=DISKK[n.type];if(!k||!h.endsWith('</div>'))return h;const d=n.p.disk,ed=d&&diskHash(n.p[k.key]??k.def())!==d.h;
  const slot=`<div class="dslot${d?' in':''}" data-dslot title="${d?'Disk drive: click to eject, swap or save':'Disk drive: click to insert a disk'}" style="--dc:${d?esc(d.c):'#555'}"><i class="dsk"></i><span>${d?`<b>${esc(d.t)}</b> · ${esc(d.a)}${ed?' · <em>edited</em>':''}`:'Empty drive · insert a disk'}</span><u>${d?'⏏':'+'}</u></div>`;
  return h.slice(0,-6)+slot+'</div>';};
@@ -4097,7 +5069,7 @@ document.addEventListener('click',e=>{const c=e.target.closest('[data-dkc]');if(
  else if(a==='back')diskModal(id);
  else if(a==='lib'){closeModal();libOpen('disks');}
  else if(a==='dosave'){const n=byId(id);if(!n)return;const k=DISKK[n.type],code=n.p[k.key]??k.def(),title=($('#dkT').value.trim()||'Untitled disk').slice(0,40),col=($('.dkcols .on')||{}).dataset?.dkc||DCOL[4];
-  LibAPI.keepLocal({kind:'disk',dtype:k.dtype,title,author:libMe(),desc:$('#dkD').value.trim(),color:col,code,own:1}).then(()=>{pushUndo();if(!n.p.disk)n.p.diskPrev=null;n.p.disk={t:title,a:libMe(),c:col,h:diskHash(code)};rerenderNode(n);changed();diskModal(id,'Saved "'+title+'" to your Storage. It is in the drive now.');}).catch(()=>{});}});
+  LibAPI.keepLocal({kind:'disk',dtype:k.dtype,lang:n.type==='SCRIPT'?scLang(n):undefined,title,author:libMe(),desc:$('#dkD').value.trim(),color:col,code,own:1}).then(()=>{pushUndo();if(!n.p.disk)n.p.diskPrev=null;n.p.disk={t:title,a:libMe(),c:col,h:diskHash(code)};rerenderNode(n);changed();diskModal(id,'Saved "'+title+'" to your Storage. It is in the drive now.');}).catch(()=>{});}});
 
 // ---- the Library screen ----
 let LX={tab:'discover',q:'',sort:'popular',tag:'',item:null,busy:0,up:null};
@@ -4144,7 +5116,7 @@ async function libDetail(id){const b=$('#libx .lxbody');const[x,cm]=await Promis
  <div class="lxacts"><button class="lxbtn hot" data-lx="use">${isD?'💾 Insert disk':'▶ Open project'}</button><button class="lxbtn ${x.saved?'on':''}" data-lx="keep">${x.saved?'★ In Storage':'☆ Save to Storage'}</button>
  <button class="lxbtn ${x.liked?'on':''}" data-lx="like">👍 ${x.likesN}</button><button class="lxbtn" data-lx="dl">⬇ Download file</button>${x.mine?'<button class="lxbtn" data-lx="del">🗑 Delete upload</button>':'<button class="lxbtn ghost" data-lx="report">⚑ Report</button>'}</div>
  <div class="lxnums"><span><b>${x.downloads}</b> downloads</span><span><b>${x.likesN}</b> thumbs up</span><span><b>${cm.length}</b> comments</span></div>
- ${isD?`<details class="lxcode"><summary>Peek at the code</summary><pre>${esc(x.code)}</pre></details>`:''}</div></article>
+ ${isD?`<details class="lxcode"><summary>Peek at the code${x.dtype==='script'?` <span class="lxlang" style="--lc:${SLANG[x.lang||'Latchscript'].col}">${x.lang||'Latchscript'}</span>`:''}</summary><pre class="lxhl">${x.dtype==='script'?scHL(x.code,x.lang||'Latchscript'):esc(x.code)}</pre></details>`:''}</div></article>
  <section class="lxcom"><h3>Comments</h3>${cm.map(c=>`<div class="lxc"><div class="lxav" style="--h:${parseInt(diskHash(c.author),36)%360}">${esc(c.author[0]||'?').toUpperCase()}</div><div><b>${esc(c.author)}</b><small>${libAgo(c.t)}</small>${c.mine?`<button class="lxcdel" data-lx="uncom" data-cid="${c.id}">delete</button>`:''}<p>${esc(c.text)}</p></div></div>`).join('')||'<p class="lxdim">No comments yet. Say something nice!</p>'}
  <div class="lxcform"><div class="lxav" style="--h:${parseInt(diskHash(libMe()),36)%360}">${esc(libMe()[0]).toUpperCase()}</div><textarea id="lxc" maxlength="500" placeholder="Write a comment as ${esc(libMe())}…"></textarea><button class="lxbtn hot" data-lx="post">Post</button></div></section>`;}
 function libSheet(h){const w=$('#libx .lxw');let s=$('#libx .lxsheet');if(!h){if(s)s.remove();return;}if(!s){s=document.createElement('div');s.className='lxsheet';w.appendChild(s);}s.innerHTML=`<div class="lxsc">${h}</div>`;}
@@ -4187,7 +5159,7 @@ function libClick(e){const t=e.target,el=$('#libx');
   case'stuse':{const s=libLoad().storage.find(x=>x.sid===b.dataset.sid);if(!s)break;if(s.kind==='disk')libInsertSheet(s);else libOpenProject(clone(s.project),s.title);break;}
   case'stdl':{const s=libLoad().storage.find(x=>x.sid===b.dataset.sid);if(!s)break;if(s.kind==='disk')libDl(fileSafe(s.title)+'.lwdisk',diskFile(s));else libDl(fileSafe(s.title)+'.lwproj',JSON.stringify(s.project));libToast('Downloaded '+s.title);break;}
   case'stdel':run(LibAPI.unkeep(b.dataset.sid),()=>{libToast('Removed from Storage');libRender();});break;
-  case'stimp':libPickFile((txt,name)=>{try{let o;try{const d=diskParse(txt);o={kind:'disk',dtype:d.dtype,title:d.title,author:d.author,desc:d.desc,color:d.color,code:d.code};}catch(_){const p=JSON.parse(txt);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;o={kind:'project',title:p.name||name.replace(/\.\w+$/,''),author:libMe(),project:p};}
+  case'stimp':libPickFile((txt,name)=>{try{let o;try{const d=diskParse(txt);o={kind:'disk',dtype:d.dtype,lang:d.lang,title:d.title,author:d.author,desc:d.desc,color:d.color,code:d.code};}catch(_){const p=JSON.parse(txt);if(!p||!p.g||!Array.isArray(p.g.nodes))throw 0;o={kind:'project',title:p.name||name.replace(/\.\w+$/,''),author:libMe(),project:p};}
     LibAPI.keepLocal(o).then(()=>{libToast('Added "'+o.title+'" to Storage');libRender();}).catch(()=>{});}catch(err){libToast('That file is not a Latchwork disk or project.');}});break;
   case'stboard':LibAPI.keepLocal({kind:'project',title:P.name||'My machine',author:libMe(),project:clone(P),own:1}).then(()=>{libToast('Saved this board to Storage');libRender();}).catch(()=>{});break;}}
 function libUpload(b){const u=LX.up;
@@ -4198,7 +5170,7 @@ function libUpload(b){const u=LX.up;
  const isD=u.kind==='disk',src=isD?G.nodes.filter(n=>DISKK[n.type]):null;
  if(isD&&u.src===undefined)u.src=src.length?src[0].id:'paste';
  const srcHtml=isD?`<div class="row"><label>Where is the disk?</label><div class="lxpick">${src.map(n=>`<button data-lx="upsrc" data-v="${n.id}" class="${u.src===n.id?'on':''}">${esc(n.label||D[n.type].n)} <small>${DISKK[n.type].what}</small></button>`).join('')}<button data-lx="upsrc" data-v="paste" class="${u.src==='paste'?'on':''}">Paste code</button><button data-lx="upfile" class="${u.src==='file'?'on':''}">${u.src==='file'?'✓ File loaded':'Disk file…'}</button></div></div>
-  ${u.src==='paste'?`<div class="row"><label>Type</label><select class="f" id="lxdt"><option value="script">Script disk</option><option value="sf8">SF-8 program disk</option></select></div><div class="row"><label>Code</label><textarea class="f lxmono" id="lxcode" spellcheck="false" placeholder="Paste a script or SF-8 program"></textarea></div>`:''}`
+  ${u.src==='paste'?`<div class="row"><label>Type</label><select class="f" id="lxdt"><option value="script">Script disk</option><option value="sf8">SF-8 program disk</option></select></div><div class="row"><label>Language</label><select class="f" id="lxlang">${SLANGS.map(l=>`<option>${l}</option>`).join('')}</select></div><div class="row"><label>Code</label><textarea class="f lxmono" id="lxcode" spellcheck="false" placeholder="Paste a script or SF-8 program"></textarea></div>`:''}`
   :`<div class="row"><label>Which project?</label><div class="lxpick"><button data-lx="upsrc" data-v="board" class="${u.src!=='file'?'on':''}">This board: ${esc(P.name||'My machine')}</button><button data-lx="upfile" class="${u.src==='file'?'on':''}">${u.src==='file'?'✓ File loaded':'Project file…'}</button></div></div>`;
  const nm=u.title??(isD?((byId(u.src)||{}).label||''):(P.name||''));
  b.innerHTML=`<button class="lxback" data-lx="upagain">← Back</button><div class="lxform"><h2>Upload ${isD?'a disk':'a project'}</h2>${srcHtml}
@@ -4210,9 +5182,9 @@ function libUpload(b){const u=LX.up;
 function libUploadGo(btn){const u=LX.up,title=$('#lxut').value.trim(),desc=$('#lxud').value.trim(),tags=$('#lxtg').value.split(',').map(s=>s.trim().replace(/^#/,'').toLowerCase()).filter(Boolean).slice(0,6);
  if(!title){libToast('Give it a title first.');$('#lxut').focus();return;}
  let o;if(u.kind==='disk'){const color=($('#libx .dkcols .on')||{}).dataset?.dkc||DCOL[0];let dtype,code;
-  if(u.src==='file'&&u.file){dtype=u.file.dtype;code=u.file.code;}else if(u.src==='paste'){dtype=$('#lxdt').value;code=$('#lxcode').value;}else{const n=byId(u.src);if(!n){libToast('Pick where the disk comes from.');return;}const k=DISKK[n.type];dtype=k.dtype;code=n.p[k.key]??k.def();}
+  let lang;if(u.src==='file'&&u.file){dtype=u.file.dtype;code=u.file.code;lang=u.file.lang;}else if(u.src==='paste'){dtype=$('#lxdt').value;code=$('#lxcode').value;lang=$('#lxlang').value;}else{const n=byId(u.src);if(!n){libToast('Pick where the disk comes from.');return;}const k=DISKK[n.type];dtype=k.dtype;code=n.p[k.key]??k.def();if(n.type==='SCRIPT')lang=scLang(n);}if(dtype!=='script')lang=undefined;
   if(!String(code||'').trim()){libToast('That disk is empty.');return;}if(dtype==='sf8'&&sf8Asm(code).err.length){libToast('That program has errors. Fix them in the Program ROM first.');return;}
-  o={kind:'disk',dtype,code,color,title,desc,tags:[dtype==='sf8'?'SF-8':'Script',...tags]};}
+  o={kind:'disk',dtype,code,lang,color,title,desc,tags:[dtype==='sf8'?'SF-8':'Script',...(lang&&lang!=='Latchscript'?[lang]:[]),...tags]};}
  else{const p=u.src==='file'&&u.file?clone(u.file):clone(P);delete p.showcase;delete p.chal;p.name=title;if(!p.g.nodes.length){libToast('This board is empty. Build something first!');return;}o={kind:'project',project:p,title,desc,tags};}
  btn.disabled=true;const pr=$('#libx .lxprog');pr.hidden=false;let k=0;const tk=setInterval(()=>{k=Math.min(92,k+8+Math.random()*14);pr.firstChild.style.width=k+'%';},90);
  LibAPI.upload(o).then(x=>libLag(x)).then(x=>{clearInterval(tk);pr.firstChild.style.width='100%';setTimeout(()=>{u.done=Object.assign({},o,x);libRender();},250);}).catch(()=>{clearInterval(tk);pr.hidden=true;btn.disabled=false;});}
@@ -4226,6 +5198,307 @@ async function libStorage(b){const st=await LibAPI.storage();if(LX.tab!=='storag
  <div class="lxshelf"><h3>⬆ My uploads <i>${ups.length}</i></h3>${ups.length?`<div class="lxgrid sm">${ups.map(libCard).join('')}</div>`:'<p class="lxdim">You have not uploaded anything yet. <button class="lxlink" data-lxt="upload">Upload something</button></p>'}</div>`;}
 {const sb=$('#bShow');if(sb){const lb=document.createElement('button');lb.className='hb';lb.id='bLibx';lb.title='Find, share and save projects and disks made by other makers';lb.textContent='Library';sb.after(lb);lb.onclick=()=>libOpen();}}
 
+/*<617b>*/
+/* ======================= v6.17: CODE EDITOR FOR THE SCRIPT NODE ======================= */
+const SCSTART={
+ Latchscript:'clear\nprint "Hello World!"\nprint "a + b = " + (a + b)\nout a + b',
+ Lua:'-- Runs each time the Run input fires.\n-- Read the wires with input.a, input.b and input.t\n-- Send values out with print(), output.number and emit()\nclear()\nprint("Hello World!")\nprint("a + b = " .. (input.a + input.b))\noutput.number = input.a + input.b\n',
+ JavaScript:'// Runs each time the Run input fires.\n// Read the wires with input.a, input.b and input.t\n// Send values out with print(), output.number and emit()\nclear();\nprint("Hello World!");\nprint(`a + b = ${input.a + input.b}`);\noutput.number = input.a + input.b;\n',
+ Python:'# Runs each time the Run input fires.\n# Read the wires with input.a, input.b and input.t\n# Send values out with print(), output.number and emit()\nclear()\nprint("Hello World!")\nprint(f"a + b = {input.a + input.b}")\noutput.number = input.a + input.b\n'};
+// ---------- syntax colouring
+const SCKW={
+ Latchscript:'print clear let out emit store if else end repeat while and or not true false',
+ Lua:'and break do else elseif end false for function goto if in local nil not or repeat return then true until while',
+ JavaScript:'break case catch class const continue default delete do else extends false finally for function if in instanceof let new null of return super switch this throw true try typeof undefined var void while yield',
+ Python:'False None True and as assert break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with'};
+const SCBI={
+ Latchscript:'type len str num rand chr code upper lower min max abs floor round sqrt time',
+ Lua:'print write clear emit out show pairs ipairs tostring tonumber type select error pcall assert setmetatable getmetatable rawget rawset next unpack math string table utf8 os',
+ JavaScript:'print write clear emit out type console Math JSON Object Array Number String Boolean Map Set Date parseInt parseFloat isNaN',
+ Python:'print write clear emit out len range str int float bool list dict tuple set abs min max sum round sorted reversed enumerate zip map filter any all chr ord isinstance type math random time'};
+const SCKWS={},SCBIS={};for(const l of SLANGS){SCKWS[l]=new Set(SCKW[l].split(' '));SCBIS[l]=new Set(SCBI[l].split(' '));}
+const SCTOK={
+ Latchscript:/(#[^\n]*|\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/g,
+ Lua:/(--\[(=*)\[[\s\S]*?(?:\]\2\]|$)|--[^\n]*)|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|\[(=*)\[[\s\S]*?(?:\]\5\]|$))|(\b0[xX][\da-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/g,
+ JavaScript:/(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|`(?:[^`\\]|\\[\s\S])*`?)|(\b0[xX][\da-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/g,
+ Python:/(#[^\n]*)|([rRbBfFuU]{0,2}(?:'''[\s\S]*?(?:'''|$)|"""[\s\S]*?(?:"""|$)|'(?:[^'\\\n]|\\.)*'?|"(?:[^"\\\n]|\\.)*"?))|(\b0[xX][\da-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/g};
+const SCAPI=new Set(['input','output','memory','shared','runs']);
+function scHL(src,lang){lang=SLANG[lang]?lang:'Latchscript';const re=SCTOK[lang];re.lastIndex=0;const kw=SCKWS[lang],bi=SCBIS[lang];let out='',last=0,m;src=String(src);
+ const grp=lang==='Lua'?[1,3,6,7]:[1,2,3,4];
+ while((m=re.exec(src))){if(m[0]===''){re.lastIndex++;continue;}out+=esc(src.slice(last,m.index));last=re.lastIndex;const t=m[0];
+  if(m[grp[0]])out+=`<span class="c">${esc(t)}</span>`;else if(m[grp[1]])out+=`<span class="s">${esc(t)}</span>`;else if(m[grp[2]])out+=`<span class="n">${esc(t)}</span>`;
+  else{const parts=t.split('.'),h=parts[0];
+   if(SCAPI.has(h))out+=`<span class="io">${esc(h)}</span>`+(parts.length>1?`<span class="iok">.${esc(parts.slice(1).join('.'))}</span>`:'');
+   else if(kw.has(t))out+=`<span class="k">${esc(t)}</span>`;else if(parts.length===1&&bi.has(t))out+=`<span class="fn">${esc(t)}</span>`;else if(bi.has(h))out+=`<span class="fn">${esc(h)}</span>${esc(t.slice(h.length))}`;else out+=esc(t);}}
+ return out+esc(src.slice(last));}
+// the node's little preview uses the same colours
+hl=function(src,lang){return scHL(String(src).split('\n').slice(0,7).join('\n'),lang);};
+// ---------- examples per language (Examples menu in the editor)
+const SCEX={
+ Latchscript:[
+  ['Hello world','clear\nprint "Hello World!"'],
+  ['Read the inputs','clear\nprint "input.a is " + input.a\nprint "input.b is " + input.b\nprint "input.t is " + input.t\nprint "a is a " + type(input.a)'],
+  ['Count every run','memory.count = memory.count + 1\nclear\nprint "I have run " + memory.count + " times"\nout memory.count'],
+  ['Roll a dice','clear\nr = rand(6) + 1\nprint "You rolled " + r\nout r\nif r == 6\n  emit\nend'],
+  ['Bigger of a and b','if input.a > input.b\n  output.text = "a wins"\n  out input.a\nelse\n  output.text = "b wins (or a tie)"\n  out input.b\nend'],
+  ['Times table','clear\nrepeat 10\n  print (i + 1) + " x " + input.a + " = " + (i + 1) * input.a\nend'],
+ ],
+ Lua:[
+  ['Hello world','clear()\nprint("Hello World!")\n'],
+  ['Read the inputs','clear()\nfor name, value in pairs(input) do\n  print("input." .. name .. " = " .. show(value) .. "  (" .. type(value) .. ")")\nend\n'],
+  ['Count every run','memory.count = (memory.count or 0) + 1\nclear()\nprint("I have run " .. memory.count .. " times")\noutput.number = memory.count\n'],
+  ['Roll a dice','clear()\nlocal r = math.random(1, 6)\nprint("You rolled " .. r)\noutput.number = r\nif r == 6 then emit() end\n'],
+  ['Words in a sentence','clear()\nlocal words = {}\nfor w in string.gmatch(input.t, "%S+") do\n  words[#words + 1] = w\nend\nprint(#words .. " words")\nprint("Longest first: " .. table.concat(words, ", "))\noutput.number = #words\n'],
+  ['A function','local function greet(name)\n  return "Hi, " .. name .. "!"\nend\nclear()\nprint(greet(input.t ~= "" and input.t or "maker"))\n'],
+ ],
+ JavaScript:[
+  ['Hello world','clear();\nprint("Hello World!");\n'],
+  ['Read the inputs','clear();\nfor (const [name, value] of Object.entries(input)) {\n  print(`input.${name} = ${JSON.stringify(value)}  (${typeof value})`);\n}\n'],
+  ['Count every run','memory.count = (memory.count ?? 0) + 1;\nclear();\nprint(`I have run ${memory.count} times`);\noutput.number = memory.count;\n'],
+  ['Roll a dice','clear();\nconst r = Math.floor(Math.random() * 6) + 1;\nprint(`You rolled ${r}`);\noutput.number = r;\nif (r === 6) emit();\n'],
+  ['Words in a sentence','clear();\nconst words = input.t.split(/\\s+/).filter(Boolean);\nprint(`${words.length} words`);\nprint(words.map(w => w.toUpperCase()).join(" "));\noutput.number = words.length;\n'],
+  ['Arrow functions and lists','const scores = [12, 40, 7, 25];\nconst best = Math.max(...scores);\nconst avg = scores.reduce((sum, s) => sum + s, 0) / scores.length;\nclear();\nprint(`Best ${best}, average ${avg.toFixed(1)}`);\n'],
+ ],
+ Python:[
+  ['Hello world','clear()\nprint("Hello World!")\n'],
+  ['Read the inputs','clear()\nfor name, value in input.items():\n    print(f"input.{name} = {value!r}  ({type(value).__name__})")\n'],
+  ['Count every run','memory["count"] = memory.get("count", 0) + 1\nclear()\nprint(f"I have run {memory[\'count\']} times")\noutput.number = memory["count"]\n'],
+  ['Roll a dice','import random\n\nclear()\nr = random.randint(1, 6)\nprint(f"You rolled {r}")\noutput.number = r\nif r == 6:\n    emit()\n'],
+  ['Words in a sentence','clear()\nwords = input.t.split()\nprint(f"{len(words)} words")\nprint(" ".join(w.capitalize() for w in words))\noutput.number = len(words)\n'],
+  ['Lists and comprehensions','scores = [12, 40, 7, 25]\nclear()\nprint("Best:", max(scores))\nprint("Doubled:", [s * 2 for s in scores])\nprint(f"Average: {sum(scores) / len(scores):.1f}")\n'],
+ ]};
+// ---------- the editor overlay
+let SE=null; // {id, el, ...}
+const scInd=l=>l==='Python'?'    ':'  ';
+function scEdOpen(id){const n=byId(id);if(!n||n.type!=='SCRIPT')return;if(SE)scEdClose();
+ const el=document.createElement('div');el.id='sced';el.setAttribute('role','dialog');el.setAttribute('aria-label','Code editor');
+ el.innerHTML=`<div class="sch scheader"><div class="sct"><i class="scico">{ }</i><div><b>Code editor</b><small data-se="title"></small></div></div>
+  <div class="sclangs" role="tablist" aria-label="Language">${SLANGS.map(l=>`<button role="tab" data-sc="lang" data-v="${l}" style="--lc:${SLANG[l].col}"><i></i>${l}</button>`).join('')}</div>
+  <div class="scbtns"><button class="go" data-sc="run" title="Run the script now (Ctrl+Enter)">▶ Run <kbd>Ctrl ↵</kbd></button><div class="scmenu"><button data-sc="exm">Examples ▾</button><div class="scpop" data-se="exm" hidden></div></div><button data-sc="disk" title="Disks: save or load whole scripts">Disk</button><button data-sc="guide" title="The complete Script guide">Guide</button><span class="scfs"><button data-sc="fs" data-v="-1" title="Smaller text">A−</button><button data-sc="fs" data-v="1" title="Bigger text">A+</button></span><button class="x" data-sc="close" title="Close (Esc). Your code is saved as you type.">Done</button></div></div>
+  <div class="scbody"><div class="scmainp"><div class="scwrap"><div class="scgut" aria-hidden="true"></div><div class="scarea"><pre class="schl" aria-hidden="true"></pre><textarea class="sctx" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Script code"></textarea><div class="scsug" hidden role="listbox"></div></div></div>
+   <div class="scerr" data-se="err" hidden></div>
+   <div class="scstat"><span data-se="lang"></span><span data-se="pos"></span><span data-se="lines"></span><span class="ok" data-se="saved">Saved to the node</span><span data-se="last"></span></div></div>
+  <div class="scside"><div class="sctabs" role="tablist">${[['pins','Pins'],['con','Console'],['mem','Memory'],['ref','Cheat sheet']].map(([k,t])=>`<button data-sc="tab" data-v="${k}">${t}</button>`).join('')}</div><div class="scpane" data-se="pane"></div></div></div>
+  <div class="scsheet" hidden></div>`;
+ document.body.appendChild(el);
+ SE={id,el,tab:'pins',fs:+(PR.scfs||14),undone:false,sel:0,sug:null};
+ const ta=el.querySelector('.sctx');SE.ta=ta;SE.hl=el.querySelector('.schl');SE.gut=el.querySelector('.scgut');SE.sugEl=el.querySelector('.scsug');
+ ta.value=String(n.p.code??D.SCRIPT.ins[5].d);
+ el.addEventListener('click',scEdClick);el.addEventListener('change',scEdChange);el.addEventListener('input',e=>{if(e.target.dataset.tv)scEdTest(e.target);});
+ ta.addEventListener('input',()=>{scEdSync();scEdSave();scSugCheck();});
+ ta.addEventListener('keydown',scEdKey);ta.addEventListener('scroll',scEdScroll);
+ ta.addEventListener('click',()=>{scEdPos();scSugCheck();});ta.addEventListener('keyup',e=>{if(/Arrow|Home|End|Page/.test(e.key)&&!SE.sug)scEdPos();});
+ ta.addEventListener('blur',()=>setTimeout(()=>{if(SE&&document.activeElement!==SE.ta)scSugHide();},150));
+ SE.timer=setInterval(scEdLive,250);
+ scEdFont(0);scEdHead();scEdSync();scEdPane();setTimeout(()=>{ta.focus();ta.setSelectionRange(0,0);},30);
+ langNeed(scLang(n)).catch(()=>{});}
+function scEdClose(){if(!SE)return;clearInterval(SE.timer);SE.el.remove();SE=null;renderInsp();}
+function scEdNode(){return SE&&byId(SE.id);}
+function scEdHead(){const n=scEdNode();if(!n)return;const l=scLang(n);
+ SE.el.querySelector('[data-se="title"]').textContent='Script node: '+(n.label||'Script')+(editing?' (inside a chip)':'');
+ SE.el.querySelectorAll('[data-sc="lang"]').forEach(b=>{b.classList.toggle('on',b.dataset.v===l);b.setAttribute('aria-selected',b.dataset.v===l);});
+ SE.el.querySelector('[data-se="lang"]').innerHTML=`<i style="background:${SLANG[l].col}"></i>${l}`;SE.el.style.setProperty('--lc',SLANG[l].col);}
+function scEdSync(){if(!SE)return;const n=scEdNode();const l=scLang(n),v=SE.ta.value;
+ let h;if(SE.mark){const[a,b]=SE.mark;h=scHL(v.slice(0,a),l)+'<mark class="sw">'+scHL(v.slice(a,b),l)+'</mark>'+scHL(v.slice(b),l);}else h=scHL(v,l);
+ SE.hl.innerHTML=h+'\n ';const lines=v.split('\n').length;const r=n&&root&&!editing?root.R.get(n.id):null;const eline=r&&r.st.err?r.st.eline:0;
+ if(SE.lines!==lines||SE.eline!==eline){SE.lines=lines;SE.eline=eline;let g='';for(let i=1;i<=lines;i++)g+=`<div${i===eline?' class="bad"':''}>${i}</div>`;SE.gut.innerHTML=g;}
+ SE.el.querySelector('[data-se="lines"]').textContent=lines+(lines===1?' line':' lines');scEdPos();scEdScroll();}
+function scEdScroll(){if(!SE)return;const t=SE.ta;SE.hl.style.transform=`translate(${-t.scrollLeft}px,${-t.scrollTop}px)`;SE.gut.style.transform=`translateY(${-t.scrollTop}px)`;if(SE.sug)scSugPlace();}
+function scEdPos(){if(!SE)return;const t=SE.ta,v=t.value.slice(0,t.selectionStart),ln=v.split('\n').length,col=v.length-v.lastIndexOf('\n');
+ SE.el.querySelector('[data-se="pos"]').textContent=`Ln ${ln}, Col ${col}`;SE.gut.querySelectorAll('.cur').forEach(x=>x.classList.remove('cur'));const g=SE.gut.children[ln-1];if(g)g.classList.add('cur');SE.curLine=ln;}
+let scSaveT=0;
+function scEdSave(){const n=scEdNode();if(!n)return;if(!SE.undone){pushUndo();SE.undone=true;}n.p.code=SE.ta.value;const s=SE.el.querySelector('[data-se="saved"]');s.textContent='Saving…';s.classList.remove('ok');
+ clearTimeout(scSaveT);scSaveT=setTimeout(()=>{if(!SE)return;rerenderNode(n);changed(false);s.textContent='Saved to the node';s.classList.add('ok');},220);}
+function scEdFont(d){SE.fs=clamp(SE.fs+d,10,24);PR.scfs=SE.fs;if(d)save();SE.el.style.setProperty('--fs',SE.fs+'px');SE.cw=0;}
+function scCharW(){if(SE.cw)return SE.cw;const s=document.createElement('span');s.textContent='MMMMMMMMMM';s.style.cssText='position:absolute;visibility:hidden;white-space:pre;font:inherit';SE.hl.appendChild(s);SE.cw=s.getBoundingClientRect().width/10;s.remove();return SE.cw;}
+// ---------- typing help
+function scEdKey(e){const t=SE.ta,n=scEdNode(),l=scLang(n),ind=scInd(l);
+ if(SE.sug){if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();SE.sel=(SE.sel+(e.key==='ArrowDown'?1:-1)+SE.sug.items.length)%SE.sug.items.length;scSugDraw();return;}
+  if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();scSugPick(SE.sel);return;}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();scSugHide();return;}}
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();scEdRun();return;}
+ if((e.ctrlKey||e.metaKey)&&(e.key==='s'||e.key==='S')){e.preventDefault();clearTimeout(scSaveT);if(n){n.p.code=t.value;rerenderNode(n);changed(false);}toast('Saved. (It saves as you type, too.)');return;}
+ if((e.ctrlKey||e.metaKey)&&e.key==='/'){e.preventDefault();scToggleComment(SLANG[l].cm);return;}
+ if(e.key==='Escape'){e.preventDefault();e.stopPropagation();scEdClose();return;}
+ const s=t.selectionStart,en=t.selectionEnd,v=t.value;
+ if(e.key==='Tab'){e.preventDefault();const ls=v.lastIndexOf('\n',s-1)+1;
+  if(s===en&&!e.shiftKey){scPut(ind);return;}
+  const le=v.indexOf('\n',en-(en>s&&v[en-1]==='\n'?1:0));const end=le<0?v.length:le;const block=v.slice(ls,end).split('\n');
+  const nb=block.map(x=>e.shiftKey?x.replace(new RegExp('^( {1,'+ind.length+'}|\\t)'),''):ind+x).join('\n');t.setSelectionRange(ls,end);scPut(nb);t.setSelectionRange(ls,ls+nb.length);scEdSync();return;}
+ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const ls=v.lastIndexOf('\n',s-1)+1,line=v.slice(ls,s),lead=(/^[ \t]*/.exec(line)||[''])[0],tr=line.replace(/(--|#|\/\/).*$/,'').trimEnd();
+  let more=false;if(l==='Python')more=/:$/.test(tr);else if(l==='JavaScript')more=/[{([]$/.test(tr);else if(l==='Lua')more=/(\bthen|\bdo|\belse|\brepeat|\bfunction\b.*\)|[{(])$/.test(tr)&&!/\bend$/.test(tr);else more=/^\s*(if|while|repeat|else)\b/.test(tr);
+  const nx=v.slice(s,s+1);if(l==='JavaScript'&&more&&/[})\]]/.test(nx)){scPut('\n'+lead+ind+'\n'+lead);t.setSelectionRange(s+1+lead.length+ind.length,s+1+lead.length+ind.length);return;}
+  scPut('\n'+lead+(more?ind:''));return;}
+ if(e.key==='Backspace'&&s===en&&s>0){const ls=v.lastIndexOf('\n',s-1)+1,before=v.slice(ls,s);if(before.length&&/^ +$/.test(before)){e.preventDefault();const k=((before.length-1)%ind.length)+1;t.setSelectionRange(s-k,s);scPut('');return;}
+  const pair={'(':')','[':']','{':'}','"':'"',"'":"'",'`':'`'};if(pair[v[s-1]]&&v[s]===pair[v[s-1]]){e.preventDefault();t.setSelectionRange(s-1,s+1);scPut('');return;}}
+ const close={'(':')','[':']','{':'}'};
+ if(close[e.key]&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(s!==en){const sel=v.slice(s,en);scPut(e.key+sel+close[e.key]);t.setSelectionRange(s+1,s+1+sel.length);return;}scPut(e.key+close[e.key]);t.setSelectionRange(s+1,s+1);return;}
+ if((e.key===')'||e.key===']'||e.key==='}')&&s===en&&v[s]===e.key){e.preventDefault();t.setSelectionRange(s+1,s+1);return;}
+ if((e.key==='"'||e.key==="'"||(e.key==='`'&&l==='JavaScript'))&&!e.ctrlKey){if(s===en&&v[s]===e.key){e.preventDefault();t.setSelectionRange(s+1,s+1);return;}
+  const pv=v[s-1]||' ',nx=v[s]||' ';if(s===en&&/[\s([{,=:+\-*/]/.test(pv)&&/[\s)\]},;:]/.test(nx)&&!(e.key==="'"&&l==='Latchscript')){e.preventDefault();scPut(e.key+e.key);t.setSelectionRange(s+1,s+1);return;}}
+ if(e.key==='}'&&s===en){const ls=v.lastIndexOf('\n',s-1)+1;if(/^\s+$/.test(v.slice(ls,s))&&v.slice(ls,s).length>=ind.length){e.preventDefault();t.setSelectionRange(s-ind.length,s);scPut('}');return;}}}
+function scPut(text){const t=SE.ta;t.focus();let ok=false;try{ok=document.execCommand('insertText',false,text);}catch(e){}if(!ok){const s=t.selectionStart;t.setRangeText(text,s,t.selectionEnd,'end');t.dispatchEvent(new Event('input'));}}
+function scToggleComment(cm){const t=SE.ta,v=t.value,s=t.selectionStart,en=t.selectionEnd,ls=v.lastIndexOf('\n',s-1)+1,le0=v.indexOf('\n',Math.max(s,en-(en>s&&v[en-1]==='\n'?1:0))),le=le0<0?v.length:le0;
+ const lines=v.slice(ls,le).split('\n'),all=lines.filter(x=>x.trim()).every(x=>x.trim().startsWith(cm));
+ const nb=lines.map(x=>!x.trim()?x:all?x.replace(new RegExp('^(\\s*)'+cm.replace(/[/\\-]/g,'\\$&')+' ?'),'$1'):x.replace(/^(\s*)/,'$1'+cm+' ')).join('\n');t.setSelectionRange(ls,le);scPut(nb);t.setSelectionRange(ls,ls+nb.length);}
+// ---------- autosuggest: type input or output
+function scSugItems(word){const n=scEdNode();if(!n)return null;const m=/^(input|output)(?:\.(\w*))?$/.exec(word);if(!m)return null;const head=m[1],part=m[2];
+ const r=root&&!editing?root.R.get(n.id):null;let items;
+ if(head==='input')items=scIns(n).map(k=>{const v=r?scInVal(r,n,k):undefined;return{ins:'input.'+k,lab:(k==='t'?'Text input':'Input '+k.toUpperCase()),det:(r?scKind(v)+' · now '+scShowV(v):'value input'),wired:G.wires.some(w=>w.t[0]===n.id&&w.t[1]===k)};});
+ else items=scOuts(n).map(k=>({ins:'output.'+k,lab:k==='text'?'Text output (replace all text)':k==='number'?'Number output':'Extra output '+k.slice(1),det:k==='text'?'or add lines with print(…)':k==='number'?'a number':'any value'}));
+ if(part!==undefined){items=items.filter(x=>x.ins.slice(head.length+1).startsWith(part));if(items.length===1&&items[0].ins===word)return null;}
+ return items.length?{head,items}:null;}
+function scSugCheck(){if(!SE)return;const t=SE.ta;if(t.selectionStart!==t.selectionEnd){scSugHide();return;}const v=t.value,s=t.selectionStart,before=v.slice(0,s);
+ const m=/([A-Za-z_][\w.]*)$/.exec(before);const word=m?m[1]:'';const after=v[s]||'';
+ if(!word||/[\w]/.test(after)){scSugHide();return;}
+ const r=scSugItems(word);if(!r){scSugHide();return;}
+ const start=s-word.length;const same=SE.sug&&SE.sug.start===start;SE.sug={...r,start,word};if(!same)SE.sel=0;SE.sel=Math.min(SE.sel,r.items.length-1);SE.mark=[start,start+r.head.length];scEdSync();scSugDraw();}
+function scSugDraw(){const el=SE.sugEl,s=SE.sug;el.hidden=false;el.innerHTML=`<div class="sgh">${s.head==='input'?'Inputs: values arriving on the wires':'Outputs: values this node sends out'}</div>`+s.items.map((x,i)=>`<div class="sgi${i===SE.sel?' on':''}" role="option" data-sg="${i}"><code>${esc(x.ins)}</code><span><b>${esc(x.lab)}</b><small>${esc(x.det)}${x.wired===false?' · not wired':''}</small></span></div>`).join('')+`<div class="sgf">↑↓ choose · Enter or click to insert · keep typing to dismiss</div>`;scSugPlace();}
+function scSugPlace(){const t=SE.ta,s=SE.sug;if(!s)return;const v=t.value.slice(0,s.start),lines=v.split('\n'),ln=lines.length-1,col=lines[ln].replace(/\t/g,'    ').length;
+ const cs=getComputedStyle(t),lh=parseFloat(cs.lineHeight)||SE.fs*1.6,pl=parseFloat(cs.paddingLeft)||0,pt=parseFloat(cs.paddingTop)||0;
+ let x=pl+col*scCharW()-t.scrollLeft,y=pt+(ln+1)*lh-t.scrollTop+2;const box=t.getBoundingClientRect(),w=SE.sugEl.offsetWidth,h=SE.sugEl.offsetHeight;
+ if(x+w>box.width-8)x=Math.max(4,box.width-w-8);if(y+h>box.height-6)y=Math.max(4,y-lh-h-6);SE.sugEl.style.left=x+'px';SE.sugEl.style.top=y+'px';}
+function scSugPick(i){const s=SE.sug;if(!s)return;const x=s.items[i];const t=SE.ta;t.setSelectionRange(s.start,t.selectionStart);scSugHide();scPut(x.ins);}
+function scSugHide(){if(!SE)return;const had=SE.sug||SE.mark;SE.sug=null;SE.mark=null;SE.sugEl.hidden=true;if(had)scEdSync();}
+// ---------- live values
+function scInVal(r,n,k){let v=get(r,k);if(!r.iw[k]&&k!=='t')v=scTyped(v);return v;}
+function scShowV(v){if(v===undefined||v===null)return'nothing';if(typeof v==='string')return JSON.stringify(v.length>40?v.slice(0,39)+'…':v);if(typeof v==='boolean')return v?'true (on)':'false (off)';if(typeof v==='number')return fmtN(v);const s=JSON.stringify(v);return s.length>40?s.slice(0,39)+'…':s;}
+function scSrc(n,k){const w=G.wires.find(w=>w.t[0]===n.id&&w.t[1]===k);if(!w)return null;const f=byId(w.f[0]);if(!f)return null;const d=getDef(f);const s=d&&ioOf(f,d).om[w.f[1]];return(f.label||(d&&d.n)||'node')+' · '+(s?lbl(s):w.f[1]);}
+function scEdPane(){if(!SE)return;const n=scEdNode();if(!n)return;const p=SE.el.querySelector('[data-se="pane"]'),l=scLang(n);
+ SE.el.querySelectorAll('[data-sc="tab"]').forEach(b=>b.classList.toggle('on',b.dataset.v===SE.tab));
+ if(SE.tab==='pins'){const pins=scIns(n),outs=scOuts(n);
+  p.innerHTML=`<p class="sci">This is what your script can see right now. Click a name to put it in your code.</p>
+  <h4>Inputs <small>read them</small></h4>${pins.map(k=>{const src=scSrc(n,k);return`<div class="scpin"><button class="scn" data-sc="put" data-v="input.${k}">input.${k}</button><span class="scv" data-live="i:${k}"></span><small>${src?'wired from '+esc(src):`not wired · test value <input class="f" data-tv="${k}" value="${esc(String(n.p[k]??(k==='t'?'':0)))}" aria-label="Test value for input ${k}">`}</small></div>`;}).join('')}
+  <p class="scnote">Need more? Set <b>Value inputs</b> (up to 8: a to h) in the node's settings. <button class="lk" data-sc="morein">Add an input</button></p>
+  <h4>Outputs <small>set them</small></h4>${outs.map(k=>`<div class="scpin o"><button class="scn" data-sc="put" data-v="output.${k}">output.${k}</button><span class="scv" data-live="o:${k}"></span><small>${k==='text'?'Text pin · print() adds a line, clear() empties it':k==='number'?'Number pin':'Out '+k.slice(1)+' pin · any value'}</small></div>`).join('')}
+  <p class="scnote">Extra outputs: set <b>Extra outputs</b> to add Out 1, Out 2… <button class="lk" data-sc="moreout">Add an output</button></p>
+  <h4>Triggers</h4><div class="sctr"><span><b>Run</b> starts the script</span><span><b>Reset</b> clears memory and outputs</span><span><code>emit()</code> fires <b>Emit</b></span><span><b>Done</b> fires after a run without errors</span><span><b>Error</b> turns on when something goes wrong</span></div>
+  <div class="rw"><button class="hb" data-sc="run">▶ Run now</button><button class="hb" data-sc="reset">Reset node</button></div>`;}
+ else if(SE.tab==='con')p.innerHTML=`<p class="sci">What the script sent out last time it ran.</p><h4>Text output</h4><pre class="sccon" data-live="txt"></pre><h4>Number output</h4><pre class="sccon sm" data-live="num"></pre><div data-live="xo"></div><h4>Last run</h4><pre class="sccon sm" data-live="run"></pre><div class="rw"><button class="hb" data-sc="run">▶ Run now</button><button class="hb" data-sc="clrtxt">Clear text</button><button class="hb" data-sc="reset">Reset node</button></div>`;
+ else if(SE.tab==='mem')p.innerHTML=`<p class="sci"><code>memory</code> keeps values between runs. Reset clears it. Shared variables are on the board for every node.</p><h4>memory</h4><pre class="sccon" data-live="mem"></pre><h4>shared</h4><pre class="sccon" data-live="sh"></pre><div class="rw"><button class="hb" data-sc="clrmem">Clear memory</button></div>`;
+ else p.innerHTML=scCheat(l);
+ SE.liveKey='';scEdLive();}
+function scEdLive(){if(!SE)return;const n=scEdNode();if(!n){scEdClose();return;}const r=root&&!editing?root.R.get(n.id):null;const p=SE.el;
+ p.querySelectorAll('[data-live]').forEach(el=>{const[a,k]=el.dataset.live.split(':');let s='';
+  if(!r){el.textContent=a==='txt'?'(not running inside a chip editor)':'—';return;}
+  if(a==='i'){const v=scInVal(r,n,k);s=`<b>${esc(scShowV(v))}</b><em>${scKind(v)}</em>`;}
+  else if(a==='o'){const v=k==='text'?r.st.txt||'':k==='number'?r.st.num||0:(r.st.x||{})[k];s=`<b>${esc(scShowV(v??null))}</b>`;}
+  else if(a==='txt')s=esc(r.st.txt||'')||'<i>(empty)</i>';else if(a==='num')s=esc(fmtN(r.st.num||0));
+  else if(a==='xo'){const xs=scOuts(n).slice(2);s=xs.length?xs.map(k=>`<h4>output.${k}</h4><pre class="sccon sm">${esc(scShowV((r.st.x||{})[k]??null))}</pre>`).join(''):'';}
+  else if(a==='run')s=r.st.err?`<span class="bad">${esc(r.st.err)}</span>`:r.st.runs?`Ran ${r.st.runs} time${r.st.runs===1?'':'s'} · last run ${(r.st.ms||0).toFixed(2)} ms · ${r.st.steps|0} steps`:'Not run yet. Press ▶ Run or fire the Run input.';
+  else if(a==='mem')s=esc(JSON.stringify(r.st.vars||{},null,2));else if(a==='sh')s=esc(JSON.stringify(W.vars||{},null,2));
+  if(el._s!==s){el._s=s;el.innerHTML=s;}});
+ const err=p.querySelector('[data-se="err"]');const e=r&&r.st.err;const key=(e||'')+'|'+(r&&r.st.wait);
+ if(SE.errKey!==key){SE.errKey=key;if(e){err.hidden=false;err.innerHTML=`<b>${r.st.eline?'Line '+r.st.eline:'Error'}</b> ${esc(e.replace(/^line \d+: /,''))}${scHint(e,scLang(n))}${r.st.eline?`<button data-sc="goto" data-v="${r.st.eline}">Show me</button>`:''}`;}else err.hidden=true;scEdSync();}
+ const last=p.querySelector('[data-se="last"]');const ls=r&&r.st.runs?(r.st.err?'Last run: error':`Last run: ${(r.st.ms||0).toFixed(1)} ms`):'';if(last.textContent!==ls)last.textContent=ls;}
+function scHint(e,l){const h=(t)=>`<span class="hint">${t}</span>`;
+ if(/no pin called/.test(e))return h('Check the spelling, or add more pins in the node settings (Value inputs, Extra outputs).');
+ if(/is not defined|unknown name|nil value \(global/.test(e))return h('A name is misspelled or used before it was set. Inputs are input.a, input.b, input.t.');
+ if(/step limit/.test(e))return h('A loop never ends. Check the loop condition changes each time round.');
+ if(/concatenate|unsupported operand.*str|attempt to perform arithmetic on a string/.test(e))return h(l==='Lua'?'Join text with .. and turn text into a number with tonumber(x).':l==='Python'?'Turn numbers into text with str(x), and text into numbers with int(x) or float(x).':'Mix text and numbers carefully.');
+ if(/read-only/.test(e))return h('Inputs come from wires. Keep your own values in variables or memory.');
+ if(/indent/i.test(e))return h('Python uses spaces at the start of lines to group code. Line up each block.');
+ if(/still loading/.test(e))return h('The engine loads the first time you use this language. Run again in a moment.');
+ return'';}
+function scEdRun(){const n=scEdNode();if(!n)return;clearTimeout(scSaveT);n.p.code=SE.ta.value;rerenderNode(n);changed(false);{const sv=SE.el.querySelector('[data-se="saved"]');sv.textContent='Saved to the node';sv.classList.add('ok');}
+ const r=root&&!editing?root.R.get(n.id):null;if(!r){toast('Go back to the main board to run this script.');return;}bump();r.d.on.run(mkc(r));
+ SE.el.querySelector('[data-sc="run"]').classList.add('flash');setTimeout(()=>SE&&SE.el.querySelector('[data-sc="run"]').classList.remove('flash'),300);if(SE.tab==='ref'||SE.tab==='mem'){}}
+function scEdPing(id){if(SE&&SE.id===id){SE.errKey=null;scEdLive();}}
+function scEdTest(inp){const n=scEdNode();if(!n)return;const k=inp.dataset.tv;if(!SE.tvUndo){pushUndo();SE.tvUndo=1;}n.p[k]=inp.value;clearTimeout(SE.tvT);SE.tvT=setTimeout(()=>{rerenderNode(n);changed(false);},250);}
+function scEdChange(e){}
+function scSetLang(id,l,force){const n=byId(id);if(!n||!SLANG[l])return;const cur=scLang(n);if(cur===l)return;const code=String(n.p.code??D.SCRIPT.ins[5].d).trim();
+ const fresh=!code||SLANGS.some(x=>SCSTART[x].trim()===code)||SLANGS.some(x=>SCEX[x].some(e=>e[1].trim()===code));
+ if(!fresh&&!force){scSheet(`<h3>Switch to ${l}?</h3><p>Your code is written in ${cur}. It won't run as ${l} until it's rewritten.</p><div class="rw"><button class="hb on" data-sc="langgo" data-v="${l}" data-m="start">Start from a ${l} template</button><button class="hb" data-sc="langgo" data-v="${l}" data-m="keep">Keep my code</button><button class="hb" data-sc="sheetx">Cancel</button></div><p class="sci">Tip: save your ${cur} version as a disk first (Disk button) so you can get it back.</p>`);return;}
+ pushUndo();n.p.lang=l;if(fresh||force==='start')n.p.code=SCSTART[l];if(n.p.disk&&force!=='keep'){}rerenderNode(n);changed(false);renderInsp();
+ if(SE&&SE.id===id){SE.ta.value=String(n.p.code??D.SCRIPT.ins[5].d);SE.undone=false;scEdHead();scEdSync();scEdPane();SE.errKey=null;}langNeed(l).catch(()=>{});toast('This Script node now runs '+l+'.');}
+function scSheet(h){const s=SE.el.querySelector('.scsheet');s.innerHTML=`<div class="scsh">${h}</div>`;s.hidden=false;}
+function scEdClick(e){const b=e.target.closest('[data-sc],[data-sg]');if(!b){if(!e.target.closest('.scmenu'))SE.el.querySelectorAll('.scpop').forEach(x=>x.hidden=true);if(e.target.classList.contains('scsheet'))e.target.hidden=true;return;}
+ if(b.dataset.sg!==undefined){scSugPick(+b.dataset.sg);return;}
+ const a=b.dataset.sc,v=b.dataset.v,n=scEdNode();if(!n)return;
+ switch(a){
+  case'close':scEdClose();break;
+  case'run':scEdRun();break;
+  case'lang':scSetLang(n.id,v);break;
+  case'langgo':SE.el.querySelector('.scsheet').hidden=true;scSetLang(n.id,v,b.dataset.m);break;
+  case'sheetx':SE.el.querySelector('.scsheet').hidden=true;break;
+  case'fs':scEdFont(+v);scEdSync();break;
+  case'tab':SE.tab=v;scEdPane();break;
+  case'put':SE.ta.focus();scPut(v);break;
+  case'exm':{const pop=SE.el.querySelector('[data-se="exm"]');const l=scLang(n);pop.innerHTML=`<div class="sgh">${l} examples · replaces your code (Ctrl+Z undoes)</div>`+SCEX[l].map((x,i)=>`<button data-sc="exgo" data-v="${i}">${esc(x[0])}</button>`).join('')+`<button data-sc="guide">More in the Script guide →</button>`;pop.hidden=!pop.hidden;break;}
+  case'exgo':{const l=scLang(n),x=SCEX[l][+v];if(!x)return;SE.el.querySelector('[data-se="exm"]').hidden=true;SE.ta.focus();SE.ta.setSelectionRange(0,SE.ta.value.length);scPut(x[1]);SE.ta.setSelectionRange(0,0);SE.ta.scrollTop=0;scEdSync();break;}
+  case'disk':{const id=n.id;clearTimeout(scSaveT);n.p.code=SE.ta.value;rerenderNode(n);changed(false);scEdClose();diskModal(id);break;}
+  case'guide':SE.el.querySelectorAll('.scpop').forEach(x=>x.hidden=true);scGuideOpen(null,scLang(n));break;
+  case'goto':{const ln=+v,lines=SE.ta.value.split('\n');let p=0;for(let i=0;i<ln-1&&i<lines.length;i++)p+=lines[i].length+1;SE.ta.focus();SE.ta.setSelectionRange(p,p+(lines[ln-1]||'').length);const lh=parseFloat(getComputedStyle(SE.ta).lineHeight)||20;SE.ta.scrollTop=Math.max(0,(ln-4)*lh);scEdPos();break;}
+  case'reset':{const r=root&&!editing?root.R.get(n.id):null;if(r){r.d.on.reset(mkc(r));bump();}SE.liveKey='';scEdLive();break;}
+  case'clrtxt':{const r=root&&!editing?root.R.get(n.id):null;if(r){r.st.txt='';bump();}break;}
+  case'clrmem':{const r=root&&!editing?root.R.get(n.id):null;if(r){r.st.vars={};bump();}break;}
+  case'morein':{pushUndo();n.p.inputs=clamp(((n.p.inputs??2)|0)+1,1,8);rerenderNode(n);changed();renderInsp();scEdPane();break;}
+  case'moreout':{pushUndo();n.p.outputs=clamp(((n.p.outputs??0)|0)+1,0,8);rerenderNode(n);changed();renderInsp();scEdPane();break;}
+  case'cheat':{SE.ta.focus();scPut(b.closest('.scref').querySelector('code').textContent);break;}
+ }}
+// open the editor from the node (Edit code button / double-click the preview) and from the inspector
+nodesEl.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-scopen]');if(!b)return;e.preventDefault();e.stopPropagation();scEdOpen(b.closest('.node').dataset.id);},true);
+nodesEl.addEventListener('dblclick',e=>{const c=e.target.closest('.codep');if(!c)return;const nd=c.closest('.node');if(nd){e.preventDefault();e.stopPropagation();scEdOpen(nd.dataset.id);}},true);
+window.addEventListener('keydown',e=>{if(SE&&e.key==='Escape'&&!e.defaultPrevented&&!$('#scg')){e.preventDefault();e.stopPropagation();if(SE.sug)scSugHide();else if(!SE.el.querySelector('.scsheet').hidden)SE.el.querySelector('.scsheet').hidden=true;else scEdClose();}},true);
+const _renderInsp7=renderInsp;renderInsp=function(){_renderInsp7();if(sel.size!==1||selR||selW)return;const n=byId([...sel][0]);if(!n||n.type!=='SCRIPT')return;const el=$('#insp'),l=scLang(n);
+ const box=document.createElement('div');box.className='scins';box.innerHTML=`<div class="sclangs mini">${SLANGS.map(x=>`<button data-scl="${x}" class="${x===l?'on':''}" style="--lc:${SLANG[x].col}"><i></i>${x}</button>`).join('')}</div><button class="hb on scbig" data-sco>Open the code editor</button><button class="lk" data-scg>How do scripts work? Read the Script guide</button>`;
+ const sec=el.querySelector('.sec');if(sec)sec.before(box);else el.append(box);
+ box.addEventListener('click',e=>{const b=e.target.closest('[data-scl],[data-sco],[data-scg]');if(!b)return;if(b.dataset.scl)scSetLang(n.id,b.dataset.scl);else if(b.dataset.sco!==undefined)scEdOpen(n.id);else scGuideOpen(null,l);});
+ const ta=el.querySelector('textarea[data-f="code"]');if(ta){ta.classList.add('scta');ta.title='Quick edit. For line numbers, colours and suggestions, open the code editor.';}};
+
+/* ======================= v6.17: THE SCRIPT GUIDE ======================= */
+const SCG={"ex":{"hello":{"in":{},"Latchscript":"clear\nprint \"Hello World!\"","Lua":"clear()\nprint(\"Hello World!\")","JavaScript":"clear();\nprint(\"Hello World!\");","Python":"clear()\nprint(\"Hello World!\")","note":""},"readall":{"in":{"a":5,"b":"hello world","t":"Latchwork"},"Latchscript":"clear\nprint \"input.a is \" + input.a + \" (\" + type(input.a) + \")\"\nprint \"input.b is \" + input.b + \" (\" + type(input.b) + \")\"\nprint \"input.t is \" + input.t + \" (\" + type(input.t) + \")\"","Lua":"clear()\nprint(\"input.a is \" .. show(input.a) .. \" (\" .. type(input.a) .. \")\")\nprint(\"input.b is \" .. show(input.b) .. \" (\" .. type(input.b) .. \")\")\nprint(\"input.t is \" .. show(input.t) .. \" (\" .. type(input.t) .. \")\")","JavaScript":"clear();\nprint(`input.a is ${input.a} (${typeof input.a})`);\nprint(`input.b is ${input.b} (${typeof input.b})`);\nprint(`input.t is ${input.t} (${typeof input.t})`);","Python":"clear()\nprint(f\"input.a is {input.a!r} ({type(input.a).__name__})\")\nprint(f\"input.b is {input.b!r} ({type(input.b).__name__})\")\nprint(f\"input.t is {input.t!r} ({type(input.t).__name__})\")","note":"Wire a number into a and some text into b, then look at what each language calls them."},"double":{"in":{"a":21},"Latchscript":"out input.a * 2\noutput.text = \"Double \" + input.a + \" is \" + input.a * 2","Lua":"output.number = input.a * 2\noutput.text = \"Double \" .. input.a .. \" is \" .. input.a * 2","JavaScript":"output.number = input.a * 2;\noutput.text = `Double ${input.a} is ${input.a * 2}`;","Python":"output.number = input.a * 2\noutput.text = f\"Double {input.a} is {input.a * 2}\"","note":""},"greet":{"in":{"t":"Sam"},"Latchscript":"clear\nif input.t == \"\"\n  print \"Hello, stranger!\"\nelse\n  print \"Hello, \" + input.t + \"!\"\nend","Lua":"clear()\nif input.t == \"\" then\n  print(\"Hello, stranger!\")\nelse\n  print(\"Hello, \" .. input.t .. \"!\")\nend","JavaScript":"clear();\nif (input.t === \"\") {\n  print(\"Hello, stranger!\");\n} else {\n  print(`Hello, ${input.t}!`);\n}","Python":"clear()\nif input.t == \"\":\n    print(\"Hello, stranger!\")\nelse:\n    print(f\"Hello, {input.t}!\")","note":""},"switch":{"in":{"a":true},"Latchscript":"clear\nif input.a\n  print \"The switch is ON\"\nelse\n  print \"The switch is OFF\"\nend","Lua":"clear()\nif input.a == true then\n  print(\"The switch is ON\")\nelse\n  print(\"The switch is OFF\")\nend","JavaScript":"clear();\nif (input.a === true) {\n  print(\"The switch is ON\");\n} else {\n  print(\"The switch is OFF\");\n}","Python":"clear()\nif input.a is True:\n    print(\"The switch is ON\")\nelse:\n    print(\"The switch is OFF\")","note":"An on/off wire arrives as true or false. In Lua, JavaScript and Python, 0 counts as false only in JavaScript and Python, so compare with true when you mean a switch."},"kinds":{"in":{"a":"42","b":7},"Latchscript":"clear\nprint \"a is \" + type(input.a)\nn = num(input.a)\nprint \"as a number: \" + (n + 1)\nprint \"b as text: \" + str(input.b) + \"!\"","Lua":"clear()\nprint(\"a is \" .. type(input.a))\nlocal n = tonumber(input.a) or 0\nprint(\"as a number: \" .. (n + 1))\nprint(\"b as text: \" .. tostring(input.b) .. \"!\")","JavaScript":"clear();\nprint(`a is ${typeof input.a}`);\nconst n = Number(input.a) || 0;\nprint(`as a number: ${n + 1}`);\nprint(`b as text: ${String(input.b)}!`);","Python":"clear()\nprint(\"a is\", type(input.a).__name__)\nn = float(input.a) if input.a != \"\" else 0\nprint(\"as a number:\", n + 1)\nprint(\"b as text: \" + str(input.b) + \"!\")","note":"Text that looks like a number (\"42\") is still text until you turn it into a number."},"textout":{"in":{"a":3},"Latchscript":"clear\nprint \"Line one\"\nprint \"Line two\"\noutput.text = \"This replaces everything\"\nprint \"and this adds a line\"","Lua":"clear()\nprint(\"Line one\")\nprint(\"Line two\")\noutput.text = \"This replaces everything\"\nprint(\"and this adds a line\")","JavaScript":"clear();\nprint(\"Line one\");\nprint(\"Line two\");\noutput.text = \"This replaces everything\";\nprint(\"and this adds a line\");","Python":"clear()\nprint(\"Line one\")\nprint(\"Line two\")\noutput.text = \"This replaces everything\"\nprint(\"and this adds a line\")","note":""},"extra":{"in":{"a":7},"Latchscript":"if input.a > 5\n  output.o1 = \"big\"\n  output.o2 = input.a\nelse\n  output.o1 = \"small\"\n  output.o2 = 0\nend\noutput.text = \"o1 is \" + output.o1","Lua":"if input.a > 5 then\n  output.o1 = \"big\"\n  output.o2 = input.a\nelse\n  output.o1 = \"small\"\n  output.o2 = 0\nend\noutput.text = \"o1 is \" .. output.o1","JavaScript":"if (input.a > 5) {\n  output.o1 = \"big\";\n  output.o2 = input.a;\n} else {\n  output.o1 = \"small\";\n  output.o2 = 0;\n}\noutput.text = `o1 is ${output.o1}`;","Python":"if input.a > 5:\n    output.o1 = \"big\"\n    output.o2 = input.a\nelse:\n    output.o1 = \"small\"\n    output.o2 = 0\noutput.text = f\"o1 is {output.o1}\"","note":"Set Extra outputs to 2 in the node settings first, so the node has Out 1 and Out 2 pins."},"emit":{"in":{"a":12},"Latchscript":"clear\nif input.a > 10\n  print \"Too hot! Sounding the alarm.\"\n  emit\nelse\n  print \"All fine.\"\nend","Lua":"clear()\nif input.a > 10 then\n  print(\"Too hot! Sounding the alarm.\")\n  emit()\nelse\n  print(\"All fine.\")\nend","JavaScript":"clear();\nif (input.a > 10) {\n  print(\"Too hot! Sounding the alarm.\");\n  emit();\n} else {\n  print(\"All fine.\");\n}","Python":"clear()\nif input.a > 10:\n    print(\"Too hot! Sounding the alarm.\")\n    emit()\nelse:\n    print(\"All fine.\")","note":"Wire Emit to a Beeper or a Counter. It fires once for every emit()."},"error":{"in":{"a":0},"Latchscript":"clear\nif input.a == 0\n  print \"Can't divide by zero\"\nelse\n  out 100 / input.a\nend","Lua":"if input.a == 0 then\n  error(\"input.a must not be 0\")\nend\noutput.number = 100 / input.a","JavaScript":"if (input.a === 0) {\n  throw new Error(\"input.a must not be 0\");\n}\noutput.number = 100 / input.a;","Python":"if input.a == 0:\n    raise ValueError(\"input.a must not be 0\")\noutput.number = 100 / input.a","note":"Raising your own error turns the Error output on and puts your message in Error text. Done does not fire."},"counter":{"in":{},"Latchscript":"memory.count = memory.count + 1\nclear\nprint \"Run number \" + memory.count\nout memory.count","Lua":"memory.count = (memory.count or 0) + 1\nclear()\nprint(\"Run number \" .. memory.count)\noutput.number = memory.count","JavaScript":"memory.count = (memory.count ?? 0) + 1;\nclear();\nprint(`Run number ${memory.count}`);\noutput.number = memory.count;","Python":"memory[\"count\"] = memory.get(\"count\", 0) + 1\nclear()\nprint(f\"Run number {memory['count']}\")\noutput.number = memory[\"count\"]","note":"Press Run a few times: memory keeps counting. Press Reset to start again from nothing."},"fresh":{"in":{},"Latchscript":"x = 0\nx = x + 1\nmemory.y = memory.y + 1\nclear\nprint \"x = \" + x + \", memory.y = \" + memory.y","Lua":"local x = 0\nx = x + 1\nmemory.y = (memory.y or 0) + 1\nclear()\nprint(\"x = \" .. x .. \", memory.y = \" .. memory.y)","JavaScript":"let x = 0;\nx = x + 1;\nmemory.y = (memory.y ?? 0) + 1;\nclear();\nprint(`x = ${x}, memory.y = ${memory.y}`);","Python":"x = 0\nx = x + 1\nmemory[\"y\"] = memory.get(\"y\", 0) + 1\nclear()\nprint(f\"x = {x}, memory.y = {memory['y']}\")","note":"Run it several times. x is always 1 because each run starts from the top. memory.y keeps growing."},"average":{"in":{"a":8},"Latchscript":"clear\nprint \"Latchscript has no lists.\"\nprint \"Use Lua, JavaScript or Python for this one.\"","Lua":"memory.last = memory.last or {}\nlocal list = memory.last\nlist[#list + 1] = input.a\nif #list > 5 then table.remove(list, 1) end\nlocal sum = 0\nfor _, v in ipairs(list) do sum = sum + v end\noutput.number = sum / #list\noutput.text = \"Last \" .. #list .. \": \" .. table.concat(list, \", \")","JavaScript":"memory.last = memory.last ?? [];\nmemory.last.push(input.a);\nif (memory.last.length > 5) memory.last.shift();\nconst sum = memory.last.reduce((s, v) => s + v, 0);\noutput.number = sum / memory.last.length;\noutput.text = `Last ${memory.last.length}: ${memory.last.join(\", \")}`;","Python":"last = memory.get(\"last\") or []\nlast.append(input.a)\nlast = last[-5:]\nmemory[\"last\"] = last\noutput.number = sum(last) / len(last)\noutput.text = f\"Last {len(last)}: {', '.join(str(v) for v in last)}\"","note":"Wire a Slider into a and a Clock into Run to get a smooth, rolling average."},"shared":{"in":{},"Latchscript":"shared.score = shared.score + 10\nclear\nprint \"Score is now \" + shared.score","Lua":"shared.score = (shared.score or 0) + 10\nclear()\nprint(\"Score is now \" .. shared.score)","JavaScript":"shared.score = (shared.score ?? 0) + 10;\nclear();\nprint(`Score is now ${shared.score}`);","Python":"shared[\"score\"] = (shared.score or 0) + 10\nclear()\nprint(f\"Score is now {shared.score}\")","note":"A Variable node named score sees the same value, and so does every other Script node."},"runs":{"in":{},"Latchscript":"clear\nprint \"This is run \" + runs","Lua":"clear()\nprint(\"This is run \" .. runs)","JavaScript":"clear();\nprint(`This is run ${runs}`);","Python":"clear()\nprint(f\"This is run {runs}\")","note":""},"loops":{"in":{"a":4},"Latchscript":"clear\nrepeat input.a\n  print \"Step \" + (i + 1)\nend\nn = 3\nwhile n > 0\n  print \"Countdown \" + n\n  n = n - 1\nend","Lua":"clear()\nfor i = 1, input.a do\n  print(\"Step \" .. i)\nend\nlocal n = 3\nwhile n > 0 do\n  print(\"Countdown \" .. n)\n  n = n - 1\nend","JavaScript":"clear();\nfor (let i = 1; i <= input.a; i++) {\n  print(`Step ${i}`);\n}\nlet n = 3;\nwhile (n > 0) {\n  print(`Countdown ${n}`);\n  n--;\n}","Python":"clear()\nfor i in range(1, input.a + 1):\n    print(f\"Step {i}\")\nn = 3\nwhile n > 0:\n    print(f\"Countdown {n}\")\n    n -= 1","note":""},"func":{"in":{"a":30},"Latchscript":"clear\nprint \"Latchscript has no functions of your own.\"\nprint \"30 C is \" + (input.a * 9 / 5 + 32) + \" F\"","Lua":"local function toF(c)\n  return c * 9 / 5 + 32\nend\nclear()\nprint(input.a .. \" C is \" .. toF(input.a) .. \" F\")\noutput.number = toF(input.a)","JavaScript":"function toF(c) {\n  return c * 9 / 5 + 32;\n}\nconst toK = c => c + 273.15;\nclear();\nprint(`${input.a} C is ${toF(input.a)} F and ${toK(input.a)} K`);\noutput.number = toF(input.a);","Python":"def to_f(c):\n    return c * 9 / 5 + 32\n\nclear()\nprint(f\"{input.a} C is {to_f(input.a)} F\")\noutput.number = to_f(input.a)","note":""},"lists":{"in":{},"Latchscript":"clear\nprint \"Lists need Lua, JavaScript or Python.\"","Lua":"local fruit = {\"apple\", \"pear\", \"plum\"}\ntable.insert(fruit, \"fig\")\nclear()\nprint(\"There are \" .. #fruit .. \" fruit\")\nprint(\"The first is \" .. fruit[1])\nfor i, f in ipairs(fruit) do\n  print(i .. \": \" .. f)\nend","JavaScript":"const fruit = [\"apple\", \"pear\", \"plum\"];\nfruit.push(\"fig\");\nclear();\nprint(`There are ${fruit.length} fruit`);\nprint(`The first is ${fruit[0]}`);\nfruit.forEach((f, i) => print(`${i + 1}: ${f}`));","Python":"fruit = [\"apple\", \"pear\", \"plum\"]\nfruit.append(\"fig\")\nclear()\nprint(f\"There are {len(fruit)} fruit\")\nprint(f\"The first is {fruit[0]}\")\nfor i, f in enumerate(fruit, 1):\n    print(f\"{i}: {f}\")","note":"Lua counts from 1. JavaScript and Python count from 0."},"tables":{"in":{},"Latchscript":"clear\nprint \"Tables need Lua, JavaScript or Python.\"","Lua":"local player = {name = \"Ada\", hp = 30}\nplayer.hp = player.hp - 5\nclear()\nprint(player.name .. \" has \" .. player.hp .. \" HP\")\nfor key, value in pairs(player) do\n  print(key .. \" = \" .. tostring(value))\nend","JavaScript":"const player = { name: \"Ada\", hp: 30 };\nplayer.hp -= 5;\nclear();\nprint(`${player.name} has ${player.hp} HP`);\nfor (const [key, value] of Object.entries(player)) {\n  print(`${key} = ${value}`);\n}","Python":"player = {\"name\": \"Ada\", \"hp\": 30}\nplayer[\"hp\"] -= 5\nclear()\nprint(f\"{player['name']} has {player['hp']} HP\")\nfor key, value in player.items():\n    print(f\"{key} = {value}\")","note":""},"strings":{"in":{"t":"Hello Latchwork"},"Latchscript":"clear\nprint upper(input.t)\nprint lower(input.t)\nprint \"Length: \" + len(input.t)","Lua":"clear()\nprint(input.t:upper())\nprint(input.t:lower())\nprint(\"Length: \" .. #input.t)\nprint(\"Reversed: \" .. input.t:reverse())\nprint(\"Swap: \" .. input.t:gsub(\"Hello\", \"Goodbye\"))","JavaScript":"clear();\nprint(input.t.toUpperCase());\nprint(input.t.toLowerCase());\nprint(`Length: ${input.t.length}`);\nprint(`Reversed: ${[...input.t].reverse().join(\"\")}`);\nprint(`Swap: ${input.t.replace(\"Hello\", \"Goodbye\")}`);","Python":"clear()\nprint(input.t.upper())\nprint(input.t.lower())\nprint(f\"Length: {len(input.t)}\")\nprint(f\"Reversed: {input.t[::-1]}\")\nprint(f\"Swap: {input.t.replace('Hello', 'Goodbye')}\")","note":""},"dice":{"in":{},"Latchscript":"clear\nr = rand(6) + 1\nprint \"You rolled \" + r\nout r","Lua":"clear()\nlocal r = math.random(1, 6)\nprint(\"You rolled \" .. r)\noutput.number = r","JavaScript":"clear();\nconst r = Math.floor(Math.random() * 6) + 1;\nprint(`You rolled ${r}`);\noutput.number = r;","Python":"import random\n\nclear()\nr = random.randint(1, 6)\nprint(f\"You rolled {r}\")\noutput.number = r","note":""},"traffic":{"in":{},"Latchscript":"memory.step = memory.step + 1\nif memory.step > 2\n  memory.step = 0\nend\nif memory.step == 0\n  output.text = \"green\"\nend\nif memory.step == 1\n  output.text = \"amber\"\nend\nif memory.step == 2\n  output.text = \"red\"\n  emit\nend\nout memory.step","Lua":"local colours = {\"green\", \"amber\", \"red\"}\nmemory.step = ((memory.step or 0) % 3) + 1\noutput.text = colours[memory.step]\noutput.number = memory.step\nif output.text == \"red\" then emit() end","JavaScript":"const colours = [\"green\", \"amber\", \"red\"];\nmemory.step = ((memory.step ?? -1) + 1) % colours.length;\noutput.text = colours[memory.step];\noutput.number = memory.step;\nif (output.text === \"red\") emit();","Python":"colours = [\"green\", \"amber\", \"red\"]\nmemory[\"step\"] = (memory.get(\"step\", -1) + 1) % len(colours)\noutput.text = colours[memory[\"step\"]]\noutput.number = memory[\"step\"]\nif output.text == \"red\":\n    emit()","note":"Wire a Clock (1 s) into Run, Text into a Lamp's colour, and Emit into a Beeper."},"router":{"in":{"a":2},"Latchscript":"if input.a == 1\n  output.o1 = \"go\"\nelse\n  output.o1 = \"\"\nend\nif input.a == 2\n  output.o2 = \"go\"\nelse\n  output.o2 = \"\"\nend\nif input.a == 3\n  output.o3 = \"go\"\nelse\n  output.o3 = \"\"\nend","Lua":"for i = 1, 3 do\n  output[\"o\" .. i] = (input.a == i) and \"go\" or \"\"\nend","JavaScript":"for (let i = 1; i <= 3; i++) {\n  output[\"o\" + i] = input.a === i ? \"go\" : \"\";\n}","Python":"for i in range(1, 4):\n    output[\"o\" + str(i)] = \"go\" if input.a == i else \"\"","note":"Set Extra outputs to 3. Only the chosen output says \"go\"."},"words":{"in":{"t":"the quick brown fox jumps over the lazy dog"},"Latchscript":"clear\nprint \"Text: \" + input.t\nprint \"Characters: \" + len(input.t)","Lua":"local count, longest = 0, \"\"\nfor w in input.t:gmatch(\"%S+\") do\n  count = count + 1\n  if #w > #longest then longest = w end\nend\nclear()\nprint(count .. \" words, longest is \" .. longest)\noutput.number = count","JavaScript":"const words = input.t.split(/\\s+/).filter(Boolean);\nconst longest = words.reduce((a, w) => w.length > a.length ? w : a, \"\");\nclear();\nprint(`${words.length} words, longest is ${longest}`);\noutput.number = words.length;","Python":"words = input.t.split()\nlongest = max(words, key=len) if words else \"\"\nclear()\nprint(f\"{len(words)} words, longest is {longest}\")\noutput.number = len(words)","note":""},"highscore":{"in":{"a":120},"Latchscript":"if input.a > shared.best\n  shared.best = input.a\n  print \"New best: \" + input.a\n  emit\nend\nout shared.best","Lua":"shared.best = shared.best or 0\nif input.a > shared.best then\n  shared.best = input.a\n  print(\"New best: \" .. input.a)\n  emit()\nend\noutput.number = shared.best","JavaScript":"shared.best = shared.best ?? 0;\nif (input.a > shared.best) {\n  shared.best = input.a;\n  print(`New best: ${input.a}`);\n  emit();\n}\noutput.number = shared.best;","Python":"best = shared.best or 0\nif input.a > best:\n    shared.best = input.a\n    print(f\"New best: {input.a}\")\n    emit()\noutput.number = shared.best","note":"Wire the game's score into a and fire Run when a round ends."},"clock":{"in":{},"Latchscript":"clear\nprint \"Milliseconds since start: \" + time()","Lua":"clear()\nprint(\"Seconds since 1970: \" .. os.time())\nprint(\"Clock: \" .. os.date(\"%H:%M:%S\"))","JavaScript":"clear();\nconst now = new Date();\nprint(`Clock: ${now.toLocaleTimeString()}`);\nprint(`Milliseconds since 1970: ${Date.now()}`);","Python":"import time\n\nclear()\nprint(\"Clock:\", time.strftime(\"%H:%M:%S\"))\nprint(\"Seconds since 1970:\", round(time.time()))","note":""},"check":{"in":{"a":"oops"},"Latchscript":"clear\nif type(input.a) == \"number\"\n  print \"a number: \" + input.a\nelse\n  print \"not a number, it is \" + type(input.a)\nend","Lua":"clear()\nif type(input.a) == \"number\" then\n  print(\"a number: \" .. input.a)\nelse\n  print(\"not a number, it is \" .. type(input.a))\nend","JavaScript":"clear();\nif (typeof input.a === \"number\") {\n  print(`a number: ${input.a}`);\n} else {\n  print(`not a number, it is ${typeof input.a}`);\n}","Python":"clear()\nif isinstance(input.a, (int, float)):\n    print(f\"a number: {input.a}\")\nelse:\n    print(f\"not a number, it is {type(input.a).__name__}\")","note":""},"errors_demo":{"in":{},"Latchscript":"clear\nprint \"Latchscript has no try. Check values with if first.\"","Lua":"local ok, err = pcall(function()\n  error(\"something broke\")\nend)\nclear()\nprint(\"ok = \" .. tostring(ok))\nprint(\"message = \" .. err)","JavaScript":"clear();\ntry {\n  JSON.parse(\"not json\");\n} catch (e) {\n  print(`Caught: ${e.message}`);\n}","Python":"clear()\ntry:\n    n = int(\"not a number\")\nexcept ValueError as e:\n    print(\"Caught:\", e)","note":"Catching an error lets the script carry on. The Error output stays off."}},"sec":[{"id":"welcome","g":"Start here","t":"What the Script node is","h":"\n<p class=\"glead\">The Script node runs a small program every time its <b>Run</b> input fires. The program reads the values arriving on the node's input wires, works something out, and sends results out through the node's output wires.</p>\n<p>You can write the program in any of four languages. Pick one with the language buttons on the node, in the inspector or at the top of the code editor:</p>\n<div class=\"sglangs\"><div><b style=\"--lc:#ffb020\">Latchscript</b>Latchwork's own tiny language. The fewest rules, made for first scripts.</div><div><b style=\"--lc:#3d9bff\">Lua</b>Real Lua 5.3, the language many games use for modding.</div><div><b style=\"--lc:#f2d33a\">JavaScript</b>Modern JavaScript: let, const, arrow functions, template strings, classes.</div><div><b style=\"--lc:#44c479\">Python</b>Python 3 for everyday scripts: lists, dictionaries, f-strings, functions, classes.</div></div>\n<p>Every language talks to the node in exactly the same way, with the same names. Once you know <code>input.a</code>, <code>output.text</code>, <code>print()</code> and <code>emit()</code>, you can use any of them.</p>\n<!--pins-->\n<div class=\"gtip\"><b>Pick your language now.</b> Use the language buttons at the top of this guide. Every example below switches to that language, and each one has a ▶ Run button so you can see what it does without leaving the page.</div>\n"},{"id":"first","g":"Start here","t":"Your first script, step by step","h":"\n<ol class=\"sgsteps\">\n<li>Press Space on the board and add a <b>Script</b> node (it is in the Computer group).</li>\n<li>Add a <b>Pulse Button</b>. Drag a wire from its <b>Fire</b> output to the Script node's <b>Run</b> input.</li>\n<li>Add a <b>Terminal</b> (or any text display). Wire the Script node's <b>Text</b> output into its <b>Value</b> input.</li>\n<li>Press <b>⤢ Edit code</b> on the Script node. The code editor fills the screen.</li>\n<li>Choose your language at the top, then replace the code with the example below.</li>\n<li>Press <b>Done</b>, then click <b>FIRE</b> on the Pulse Button. Your message appears on the Terminal.</li>\n</ol>\n<!--ex:hello-->\n<p><code>clear()</code> empties the text first. Without it, every run would add another line under the last one.</p>\n"},{"id":"cycle","g":"Start here","t":"What happens when Run fires","h":"\n<p>Each time a trigger arrives on <b>Run</b>, the node does these things in order:</p>\n<ol class=\"sgsteps\">\n<li><b>Reads the inputs.</b> It takes a snapshot of every input wire: <code>input.a</code>, <code>input.b</code> and so on, plus <code>input.t</code>.</li>\n<li><b>Runs your code from the top to the bottom</b>, once. There is no waiting inside a script: it finishes in a moment.</li>\n<li><b>Updates the outputs.</b> Text, Number and any extra outputs now show what your code set.</li>\n<li><b>Fires Emit</b> once for every <code>emit()</code> your code called.</li>\n<li><b>Fires Done</b>, if nothing went wrong.</li>\n</ol>\n<p>If something goes wrong, the run stops at that line. <b>Error</b> turns on, <b>Error text</b> says what happened and on which line, and <b>Done</b> does not fire. The code editor shows the same message and marks the line in red.</p>\n<h3>What is kept between runs</h3>\n<table class=\"sgt\"><tr><th>Thing</th><th>Between runs</th></tr>\n<tr><td>Your variables (<code>x = 5</code>)</td><td>Start fresh every run (in Latchscript they are kept, like memory)</td></tr>\n<tr><td><code>memory</code></td><td>Kept until you press Reset</td></tr>\n<tr><td>Text, Number and extra outputs</td><td>Keep their last value until your code changes them</td></tr>\n<tr><td><code>runs</code></td><td>Counts up by one each run, back to 0 on Reset</td></tr>\n<tr><td><code>shared</code> variables</td><td>Live on the board for every node until the machine resets</td></tr></table>\n<p>Firing <b>Reset</b> clears memory, the outputs, the error and the run count.</p>\n"},{"id":"pins","g":"Inputs and outputs","t":"Every pin, and its name in your code","h":"\n<p>The names on the left are what you write in your script. They are the same in all four languages.</p>\n<h3>Inputs</h3>\n<table class=\"sgt\"><tr><th>Pin</th><th>In your code</th><th>What it carries</th></tr>\n<tr><td><b>Run</b></td><td>(trigger)</td><td>Fire it to run the script once.</td></tr>\n<tr><td><b>Reset</b></td><td>(trigger)</td><td>Clears memory, outputs and the run count.</td></tr>\n<tr><td><b>a</b>, <b>b</b> … <b>h</b></td><td><code>input.a</code>, <code>input.b</code> …</td><td>Any value: a number, text or on/off. Two by default; set <b>Value inputs</b> up to 8.</td></tr>\n<tr><td><b>t</b></td><td><code>input.t</code></td><td>Always text.</td></tr>\n<tr><td><b>Code</b></td><td></td><td>The script itself. You can even wire text into it.</td></tr></table>\n<h3>Outputs</h3>\n<table class=\"sgt\"><tr><th>Pin</th><th>In your code</th><th>How to set it</th></tr>\n<tr><td><b>Text</b></td><td><code>output.text</code></td><td><code>print(x)</code> adds a line, <code>output.text = x</code> replaces it all, <code>clear()</code> empties it.</td></tr>\n<tr><td><b>Number</b></td><td><code>output.number</code></td><td><code>output.number = 42</code> or <code>out(42)</code>.</td></tr>\n<tr><td><b>Out 1</b> … <b>Out 8</b></td><td><code>output.o1</code> … <code>output.o8</code></td><td><code>output.o1 = value</code>. Any value. Set <b>Extra outputs</b> to add them.</td></tr>\n<tr><td><b>Emit</b></td><td><code>emit()</code></td><td>Fires once per call.</td></tr>\n<tr><td><b>Done</b></td><td></td><td>Fires by itself after a run with no errors.</td></tr>\n<tr><td><b>Error</b>, <b>Error text</b></td><td></td><td>Set by themselves when a run fails, or when you raise your own error.</td></tr></table>\n<h3>More names every script can use</h3>\n<table class=\"sgt\"><tr><th>Name</th><th>What it is</th></tr>\n<tr><td><code>memory</code></td><td>Your notebook that survives between runs.</td></tr>\n<tr><td><code>shared</code></td><td>The board's shared variables, the same ones Variable nodes use.</td></tr>\n<tr><td><code>runs</code></td><td>How many times the script has run since the last Reset.</td></tr>\n<tr><td><code>a</code>, <code>b</code>, <code>t</code></td><td>Shortcuts for <code>input.a</code>, <code>input.b</code>, <code>input.t</code>.</td></tr></table>\n"},{"id":"read","g":"Inputs and outputs","t":"Reading inputs","h":"\n<p class=\"glead\">Whatever arrives on a wire into input <b>a</b> is waiting for you in <code>input.a</code> when the script starts.</p>\n<p>Think of it like a label on a jar. If the code editor's Pins panel shows</p>\n<pre class=\"sgio\">input.a  ←  \"hello world\"   text</pre>\n<p>it means the text <b>hello world</b> is arriving on input a right now, so <code>input.a</code> holds <code>\"hello world\"</code>. If it shows</p>\n<pre class=\"sgio\">input.b  ←  42   number</pre>\n<p>then <code>input.b</code> is the number 42, ready for maths.</p>\n<!--ex:readall-->\n<h3>What can arrive</h3>\n<table class=\"sgt\"><tr><th>Wire from</th><th>Kind</th><th>Latchscript</th><th>Lua</th><th>JavaScript</th><th>Python</th></tr>\n<tr><td>Slider, Counter, Math…</td><td>number</td><td><code>5</code></td><td><code>5</code></td><td><code>5</code></td><td><code>5</code></td></tr>\n<tr><td>Text Field, Terminal…</td><td>text</td><td><code>\"hi\"</code></td><td><code>\"hi\"</code></td><td><code>\"hi\"</code></td><td><code>'hi'</code></td></tr>\n<tr><td>Switch, gates, Lamp…</td><td>on/off</td><td><code>true</code>/<code>false</code></td><td><code>true</code>/<code>false</code></td><td><code>true</code>/<code>false</code></td><td><code>True</code>/<code>False</code></td></tr>\n<tr><td>Colour Picker</td><td>text like <code>\"#ff8800\"</code></td><td colspan=\"4\">a colour is text that starts with #</td></tr>\n<tr><td>(nothing wired)</td><td>the test value</td><td colspan=\"4\">whatever is typed for that input in the inspector or the editor's Pins panel</td></tr></table>\n<h3>Unwired inputs and test values</h3>\n<p>An input with no wire uses the value typed in for it. In the code editor's <b>Pins</b> panel each unwired input has a small <b>test value</b> box. Type <code>5</code> and your script gets the number 5. Type <code>hello</code> and it gets the text \"hello\". That way you can try a script before you build the rest of the machine.</p>\n<h3>Simple examples</h3>\n<!--ex:double-->\n<!--ex:greet-->\n<!--ex:switch-->\n<h3>Need more inputs?</h3>\n<p>Set <b>Value inputs</b> in the node's settings (1 to 8). They are named a, b, c, d, e, f, g and h. The Pins panel in the editor has an <b>Add an input</b> button too. If you read an input that does not exist, the script stops with a message such as <code>input has no pin called \"c\" (it has: a, b, t)</code>.</p>\n<p>Inputs are read-only. If you want to change a value, copy it into your own variable first: <code>local n = input.a</code>, <code>let n = input.a</code>, <code>n = input.a</code>.</p>\n"},{"id":"kinds","g":"Inputs and outputs","t":"Checking and converting values","h":"\n<p>Sometimes you are not sure what kind of value arrived. Each language has a way to ask:</p>\n<table class=\"sgt\"><tr><th></th><th>Latchscript</th><th>Lua</th><th>JavaScript</th><th>Python</th></tr>\n<tr><td>What kind is it?</td><td><code>type(x)</code> → \"number\", \"text\", \"on/off\"</td><td><code>type(x)</code> → \"number\", \"string\", \"boolean\"</td><td><code>typeof x</code> → \"number\", \"string\", \"boolean\"</td><td><code>type(x).__name__</code> → \"int\", \"float\", \"str\", \"bool\"</td></tr>\n<tr><td>Text to number</td><td><code>num(x)</code></td><td><code>tonumber(x)</code></td><td><code>Number(x)</code></td><td><code>int(x)</code> or <code>float(x)</code></td></tr>\n<tr><td>Number to text</td><td><code>str(x)</code></td><td><code>tostring(x)</code></td><td><code>String(x)</code></td><td><code>str(x)</code></td></tr>\n<tr><td>Join text</td><td><code>\"a\" + \"b\"</code></td><td><code>\"a\" .. \"b\"</code></td><td><code>\"a\" + \"b\"</code> or <code>`${a}b`</code></td><td><code>\"a\" + \"b\"</code> or <code>f\"{a}b\"</code></td></tr></table>\n<!--ex:check-->\n<!--ex:kinds-->\n<div class=\"gtip\"><b>Watch out in Python and Lua.</b> Python refuses <code>\"Score: \" + 5</code>: write <code>\"Score: \" + str(5)</code> or <code>f\"Score: {5}\"</code>. Lua joins text with <code>..</code>, not <code>+</code>.</div>\n"},{"id":"write","g":"Inputs and outputs","t":"Sending values out","h":"\n<h3>The Text output</h3>\n<p><code>print(x)</code> adds a line to the Text output. <code>output.text = x</code> replaces the whole thing. <code>clear()</code> empties it. Text keeps what it had from the last run until you clear it, which is handy for logs.</p>\n<!--ex:textout-->\n<h3>The Number output</h3>\n<p><code>output.number = value</code> sets the Number output. <code>out(value)</code> is a shortcut (in Latchscript, write <code>out value</code>). Text that is not a number becomes 0.</p>\n<!--ex:double-->\n<h3>Extra outputs</h3>\n<p>Need more than one result? Set <b>Extra outputs</b> in the node settings. You get <b>Out 1</b>, <b>Out 2</b> and so on, set with <code>output.o1</code>, <code>output.o2</code>… They carry any value: a number, text or true/false. Lists and tables come out as text.</p>\n<!--ex:extra-->\n<h3>Firing a trigger</h3>\n<p><code>emit()</code> fires the <b>Emit</b> output once, after the run finishes. Call it three times and Emit fires three times.</p>\n<!--ex:emit-->\n<h3>Your own errors</h3>\n<p>Stop the script on purpose when something is wrong. Error turns on and Error text shows your message.</p>\n<!--ex:error-->\n<h3>Reading back what you set</h3>\n<p>You can read the outputs too: <code>output.text</code> holds the current text, <code>output.number</code> the current number. That is how a script can add to its own result.</p>\n"},{"id":"memory","g":"Remembering things","t":"memory: keep values between runs","h":"\n<p class=\"glead\">Every run starts at the top with fresh variables. To remember something for next time, put it in <code>memory</code>.</p>\n<!--ex:fresh-->\n<!--ex:counter-->\n<p>The first time, <code>memory.count</code> does not exist yet. Each language has a short way to say \"or 0 if it is missing\": <code>memory.count or 0</code> in Lua, <code>memory.count ?? 0</code> in JavaScript, <code>memory.get(\"count\", 0)</code> in Python. In Latchscript a missing memory value reads as 0.</p>\n<p>Memory can hold numbers, text, true/false, lists and tables. It does not hold functions. You can watch it change in the code editor's <b>Memory</b> tab, and clear it there or by firing <b>Reset</b>.</p>\n<!--ex:average-->\n"},{"id":"shared","g":"Remembering things","t":"shared: talk to the rest of the board","h":"\n<p><code>shared</code> reads and writes the board's shared variables. A <b>Variable</b> node named <i>score</i> and <code>shared.score</code> in any script are the same thing. Writing to it makes Variable nodes with that name fire their Changed output.</p>\n<!--ex:shared-->\n<!--ex:highscore-->\n<h3>runs</h3>\n<p><code>runs</code> counts how many times the script has run since the last Reset.</p>\n<!--ex:runs-->\n"},{"id":"langs","g":"The languages","t":"Choosing a language","h":"\n<table class=\"sgt\"><tr><th></th><th>Latchscript</th><th>Lua</th><th>JavaScript</th><th>Python</th></tr>\n<tr><td>Best for</td><td>Your very first scripts</td><td>Game-style logic, modders</td><td>Web developers</td><td>Learners, data, quick maths</td></tr>\n<tr><td>Blocks end with</td><td><code>end</code></td><td><code>end</code></td><td><code>}</code></td><td>indentation</td></tr>\n<tr><td>Lists and tables</td><td>No</td><td>Yes (tables)</td><td>Yes (arrays, objects, Map, Set)</td><td>Yes (lists, dicts, sets, tuples)</td></tr>\n<tr><td>Your own functions</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>\n<tr><td>Counting starts at</td><td>0 (in repeat)</td><td>1</td><td>0</td><td>0</td></tr>\n<tr><td>Comment</td><td><code># note</code></td><td><code>-- note</code></td><td><code>// note</code></td><td><code># note</code></td></tr></table>\n<p>Switch a node's language with the buttons on the code editor, the inspector, or the <b>Language</b> setting. If your node still has a starter script, it is swapped for the new language's starter. If you have written your own code, Latchwork asks first, because code in one language will not run as another.</p>\n<h3>Loops</h3><!--ex:loops-->\n<h3>Functions</h3><!--ex:func-->\n<h3>Lists</h3><!--ex:lists-->\n<h3>Tables and objects</h3><!--ex:tables-->\n<h3>Text</h3><!--ex:strings-->\n<h3>Catching errors</h3><!--ex:errors_demo-->\n"},{"id":"ref-latch","g":"The languages","t":"Latchscript reference","h":"\n<p>Latchscript is one command per line. Blocks start with <code>if</code>, <code>while</code> or <code>repeat</code> and finish with <code>end</code>.</p>\n<table class=\"sgt\"><tr><th>Command</th><th>What it does</th></tr>\n<tr><td><code>print value</code></td><td>Adds a line to the Text output.</td></tr>\n<tr><td><code>clear</code></td><td>Empties the Text output.</td></tr>\n<tr><td><code>out value</code></td><td>Sets the Number output.</td></tr>\n<tr><td><code>emit</code></td><td>Fires Emit.</td></tr>\n<tr><td><code>name = value</code></td><td>Sets a variable (also <code>let name = value</code>). Variables keep their value between runs.</td></tr>\n<tr><td><code>output.text = v</code>, <code>output.o1 = v</code></td><td>Sets an output.</td></tr>\n<tr><td><code>memory.x = v</code>, <code>shared.x = v</code></td><td>Memory and shared variables (<code>store x = v</code> also writes a shared variable).</td></tr>\n<tr><td><code>if test</code> … <code>else</code> … <code>end</code></td><td>Runs lines only when the test is true.</td></tr>\n<tr><td><code>repeat n</code> … <code>end</code></td><td>Repeats n times. <code>i</code> counts 0, 1, 2…</td></tr>\n<tr><td><code>while test</code> … <code>end</code></td><td>Repeats while the test is true.</td></tr></table>\n<p><b>Values:</b> numbers (<code>3</code>, <code>2.5</code>), text in double quotes (<code>\"hi\"</code>, with <code>\\n</code> for a new line), <code>true</code> and <code>false</code>.</p>\n<p><b>Operators:</b> <code>+ - * / %</code>, comparisons <code>== != &lt; &gt; &lt;= &gt;=</code>, and <code>and</code>, <code>or</code>, <code>not</code>. <code>+</code> joins text when either side is text.</p>\n<p><b>Functions:</b> <code>len(t)</code>, <code>str(x)</code>, <code>num(t)</code>, <code>upper(t)</code>, <code>lower(t)</code>, <code>chr(n)</code>, <code>code(t)</code>, <code>rand(n)</code> (0 to n−1), <code>min(a, b)</code>, <code>max(a, b)</code>, <code>abs(x)</code>, <code>floor(x)</code>, <code>round(x)</code>, <code>sqrt(x)</code>, <code>time()</code> (milliseconds), <code>type(x)</code>.</p>\n<p><b>Names you can read:</b> <code>input.a</code>… (or <code>a</code>, <code>b</code>, <code>t</code>), <code>runs</code>, <code>memory.x</code>, <code>shared.x</code>, and any shared variable by its name.</p>\n<p><b>Comments:</b> anything after <code>#</code> or <code>//</code>.</p>\n"},{"id":"ref-lua","g":"The languages","t":"Lua in Latchwork","h":"\n<p>This is real Lua 5.3, so any Lua tutorial applies. A few things to know:</p>\n<ul class=\"sgul\">\n<li>Available libraries: <code>string</code>, <code>table</code>, <code>math</code>, <code>utf8</code> and a small <code>os</code> with <code>os.time()</code>, <code>os.clock()</code> and <code>os.date()</code>. Files, <code>require</code> and <code>io</code> are switched off.</li>\n<li><code>print(...)</code> writes to the Text output, with values separated by spaces. Tables print as <code>{1, 2, x=3}</code>. <code>show(v)</code> gives you that text yourself.</li>\n<li><code>write(...)</code> prints without ending the line, so the next print carries on the same line.</li>\n<li><code>input</code> and <code>output</code> are tables: <code>for name, v in pairs(input) do … end</code> goes through every input.</li>\n<li>Whole numbers stay whole: <code>7 // 2</code> is 3, <code>7 / 2</code> is 3.5.</li>\n<li>Errors from <code>error(\"message\")</code> stop the script and show your message. Use <code>pcall</code> to catch them.</li></ul>\n"},{"id":"ref-js","g":"The languages","t":"JavaScript in Latchwork","h":"\n<p>Modern JavaScript runs in a safe sandbox. Supported: <code>let</code>/<code>const</code>, arrow functions, template strings, destructuring, spread, default and rest parameters, classes with getters and inheritance, <code>for…of</code>, <code>try/catch</code>, optional chaining <code>?.</code> and <code>??</code>, regular expressions, <code>Math</code>, <code>JSON</code>, <code>Object</code>, <code>Array</code>, <code>Map</code>, <code>Set</code> and <code>Date</code>.</p>\n<ul class=\"sgul\">\n<li><code>print(...)</code> and <code>console.log(...)</code> write to the Text output. Arrays and objects print like <code>[1, 2]</code> and <code>{ a: 1 }</code>.</li>\n<li>A top-level <code>return</code> ends the script early.</li>\n<li>Not available: the web page (<code>document</code>, <code>window</code>), the network (<code>fetch</code>), timers (<code>setTimeout</code>), <code>async</code>/<code>await</code> and generators. Use Clock and Delay nodes for timing.</li>\n<li><code>throw new Error(\"message\")</code> stops the script and shows your message.</li></ul>\n"},{"id":"ref-py","g":"The languages","t":"Python in Latchwork","h":"\n<p>Latchwork runs a large part of Python 3, written for the game so it works anywhere without a download.</p>\n<ul class=\"sgul\">\n<li>Supported: <code>if/elif/else</code>, <code>for</code> and <code>while</code> (with <code>break</code>, <code>continue</code> and <code>else</code>), functions with default, keyword, <code>*args</code> and <code>**kwargs</code> arguments, <code>lambda</code>, list/dict/set comprehensions, f-strings with format specs (<code>{x:.2f}</code>, <code>{n:,}</code>), <code>%</code> and <code>.format()</code>, slicing, tuple unpacking, <code>try/except/finally</code>, <code>raise</code>, <code>global</code>, <code>nonlocal</code>, classes with inheritance and <code>super()</code>.</li>\n<li>Built-ins: <code>print len range str int float bool list dict tuple set abs min max sum round sorted reversed enumerate zip map filter any all chr ord isinstance type divmod pow hex bin</code> and more.</li>\n<li>Modules you can import: <code>math</code>, <code>random</code>, <code>time</code>, <code>string</code>, <code>json</code>.</li>\n<li><code>input</code> means the node's inputs here, so <code>input()</code> can't ask a question. Read <code>input.a</code> instead.</li>\n<li>Whole-number results print without <code>.0</code>: <code>10 / 2</code> shows 5.</li>\n<li>Not available: files, <code>with</code>, generators (<code>yield</code>), <code>async</code>, and decorators.</li></ul>\n"},{"id":"editor","g":"The code editor","t":"Using the code editor","h":"\n<p>Open it with <b>⤢ Edit code</b> on the node, <b>Open the code editor</b> in the inspector, or by double-clicking the code preview on the node. It fills the screen. Everything you type is saved into the node as you go, and Ctrl+Z undoes.</p>\n<table class=\"sgt\"><tr><th>Part</th><th>What it does</th></tr>\n<tr><td>Language buttons</td><td>Switch the node's language.</td></tr>\n<tr><td>▶ Run</td><td>Runs the script now, as if Run had fired. The machine's real wires are used.</td></tr>\n<tr><td>Line numbers</td><td>Down the left side. The line with an error turns red, and the current line is lit.</td></tr>\n<tr><td>Colours</td><td>Keywords, text, numbers, comments and the Latchwork names (input, output, memory, shared) each get their own colour.</td></tr>\n<tr><td>Error bar</td><td>Shows what went wrong, a hint, and a <b>Show me</b> button that jumps to the line.</td></tr>\n<tr><td>Pins panel</td><td>Every input with its live value and kind, where it is wired from, and test values for unwired inputs. Every output with its current value. Click any name to type it into your code.</td></tr>\n<tr><td>Console</td><td>The Text, Number and extra outputs from the last run, and how long it took.</td></tr>\n<tr><td>Memory</td><td>The node's memory and the board's shared variables.</td></tr>\n<tr><td>Cheat sheet</td><td>The most useful lines for your language. Click one to insert it.</td></tr>\n<tr><td>Examples</td><td>Ready-made scripts for your language.</td></tr>\n<tr><td>Disk</td><td>Save the script as a disk, or load one.</td></tr>\n<tr><td>A− A+</td><td>Text size.</td></tr></table>\n<h3>Suggestions for inputs and outputs</h3>\n<p>Type <code>input</code> and the word lights up with a list of every input on this node, its kind and its value right now. Type <code>output</code> for the outputs. Click one, or use ↑ ↓ and Enter, to put it in your code. Keep typing something else and the list goes away by itself.</p>\n<h3>Keyboard</h3>\n<table class=\"sgt\"><tr><th>Keys</th><th>Action</th></tr>\n<tr><td>Ctrl + Enter</td><td>Run the script</td></tr>\n<tr><td>Tab / Shift + Tab</td><td>Indent / outdent (works on several selected lines)</td></tr>\n<tr><td>Enter</td><td>New line, keeping the indent, and indenting after <code>:</code>, <code>{</code>, <code>then</code>, <code>do</code></td></tr>\n<tr><td>Ctrl + /</td><td>Comment or uncomment the selected lines</td></tr>\n<tr><td>Ctrl + S</td><td>Save now (it saves as you type anyway)</td></tr>\n<tr><td>Ctrl + Z / Ctrl + Y</td><td>Undo / redo</td></tr>\n<tr><td>Esc</td><td>Close the suggestions, then the editor</td></tr></table>\n"},{"id":"recipes","g":"Recipes","t":"Recipes to copy","h":"\n<p>Small scripts that solve real jobs. Press ▶ Run to try each one here, then copy it into your node.</p>\n<h3>Roll a dice</h3><!--ex:dice-->\n<h3>Traffic light</h3><!--ex:traffic-->\n<h3>Send a signal to one of three outputs</h3><!--ex:router-->\n<h3>Count words</h3><!--ex:words-->\n<h3>Show the time</h3><!--ex:clock-->\n"},{"id":"disks","g":"Sharing","t":"Disks: share whole scripts","h":"\n<p>Script nodes have a disk drive strip along the bottom. A disk holds a whole script <b>and its language</b>, so a Python disk turns the node into a Python script when you insert it. Eject it and the node gets back the code and language it had before.</p>\n<ul class=\"sgul\"><li>Save your script as a disk from the drive strip or the editor's <b>Disk</b> button.</li><li>Find disks other makers shared in the <b>Library</b>. Each disk shows its language.</li><li>Download a disk as a <code>.lwdisk</code> file to send to a friend, and load theirs with <b>Load disk file…</b>.</li></ul>\n"},{"id":"limits","g":"Help","t":"Limits and safety","h":"\n<p>Scripts run inside the game only. They can't see the web page, your files or the internet, so a disk from another player can't harm your computer or your saves.</p>\n<table class=\"sgt\"><tr><th>Limit</th><th>Why</th></tr>\n<tr><td>Each run has a step budget (Latchscript 50,000 steps; Lua 3 million instructions; JavaScript and Python 400,000 steps)</td><td>An endless loop stops with \"step limit hit\" instead of freezing the game.</td></tr>\n<tr><td>Functions can call themselves about 200 levels deep</td><td>Stops runaway recursion.</td></tr>\n<tr><td>No sleeping or waiting inside a script</td><td>Use a Clock, Delay or Sequencer node to space runs out over time.</td></tr>\n<tr><td>Text output keeps the last 200,000 characters</td><td>Keeps logs from filling memory.</td></tr>\n<tr><td>Emit fires at most 100 times per run</td><td>Stops floods of triggers.</td></tr></table>\n<p>Lua and JavaScript load the first time you use them, which takes a moment. The very first run may say \"loading the engine\" and then run by itself.</p>\n"},{"id":"trouble","g":"Help","t":"Troubleshooting","h":"\n<table class=\"sgt\"><tr><th>What you see</th><th>What to try</th></tr>\n<tr><td>Nothing happens</td><td>Is something wired into <b>Run</b>? Is the machine running (top bar)? Press ▶ Run in the editor to test.</td></tr>\n<tr><td>The text keeps growing</td><td>Put <code>clear()</code> at the top of the script.</td></tr>\n<tr><td><code>input has no pin called \"c\"</code></td><td>Set <b>Value inputs</b> to 3 or more, or check the spelling.</td></tr>\n<tr><td><code>output has no pin called \"o1\"</code></td><td>Set <b>Extra outputs</b> to 1 or more.</td></tr>\n<tr><td><code>… is not defined</code> / <code>attempt to … a nil value</code></td><td>A name is misspelled, or used before it was given a value.</td></tr>\n<tr><td>Python: <code>can only concatenate str</code> / unsupported operand</td><td>Use <code>str(x)</code> or an f-string to put numbers in text.</td></tr>\n<tr><td>Lua: <code>attempt to perform arithmetic on a string</code></td><td>Turn text into a number with <code>tonumber(x)</code>. Join text with <code>..</code></td></tr>\n<tr><td>JavaScript: <code>1 + \"1\"</code> gives <code>\"11\"</code></td><td>Use <code>Number(x)</code> before adding.</td></tr>\n<tr><td>Python: <code>expected an indented block</code></td><td>Indent the lines under <code>if</code>, <code>for</code>, <code>def</code> by 4 spaces (Tab does it).</td></tr>\n<tr><td><code>step limit hit</code></td><td>A loop never ends. Make sure the loop's condition changes.</td></tr>\n<tr><td>A memory value disappeared</td><td>Reset clears memory. Use <code>shared</code> or a Variable node to keep values across resets of one node.</td></tr></table>\n"}],"ref":{"Latchscript":[["input.a","The value on input a (also just a). input.t is the text input."],["print \"Hi \" + input.t","Adds a line to the Text output."],["clear","Empties the Text output."],["output.text = \"Done\"","Replaces the whole Text output."],["out 42","Sets the Number output (same as output.number = 42)."],["output.o1 = \"go\"","Sets an extra output (turn on Extra outputs first)."],["emit","Fires the Emit output once."],["memory.count = memory.count + 1","Remembers a value between runs. Missing ones read as 0."],["shared.score = 10","Writes a shared variable (Variable nodes see it)."],["x = 5","A variable. In Latchscript, variables also keep their value between runs."],["if x > 3\n  print \"big\"\nelse\n  print \"small\"\nend","Choose what to do."],["repeat 5\n  print i\nend","Repeat. i counts 0, 1, 2 …"],["while x > 0\n  x = x - 1\nend","Loop while something is true."],["rand(6)","A random whole number from 0 to 5."],["type(input.a)","\"number\", \"text\", \"on/off\" or \"nothing\"."],["# a note","A comment (// works too). Ignored when the script runs."]],"Lua":[["input.a","The value on input a (also just a). input.t is the text input."],["print(\"Hi \" .. input.t)","Adds a line to the Text output. Join text with .."],["clear()","Empties the Text output."],["output.text = \"Done\"","Replaces the whole Text output."],["output.number = 42","Sets the Number output. out(42) does the same."],["output.o1 = \"go\"","Sets an extra output (turn on Extra outputs first)."],["emit()","Fires the Emit output once."],["memory.count = (memory.count or 0) + 1","Remembers a value between runs."],["shared.score = 10","Writes a shared variable."],["local x = 5","A variable. local keeps it inside this script or function."],["if x > 3 then\n  print(\"big\")\nelseif x > 1 then\n  print(\"medium\")\nelse\n  print(\"small\")\nend","Choose what to do."],["for i = 1, 5 do\n  print(i)\nend","Count from 1 to 5."],["for i, v in ipairs(list) do\n  print(i, v)\nend","Go through a list."],["local list = {10, 20, 30}","A list. list[1] is the first item. #list is its length."],["local p = {name = \"Ada\", hp = 3}","A table with named fields: p.name, p.hp."],["local function add(x, y)\n  return x + y\nend","Your own function."],["math.random(1, 6)","A random whole number from 1 to 6."],["tostring(5) / tonumber(\"5\")","Number to text, text to number."],["-- a note","A comment."]],"JavaScript":[["input.a","The value on input a (also just a). input.t is the text input."],["print(`Hi ${input.t}`)","Adds a line to the Text output. console.log works too."],["clear();","Empties the Text output."],["output.text = \"Done\";","Replaces the whole Text output."],["output.number = 42;","Sets the Number output. out(42) does the same."],["output.o1 = \"go\";","Sets an extra output (turn on Extra outputs first)."],["emit();","Fires the Emit output once."],["memory.count = (memory.count ?? 0) + 1;","Remembers a value between runs."],["shared.score = 10;","Writes a shared variable."],["let x = 5;  const y = 2;","Variables. const can't be changed later."],["if (x > 3) {\n  print(\"big\");\n} else {\n  print(\"small\");\n}","Choose what to do."],["for (let i = 0; i < 5; i++) {\n  print(i);\n}","Count from 0 to 4."],["for (const v of list) {\n  print(v);\n}","Go through a list."],["const list = [10, 20, 30];","An array. list[0] is the first item. list.length is its length."],["const p = { name: \"Ada\", hp: 3 };","An object: p.name, p.hp."],["const add = (x, y) => x + y;","Your own function (arrow style)."],["Math.floor(Math.random() * 6) + 1","A random whole number from 1 to 6."],["String(5) / Number(\"5\")","Number to text, text to number."],["// a note","A comment."]],"Python":[["input.a","The value on input a (also just a, or input[\"a\"]). input.t is the text input."],["print(f\"Hi {input.t}\")","Adds a line to the Text output."],["clear()","Empties the Text output."],["output.text = \"Done\"","Replaces the whole Text output."],["output.number = 42","Sets the Number output. out(42) does the same."],["output.o1 = \"go\"","Sets an extra output (turn on Extra outputs first)."],["emit()","Fires the Emit output once."],["memory[\"count\"] = memory.get(\"count\", 0) + 1","Remembers a value between runs."],["shared.score = 10","Writes a shared variable."],["x = 5","A variable."],["if x > 3:\n    print(\"big\")\nelif x > 1:\n    print(\"medium\")\nelse:\n    print(\"small\")","Choose what to do. Indent the lines inside."],["for i in range(5):\n    print(i)","Count from 0 to 4."],["for v in items:\n    print(v)","Go through a list."],["items = [10, 20, 30]","A list. items[0] is the first. len(items) is its length."],["p = {\"name\": \"Ada\", \"hp\": 3}","A dictionary: p[\"name\"], p[\"hp\"]."],["def add(x, y):\n    return x + y","Your own function."],["import random\nrandom.randint(1, 6)","A random whole number from 1 to 6."],["str(5) / int(\"5\") / float(\"2.5\")","Number to text, text to number."],["# a note","A comment."]]}};
+// ---- the reader: a full-screen guide with a language switch and runnable examples
+const SCGS={lang:null,mem:{},shared:{},runs:{}};
+function scPinsFig(){const L=[['Run','trigger'],['Reset','trigger'],['a','input.a'],['b','input.b'],['t','input.t'],['Code','your script']],R=[['Text','output.text · print()'],['Number','output.number'],['Out 1…8','output.o1 …'],['Emit','emit()'],['Done','after a good run'],['Error','on if it failed'],['Error text','what went wrong']];
+ return`<div class="sgfig"><div class="sgcol l">${L.map(([p,c])=>`<div><code>${c}</code><b>${p}</b><i></i></div>`).join('')}</div><div class="sgnode"><b>Script</b><span>reads inputs<br>runs your code<br>sets outputs</span></div><div class="sgcol r">${R.map(([p,c])=>`<div><i></i><b>${p}</b><code>${c}</code></div>`).join('')}</div></div>`;}
+function scExHTML(id){const x=SCG.ex[id];if(!x)return'';const l=SCGS.lang,code=x[l];const ins=Object.entries(x.in||{});
+ return`<div class="sgex" data-ex="${id}"><div class="sgexh"><span class="sglang" style="--lc:${SLANG[l].col}">${l}</span>${ins.length?`<span class="sgin">Inputs for this example: ${ins.map(([k,v])=>`<code>input.${k} = ${esc(JSON.stringify(v))}</code>`).join(' ')}</span>`:'<span class="sgin">No inputs needed</span>'}<span class="sgb"><button data-sgx="copy">Copy</button>${SE?'<button data-sgx="use">Use in my node</button>':''}<button class="go" data-sgx="run">▶ Run</button></span></div>
+ <pre class="sgcode l-${SLANG[l].k}">${scHL(code,l)}</pre>${x.note?`<p class="sgnote">${esc(x.note)}</p>`:''}<div class="sgres" hidden></div></div>`;}
+function scGuideBody(s){return s.h.replace(/<!--ex:(\w+)-->/g,(m,id)=>scExHTML(id)).replace('<!--pins-->',scPinsFig());}
+function scGuideOpen(id,lang){SCGS.lang=SLANG[lang]?lang:(SCGS.lang||PR.sglang||'Latchscript');let el=$('#scg');
+ if(!el){el=document.createElement('div');el.id='scg';el.setAttribute('role','dialog');el.setAttribute('aria-label','Script guide');document.body.appendChild(el);el.addEventListener('click',scGuideClick);el.addEventListener('input',e=>{if(e.target.dataset.sgq!==undefined)scGuideSearch(e.target.value);});}
+ const groups=[];for(const s of SCG.sec){let g=groups.find(x=>x.g===s.g);if(!g)groups.push(g={g:s.g,list:[]});g.list.push(s);}
+ el.innerHTML=`<div class="sgh scheader"><div class="sgtt"><i class="scico">{ }</i><div><b>The Script guide</b><small>Everything about the Script node, in four languages</small></div></div>
+  <div class="sclangs" role="tablist" aria-label="Show examples in">${SLANGS.map(l=>`<button data-sgl="${l}" class="${l===SCGS.lang?'on':''}" style="--lc:${SLANG[l].col}"><i></i>${l}</button>`).join('')}</div>
+  <button class="x" data-sgx="close">Close</button></div>
+  <div class="sgbody"><div class="sgnav"><input class="f" data-sgq placeholder="Search the guide" aria-label="Search the guide">${groups.map(g=>`<div class="sgg">${esc(g.g)}</div>${g.list.map(s=>`<a data-sgp="${s.id}">${esc(s.t)}</a>`).join('')}`).join('')}</div>
+  <div class="sgmain">${SCG.sec.map(s=>`<div class="sgsec" id="sg-${s.id}" data-sid="${s.id}"><div class="gcrumb">${esc(s.g)}</div><h2>${esc(s.t)}</h2>${scGuideBody(s)}</div>`).join('')}
+  <div class="sgsec"><h2>Cheat sheet: ${SCGS.lang}</h2>${scCheat(SCGS.lang,1)}</div></div></div>`;
+ el.hidden=false;const main=el.querySelector('.sgmain');
+ main.addEventListener('scroll',()=>{let cur=null;const mt=main.getBoundingClientRect().top;for(const s of main.querySelectorAll('.sgsec[data-sid]')){if(s.getBoundingClientRect().top-mt<140)cur=s.dataset.sid;}el.querySelectorAll('.sgnav a').forEach(a=>a.classList.toggle('on',a.dataset.sgp===cur));});
+ if(id){const t=el.querySelector('#sg-'+id);if(t)main.scrollTop=scgTop(main,t);}
+ const vis=[...el.querySelectorAll('.sgnav a')];if(vis[0])vis[0].classList.add('on');}
+const scgTop=(m,t)=>t.getBoundingClientRect().top-m.getBoundingClientRect().top+m.scrollTop-6;
+function scGuideClose(){const el=$('#scg');if(el)el.remove();}
+function scGuideSearch(q){q=q.trim().toLowerCase();const el=$('#scg');el.querySelectorAll('.sgnav a').forEach(a=>{const s=el.querySelector('#sg-'+a.dataset.sgp);a.hidden=!!q&&!(s&&s.textContent.toLowerCase().includes(q));});}
+function scGuideClick(e){const el=$('#scg');const l=e.target.closest('[data-sgl]');
+ if(l){const main=el.querySelector('.sgmain'),top=main.scrollTop;SCGS.lang=l.dataset.sgl;PR.sglang=SCGS.lang;save();scGuideOpen(null,SCGS.lang);$('#scg .sgmain').scrollTop=top;langNeed(SCGS.lang).catch(()=>{});return;}
+ const p=e.target.closest('[data-sgp]');if(p){const t=el.querySelector('#sg-'+p.dataset.sgp);const m=el.querySelector('.sgmain');if(t)m.scrollTo({top:scgTop(m,t),behavior:'smooth'});return;}
+ const b=e.target.closest('[data-sgx]');if(!b)return;const a=b.dataset.sgx;
+ if(a==='close'){scGuideClose();return;}
+ const box=b.closest('.sgex'),id=box&&box.dataset.ex,x=id&&SCG.ex[id],code=x&&x[SCGS.lang];
+ if(a==='copy'){try{navigator.clipboard.writeText(code).then(()=>toast('Copied. Paste it into a Script node.'),()=>toast('Select the code and copy it.'));}catch(err){toast('Select the code and copy it.');}return;}
+ if(a==='use'&&SE){const n=scEdNode();if(!n)return;if(scLang(n)!==SCGS.lang){pushUndo();n.p.lang=SCGS.lang;}SE.ta.value=code;SE.ta.dispatchEvent(new Event('input'));scEdHead();scEdPane();scGuideClose();toast('Put the example into your Script node. Ctrl+Z undoes.');return;}
+ if(a==='run')scGuideRun(box,id);}
+function scGuideRun(box,id){const x=SCG.ex[id],l=SCGS.lang,res=box.querySelector('.sgres');res.hidden=false;
+ if(!langReady(l)){res.innerHTML='<i>Loading the '+l+' engine…</i>';langNeed(l).then(()=>scGuideRun(box,id)).catch(err=>{res.innerHTML='<span class="bad">'+esc(err.message)+'</span>';});return;}
+ const k=id+'|'+l,ins=Object.assign({a:0,b:0,t:''},x.in||{}),pins=[...new Set([...Object.keys(ins).filter(k2=>k2!=='t'),'t'])];
+ SCGS.runs[k]=(SCGS.runs[k]||0)+1;
+ try{const r=scriptExec({lang:l,code:x[l],ins,pins,outs:['text','number','o1','o2','o3'],text:'',number:0,extra:{},memory:SCGS.mem[k]||{},shared:SCGS.shared,runs:SCGS.runs[k]});
+  SCGS.mem[k]=r.memory;SCGS.shared=r.shared||SCGS.shared;const xs=Object.entries(r.extra).filter(([,v])=>v!==undefined);
+  res.innerHTML=`<div class="sgr"><span>Text output</span><pre>${esc(r.text)||'<i>(empty)</i>'}</pre></div><div class="sgrow"><span>Number <b>${esc(fmtN(r.number))}</b></span>${xs.map(([k2,v])=>`<span>output.${k2} <b>${esc(scShowV(v))}</b></span>`).join('')}${r.emits?`<span>Emit fired <b>${r.emits}×</b></span>`:''}<span>Done <b>fired</b></span>${Object.keys(r.memory||{}).length?`<span>memory <b>${esc(JSON.stringify(r.memory))}</b></span>`:''}<span class="dim">${r.ms.toFixed(1)} ms</span></div>`;}
+ catch(err){res.innerHTML=`<div class="sgr bad"><span>Error output on · Done did not fire</span><pre>${esc((err.line?'line '+err.line+': ':'')+err.message)}</pre></div>`;}}
+function scCheat(l,plain){const rows=SCG.ref[l]||[];return`${plain?'':`<p class="sci">${l} at a glance. Click a line to insert it at the cursor.</p>`}<div class="screfs">${rows.map(([c,d])=>`<div class="scref"${plain?'':' data-sc="cheat"'}><code>${esc(c)}</code><span>${esc(d)}</span></div>`).join('')}</div>${plain?'':`<button class="lk" data-sc="guide">Open the full Script guide</button>`}`;}
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#scg')){e.preventDefault();e.stopPropagation();scGuideClose();}},true);
+GUIDE.push({id:'script',g:'Getting started',t:'Scripts: code in four languages',b:()=>`<p class="glead">The Script node runs a small program each time its Run input fires, written in <b>Latchscript</b>, <b>Lua</b>, <b>JavaScript</b> or <b>Python</b>.</p>
+${scPinsFig()}
+<p>Read the values on the input wires with <code>input.a</code>, <code>input.b</code> and <code>input.t</code>. Send results out with <code>print()</code>, <code>output.text</code>, <code>output.number</code>, <code>output.o1</code> and <code>emit()</code>. Keep values between runs in <code>memory</code>. These names are the same in every language.</p>
+<p>Press <b>⤢ Edit code</b> on a Script node for the full code editor: line numbers, colours, live input values, suggestions when you type <code>input</code> or <code>output</code>, examples, and a cheat sheet.</p>
+<div class="gtip"><b>The full Script guide</b> explains every pin, every language and the editor, with examples you can run on the page. <a data-sgopen>Open the Script guide</a></div>`});
+document.addEventListener('click',e=>{if(e.target.closest('[data-sgopen]')){e.preventDefault();scGuideOpen();}});
+window.__sf7={diskFile,scriptExec,SLANGS,SLANG,SCG,langNeed,langReady,JSX,PYX,SCEX,SCSTART,scHL,scSetLang,get SE(){return SE;}};
+
+/*</617b>*/
 let init=null;try{init=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 if((PR.tv|0)<6){if(init&&init.name==='Ball Sorting Factory'){const s=slots();if(!s['Ball Sorting Factory (your copy)'])s['Ball Sorting Factory (your copy)']=init;setSlots(s);init=null;}PR.tv=6;}
 placeDisp();setTT();
