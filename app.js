@@ -3176,7 +3176,7 @@ function renderInsp(){const el=$('#insp');
   if(d.chip)h+=`<div class="row"><label>Chip name</label><input class="f" data-chipname value="${esc(d.chip.name)}"></div><div class="ibtns"><button class="hb on" data-act="open">Open chip</button></div>`;
   h+=storeHTML(n,r);
   if(d.cfg.length)h+=`<div class="sec">Settings</div>`+d.cfg.map(s=>`<div class="row"><label title="${esc(s.o.h||'')}">${esc(lbl(s))}</label>${fieldHTML(n,s,1)}</div>`).join('');
-  if(io.ins.length)h+=`<div class="sec">Inputs</div>`+io.ins.map(s=>`<div class="row t${s.t}"><label title="${esc(s.o.h||TYPES[s.t])}"><i></i>${esc(lbl(s))}</label>${wired.has(s.k)?`<span class="wired">wired${r&&s.t!=='trig'?` · now <b data-now="${esc(s.k)}">${esc(show(get(r,s.k),s.t))}</b>`:''}</span>`:fieldHTML(n,s)}</div>`).join('');
+  if(io.ins.length)h+=`<div class="sec">Inputs</div>`+io.ins.map(s=>`<div class="row t${s.t}${['node','rx','tx','prop','propall'].includes(s.o&&s.o.pick)&&!wired.has(s.k)?' rwide':''}"><label title="${esc(s.o.h||TYPES[s.t])}"><i></i>${esc(lbl(s))}</label>${wired.has(s.k)?`<span class="wired">wired${r&&s.t!=='trig'?` · now <b data-now="${esc(s.k)}">${esc(show(get(r,s.k),s.t))}</b>`:''}</span>`:fieldHTML(n,s)}</div>`).join('');
   h+=`<details class="pnames"><summary>All properties of this node</summary><div>${io.ins.filter(s=>s.t!=='ui').map(s=>`<span><b>${esc(lbl(s))}</b> ${esc(s.k)}</span>`).join('')}${io.outs.filter(s=>s.t!=='trig').map(s=>`<span class="o"><b>${esc(lbl(s))}</b> ${esc(s.k)} · output</span>`).join('')}</div></details>`;
   if(io.outs.length)h+=`<div class="sec">Outputs</div><p class="idesc" style="margin-top:0">${io.outs.map(s=>`<span class="t${s.t}" style="color:var(--wc)">■</span> ${esc(lbl(s))}`).join(' &nbsp; ')}</p>`;
   h+=`<div class="ibtns"><button class="hb" data-act="dup">Duplicate</button><button class="hb red" data-act="del">Delete</button></div>`;el.innerHTML=h;return;}
@@ -3291,8 +3291,17 @@ $('#insp').addEventListener('click',e=>{const t=e.target;const n=sel.size===1&&b
  if(t.matches('[data-fire]')){const r=!editing&&root.R.get(n.id);if(r){bump();const h=r.d.on[t.dataset.fire];h&&h(r.c);}}});
 // node picker: a custom list, so hovering a choice can light up that node on the board
 function npkHL(id){document.body.classList.toggle('pk-on',!!id);nodesEl.querySelectorAll('.node.pk-hl').forEach(x=>x.classList.remove('pk-hl'));if(id){const el=nodesEl.querySelector(`.node[data-id="${CSS.escape(id)}"]`);if(el)el.classList.add('pk-hl');}}
+function npkPlace(b,l){const r=b.getBoundingClientRect();l.style.cssText='position:fixed;visibility:hidden;left:0;top:0;right:auto;width:max-content';const want=Math.ceil(l.scrollWidth)+4;const maxW=Math.max(r.width,r.right-12);const w=Math.min(Math.max(r.width,want,300),maxW,640);let top=r.bottom+4;const h=Math.min(l.offsetHeight,280);if(top+h>innerHeight-8&&r.top-4-h>8)top=r.top-4-h;l.style.cssText=`position:fixed;left:${Math.round(r.right-w)}px;top:${Math.round(top)}px;right:auto;width:${Math.round(w)}px`;}
+/* long names scroll sideways on hover */
+const mq={el:[],raf:0};function mqStop(){cancelAnimationFrame(mq.raf);mq.el.forEach(e=>{e.scrollLeft=0;e.classList.remove('mq');});mq.el=[];}
+function mqStart(host){mqStop();const els=[...host.querySelectorAll('b,small')].filter(e=>e.scrollWidth>e.clientWidth+1);if(!els.length)return;mq.el=els;els.forEach(e=>e.classList.add('mq'));const t0=performance.now();
+ const step=t=>{for(const e of els){const d=e.scrollWidth-e.clientWidth;if(d<=0)continue;const dur=600+d*22,cyc=2*dur+1600,k=(t-t0)%cyc;const f=k<700?0:k<700+dur?(k-700)/dur:k<1500+dur?1:k<1500+2*dur?1-(k-1500-dur)/dur:0;e.scrollLeft=d*(f<.5?2*f*f:1-2*(1-f)*(1-f));}mq.raf=requestAnimationFrame(step);};mq.raf=requestAnimationFrame(step);}
+$('#insp').addEventListener('pointerover',e=>{const h=e.target.closest('.npk-i,.npk-b');if(h&&!mq.el.some(x=>h.contains(x)))mqStart(h);else if(!h&&mq.el.length)mqStop();});
+$('#insp').addEventListener('pointerleave',mqStop);
+$('#insp').addEventListener('scroll',e=>{if(!(e.target.closest&&e.target.closest('.npk-l')))npkClose();},true);addEventListener('resize',()=>{try{npkClose();}catch(e){}});
+$('#insp').addEventListener('pointerover',e=>{const s=e.target.closest('select.f');if(s){const o=s.options[s.selectedIndex];s.title=o?o.textContent:'';}});
 function npkClose(){$('#insp').querySelectorAll('.npk-l').forEach(l=>l.hidden=true);npkHL(null);}
-$('#insp').addEventListener('click',e=>{const b=e.target.closest('.npk-b');if(b){const l=b.nextElementSibling,open=l.hidden;npkClose();l.hidden=!open;if(open){const on=l.querySelector('.on');on&&on.scrollIntoView({block:'nearest'});}e.stopPropagation();return;}
+$('#insp').addEventListener('click',e=>{const b=e.target.closest('.npk-b');if(b){const l=b.nextElementSibling,open=l.hidden;npkClose();l.hidden=!open;if(open){npkPlace(b,l);const on=l.querySelector('.on');on&&on.scrollIntoView({block:'nearest'});}e.stopPropagation();return;}
  const it=e.target.closest('.npk-i');if(!it)return;e.stopPropagation();const n=sel.size===1&&byId([...sel][0]);const k=it.closest('.npk').dataset.npk;npkClose();if(!n)return;const v=it.dataset.v;
  editSnap=snap();if(k==='target'&&n.p.target!==v)n.p.prop='';setProp(n,k,v);renderInsp();},true);
 $('#insp').addEventListener('mouseover',e=>{const it=e.target.closest('.npk-i');if(it)npkHL(it.dataset.nid||null);});
