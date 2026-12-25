@@ -1337,7 +1337,7 @@ const SVGN='http://www.w3.org/2000/svg',svgEl=(t,a)=>{const e=document.createEle
 function worldRender(){const L=$('#wlayer');if(!L)return;const fx=L.querySelector('#wfx'),ob=L.querySelector('#wobj'),defs=L.querySelector('defs');
  const grad=col=>{const id='lg'+col.replace(/[^0-9a-z]/gi,'');if(!defs.querySelector('#'+id)){const g=svgEl('radialGradient',{id});g.innerHTML=`<stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset=".35" stop-color="${col}" stop-opacity=".18"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>`;defs.appendChild(g);}return`url(#${id})`;};
  let h='';const F=WLD.F,show=WLD.show&&!editing;
- let hg='';if(show){for(const l of F.L){const rv=Math.min(l.R,Math.max(48,(+l.s||40)*2.2));hg+=`<circle cx="${l.x}" cy="${l.y}" r="${rv}" fill="${grad(l.col)}" opacity="${clamp(l.I,0,1.2)}"/>`;
+ let hg='';if(show){for(const l of F.L){hg+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="${grad(l.col)}" opacity="${clamp(l.I,0,1.5)}"/>`;
    if(sel.has(l.id))hg+=`<circle cx="${l.x}" cy="${l.y}" r="${l.R}" fill="none" stroke="${l.col}" stroke-width="1.5" stroke-dasharray="6 8" opacity=".45"/>`;}
   for(const q of F.H)h+=`<circle cx="${q.x}" cy="${q.y}" r="${q.R}" fill="${grad('#ff5a2a')}" opacity="${clamp(q.P/8,0,.9)}"/>`;
   const t=performance.now()/1000;for(const w of F.Wd){if(w.str<20)continue;const px=-w.dy,py=w.dx,hw0=w.wid/2,hw1=hw0+w.len*.3,ex=w.x+w.dx*w.len,ey=w.y+w.dy*w.len;
